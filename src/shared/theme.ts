@@ -19,6 +19,9 @@ export interface ThemeDefinition {
 
 export const LIGHT_THEME_COLORS: Record<string, string> = {
   '--background': 'oklch(0.975 0.002 160)',
+  '--globe-active': 'var(--primary)',
+  '--globe-inactive': 'var(--muted-foreground)',
+  '--globe-surface': 'color-mix(in oklch, var(--foreground) 8%, var(--background))',
   '--foreground': 'oklch(0.17 0.004 160)',
   '--card': 'oklch(0.995 0.001 160)',
   '--card-foreground': 'oklch(0.17 0.004 160)',
@@ -55,6 +58,9 @@ export const LIGHT_THEME_COLORS: Record<string, string> = {
 
 export const DARK_THEME_COLORS: Record<string, string> = {
   '--background': 'oklch(0.115 0.002 165)',
+  '--globe-active': 'var(--primary)',
+  '--globe-inactive': 'var(--muted-foreground)',
+  '--globe-surface': 'color-mix(in oklch, var(--foreground) 6%, var(--background))',
   '--foreground': 'oklch(0.965 0.003 160)',
   '--card': 'oklch(0.16 0.0035 165)',
   '--card-foreground': 'oklch(0.965 0.003 160)',

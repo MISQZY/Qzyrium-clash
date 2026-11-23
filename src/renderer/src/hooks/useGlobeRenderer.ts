@@ -177,8 +177,8 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
 
       // Determine colors and brightness based on running state and smooth ignition transition
       if (themeChanged || !cachedActiveColor) {
-        cachedActiveColor = readGlobeColor('--primary', theme === 'dark' ? [0.42, 0.65, 0.5] : [0.78, 0.88, 0.8])
-        cachedDormantColor = readGlobeColor('--muted-foreground', theme === 'dark' ? DORMANT_COLOR_DARK : DORMANT_COLOR_LIGHT)
+        cachedActiveColor = readGlobeColor('--globe-active', readGlobeColor('--primary', theme === 'dark' ? [0.42, 0.65, 0.5] : [0.78, 0.88, 0.8]))
+        cachedDormantColor = readGlobeColor('--globe-inactive', readGlobeColor('--muted-foreground', theme === 'dark' ? DORMANT_COLOR_DARK : DORMANT_COLOR_LIGHT))
       }
       const dormantColor = cachedDormantColor!
       const activeColor = cachedActiveColor
@@ -268,8 +268,8 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
 
     try {
       const initialTheme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
-      const initialDormant = readGlobeColor('--muted-foreground', initialTheme === 'dark' ? DORMANT_COLOR_DARK : DORMANT_COLOR_LIGHT)
-      const initialActive = readGlobeColor('--primary', initialTheme === 'dark' ? [0.48, 0.74, 0.57] : [0.78, 0.88, 0.8])
+      const initialDormant = readGlobeColor('--globe-inactive', readGlobeColor('--muted-foreground', initialTheme === 'dark' ? DORMANT_COLOR_DARK : DORMANT_COLOR_LIGHT))
+      const initialActive = readGlobeColor('--globe-active', readGlobeColor('--primary', initialTheme === 'dark' ? [0.48, 0.74, 0.57] : [0.78, 0.88, 0.8]))
       const initialColor = runningRef.current ? initialActive : initialDormant
       const initialBrightness = runningRef.current ? (initialTheme === 'dark' ? 2.6 : 2.2) : 1.8
 

@@ -749,8 +749,8 @@ input, textarea, pre { user-select: text; }
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: 0 0 40px 6px color-mix(in srgb, var(--primary) 12%, transparent),
-    0 0 90px 16px color-mix(in srgb, var(--primary) 5%, transparent);
+  box-shadow: 0 0 40px 6px color-mix(in srgb, var(--globe-active, var(--primary)) 12%, transparent),
+    0 0 90px 16px color-mix(in srgb, var(--globe-active, var(--primary)) 5%, transparent);
   opacity: 0;
   transition: opacity 900ms cubic-bezier(0.16, 1, 0.3, 1);
 }

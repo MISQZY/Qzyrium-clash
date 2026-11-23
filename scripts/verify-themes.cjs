@@ -68,6 +68,15 @@ const pack = {
 }
 const normalized = normalizeThemePack(pack)
 validateThemePack(pack)
+assert.equal(normalized.colors['--globe-active'], 'var(--primary)', 'old themes retain their active globe accent')
+assert.equal(normalized.colors['--globe-inactive'], 'var(--muted-foreground)', 'old themes retain their inactive globe color')
+for (const mode of ['dark', 'light']) {
+  const legacy = normalizeThemePack({ ...pack, mode })
+  assert.equal(legacy.colors['--globe-surface'], BUILTIN_THEMES.find(theme => theme.mode === mode).colors['--globe-surface'])
+}
+const globePack = { ...pack, colors: { ...pack.colors, '--globe-active': '#50d776', '--globe-inactive': '#a1b3c9', '--globe-surface': '#1f2f42' } }
+validateThemePack(globePack)
+assert.equal(normalizeThemePack(globePack).colors['--globe-active'], '#50d776', 'globe color overrides are independent of primary')
 for (const invalid of [null, [], {}, { ...pack, mode: 'auto' }, { ...pack, id: 'Dark' },
   { ...pack, id: 'con' }, { ...pack, id: 'a'.repeat(65) }, { ...pack, colors: [] },
   { ...pack, colors: { '--background': 42 } }, { ...pack, colors: { '--background': '#zzzzzz' } },
@@ -130,11 +139,12 @@ console.log('PASS: Custom theme persistence, color parsing, deepMerge, normaliza
 
 // Exercise the real import callback with dialog/storage failures and corrupt caches.
 async function verifyImports() {
-  let fileContent, saved
+  let fileContent, saved, example
   global.CSS = { supports: () => true }
   global.localStorage = { getItem: () => '{}', setItem: () => {} }
   global.window = { api: { theme: {
     openConfigFile: async () => ({ content: fileContent }),
+    saveConfigFile: async (_name, content) => { example = JSON.parse(content); return true },
     saveCustomTheme: async pack => { saved = pack; return [pack] }
   } } }
   const { CustomThemesProvider } = load('src/renderer/src/providers/CustomThemesProvider.tsx', {
@@ -144,6 +154,14 @@ async function verifyImports() {
   })
   const context = CustomThemesProvider({ children: null }).props.value
   assert.deepEqual(context.customThemes, [], 'non-array cache must not crash startup')
+  assert.equal(await context.downloadExampleTheme(), true)
+  validateThemePack(example)
+  assert.equal(example.colors['--globe-active'], 'var(--primary)', 'generated example includes active globe fallback')
+  assert.equal(example.colors['--globe-inactive'], 'var(--muted-foreground)', 'generated example includes inactive globe fallback')
+  assert.ok(example.colors['--globe-surface'], 'generated example includes globe background')
+  fileContent = JSON.stringify(globePack)
+  assert.equal(await context.uploadTheme(), 'ok')
+  for (const key of ['--globe-active', '--globe-inactive', '--globe-surface']) assert.equal(saved.colors[key], globePack.colors[key], 'import preserves ' + key)
   fileContent = JSON.stringify({ id: 'Dark', mode: 'dark', colors: { '--primary': '#123456' } })
   assert.equal(await context.uploadTheme(), 'ok')
   assert.equal(saved.id, 'dark-2')
