@@ -1,6 +1,7 @@
 import { useLocale, useTranslations, useCustomLocalization } from '../../i18n'
 
 import { RefreshCw, Trash2, Globe, FileCode, EllipsisVertical, Pencil, Check, Layers, LayoutList, Megaphone } from 'lucide-react'
+import { Tooltip } from 'radix-ui'
 import { RulesIcon } from '../../lib/icons'
 import { ProfileItem, canToggleProfileDisplayMode, subscriptionUpdateInterval } from '@shared/profile'
 import { cn } from '../../lib/utils'
@@ -103,6 +104,33 @@ export function ProfileCard({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {p.announce && (
+              <Tooltip.Provider delayDuration={150}>
+                <Tooltip.Root>
+                  <Tooltip.Trigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={p.announce}
+                      className="text-primary border-primary/30 bg-primary/10 hover:bg-primary/15 cursor-help"
+                    >
+                      <Megaphone className="size-3.5 shrink-0" />
+                    </Button>
+                  </Tooltip.Trigger>
+                  <Tooltip.Portal>
+                    <Tooltip.Content
+                      side="top"
+                      sideOffset={6}
+                      className="sidebar-tooltip max-w-72 whitespace-pre-line text-left text-[11px] leading-relaxed"
+                    >
+                      {p.announce}
+                      <Tooltip.Arrow className="fill-popover" />
+                    </Tooltip.Content>
+                  </Tooltip.Portal>
+                </Tooltip.Root>
+              </Tooltip.Provider>
+            )}
             {!isCards && canToggleDisplayMode && (
               <Button
                 type="button"
@@ -188,13 +216,6 @@ export function ProfileCard({
         {isCards ? (
           <ScrollArea className="flex-1 min-h-0 -mr-2.5 pr-2.5">
             <div className="space-y-3.5 pr-3 pb-1">
-            {p.announce && (
-              <div className="rounded-xl border border-primary/25 bg-primary/5 p-2.5 text-xs text-foreground flex items-start gap-2">
-                <Megaphone className="size-3.5 text-primary shrink-0 mt-0.5" />
-                <span className="text-[11px] leading-relaxed line-clamp-3">{p.announce}</span>
-              </div>
-            )}
-
             {p.type === 'remote' ? (
               <SubscriptionInfo info={p.userInfo} compact={true} />
             ) : (
