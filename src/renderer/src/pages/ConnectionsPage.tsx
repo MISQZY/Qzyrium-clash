@@ -181,7 +181,7 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
       {/* Main Content View */}
       {viewMode === 'process' && selectedProcessKey && activeProcessGroup ? (
         /* Level 2: Drilldown into selected process */
-        <div className="flex flex-col gap-3">
+        <div className="flex-auto flex flex-col gap-3">
           {/* Hero Process Banner */}
           <ProcessGroupHero group={activeProcessGroup} actions={actions} onQuickRule={setRuleTargetGroup} />
 
@@ -194,23 +194,23 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
         </div>
       ) : viewMode === 'process' ? (
         /* Level 1: Process Cards List */
-        <div className="flex flex-col gap-2">
-          <VirtualList
-            data={processGroups}
-            itemKey={group => group.key}
-            renderItem={renderProcessGroupCard}
-          />
-
-          {!processGroups.length && (
+        <div className="flex-auto flex flex-col gap-2">
+          {processGroups.length > 0 ? (
+            <VirtualList
+              data={processGroups}
+              itemKey={group => group.key}
+              renderItem={renderProcessGroupCard}
+            />
+          ) : (
             <ConnectionEmptyState query={query} />
           )}
         </div>
       ) : (
         /* Flat Connections List */
-        <div className="flex flex-col gap-2">
-          <VirtualList data={filteredAndSortedList} itemKey={item => item.id} renderItem={renderConnectionCard} />
-
-          {!filteredAndSortedList.length && (
+        <div className="flex-auto flex flex-col gap-2">
+          {filteredAndSortedList.length > 0 ? (
+            <VirtualList data={filteredAndSortedList} itemKey={item => item.id} renderItem={renderConnectionCard} />
+          ) : (
             <ConnectionEmptyState query={query} />
           )}
         </div>

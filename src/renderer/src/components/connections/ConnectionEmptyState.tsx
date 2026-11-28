@@ -12,7 +12,7 @@ export function ConnectionEmptyState({ query }: ConnectionEmptyStateProps) {
   const t = useTranslations('connections')
 
   return (
-<Card className="p-8 text-center flex flex-col items-center justify-center gap-3 border-dashed">
+<Card className="flex-1 min-h-40 p-8 text-center flex flex-col items-center justify-center gap-3 border-dashed">
               <div className="size-12 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground">
                 <ConnectionsIcon className="size-6" />
               </div>
