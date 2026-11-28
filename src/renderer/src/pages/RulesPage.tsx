@@ -4,10 +4,8 @@ import React, { useMemo, useState } from 'react'
 import { RefreshCw, Search, Sliders } from 'lucide-react'
 import { RulesIcon } from '../lib/icons'
 import type { MihomoRule } from '@shared/mihomo'
-import { Page } from '../components/Page'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
-import { Card } from '../components/ui/card'
 import { ProvidersDialog } from '../components/ProvidersDialog'
 import { CopyableCodeLine } from '../components/CopyableCodeLine'
 import { SplitTunnelingDialog } from '../components/rules/SplitTunnelingDialog'
@@ -56,10 +54,10 @@ export function RulesPage({
     .map(index => ({ ...rules[index], index }))
 
   return (
-    <Page
-      title={t('rules')}
-      actions={
-        <>
+    <div className="flex-1 min-w-0 min-h-0 h-full p-5 flex flex-col gap-4 overflow-hidden">
+      <header className="page-heading shrink-0">
+        <div className="min-w-0"><h1 className="text-xl font-semibold tracking-tight">{t('rules')}</h1></div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
@@ -85,11 +83,11 @@ export function RulesPage({
             <RefreshCw className="size-3.5" />
             <span>{t('refresh')}</span>
           </Button>
-        </>
-      }
-    >
+        </div>
+      </header>
+
       {/* Search and Type Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="relative min-w-48 sm:min-w-64">
           <Search className="absolute left-3 top-2.5 size-3.5 text-muted-foreground pointer-events-none" />
           <Input
@@ -105,7 +103,7 @@ export function RulesPage({
           />
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           <NativeSelect
             aria-label={t('ruleType')}
             value={type}
@@ -125,50 +123,63 @@ export function RulesPage({
         </div>
       </div>
 
-      {/* Applied Rules Table */}
-      <Card className="overflow-x-auto">
-        <table className="data-table rules-table">
-          <thead>
-            <tr>
-              <th>№</th>
-              <th>{t('type')}</th>
-              <th>{t('match')}</th>
-              <th>{t('outbound')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleRules.map((rule) => (
-              <tr key={rule.index}>
-                <td className="text-muted-foreground tabular-nums whitespace-nowrap">{rule.index + 1}</td>
-                <td>
-                  <span className="rounded bg-muted px-2 py-1 text-[10px] font-mono">
-                    {rule.type}
-                  </span>
-                </td>
-                <td><CopyableCodeLine value={rule.payload || '*'} truncate={false} /></td>
-                <td className="text-primary font-medium">{rule.proxy}</td>
+      {/* Applied Rules Scrollable Container */}
+      <div className="flex-1 min-w-0 min-h-0 rounded-xl bg-card border border-border overflow-hidden flex flex-col shadow-inner">
+        <div className="shrink-0 bg-muted border-b border-border pr-[5px]">
+          <table className="data-table rules-table">
+            <thead>
+              <tr>
+                <th>№</th>
+                <th>{t('type')}</th>
+                <th>{t('match')}</th>
+                <th>{t('outbound')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+          </table>
+        </div>
 
-        {filteredIndexes.length === 0 && (
-          <div className="empty-state py-10">
-            <RulesIcon className="size-7 text-muted-foreground" />
-            <p>
-              {!running && !profileId
-                ? t('startMihomoToLoadTheActiveRules')
-                : query || type !== 'all'
-                ? t('noRulesMatchYourFilters')
-                : t('noRoutingRulesReturnedByTheCore')}
-            </p>
-          </div>
-        )}
-      </Card>
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto [scrollbar-gutter:stable]">
+          <table className="data-table rules-table [&_tbody_tr:first-child_td]:border-t-0">
+            <colgroup>
+              <col className="w-[88px]" />
+              <col className="w-[22%]" />
+              <col />
+              <col className="w-[24%]" />
+            </colgroup>
+            <tbody>
+              {visibleRules.map((rule) => (
+                <tr key={rule.index}>
+                  <td className="text-muted-foreground tabular-nums whitespace-nowrap">{rule.index + 1}</td>
+                  <td>
+                    <span className="rounded bg-muted px-2 py-1 text-[10px] font-mono">
+                      {rule.type}
+                    </span>
+                  </td>
+                  <td><CopyableCodeLine value={rule.payload || '*'} truncate={false} /></td>
+                  <td className="text-primary font-medium">{rule.proxy}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {filteredIndexes.length === 0 && (
+            <div className="empty-state py-10">
+              <RulesIcon className="size-7 text-muted-foreground" />
+              <p>
+                {!running && !profileId
+                  ? t('startMihomoToLoadTheActiveRules')
+                  : query || type !== 'all'
+                  ? t('noRulesMatchYourFilters')
+                  : t('noRoutingRulesReturnedByTheCore')}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Pagination */}
       {filteredIndexes.length > 100 && (
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 shrink-0">
           <span className="text-xs text-muted-foreground">
             {t('pagination', { page: currentPage + 1, total: lastPage + 1 })}
           </span>
@@ -198,6 +209,6 @@ export function RulesPage({
         onOpenChange={setSplitTunnelOpen}
         onSaved={onRefresh}
       />
-    </Page>
+    </div>
   )
 }
