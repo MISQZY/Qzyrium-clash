@@ -96,8 +96,8 @@ export function ConnectionFilters({
 
       {/* Bottom row: Search input and filters (protocol chips + sort dropdown) */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-        <div className="relative min-w-0 flex-1">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground pointer-events-none" />
+        <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-72">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
           <Input
             aria-label={t('searchConnections')}
             title={t('searchHostProcessOrRoutingRule')}

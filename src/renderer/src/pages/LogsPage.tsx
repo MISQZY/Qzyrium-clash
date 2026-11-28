@@ -1,6 +1,6 @@
 import { useTranslations, useLocale } from '../i18n'
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
-import { Trash2, Copy, Check } from 'lucide-react'
+import { Trash2, Copy, Check, Search } from 'lucide-react'
 import { LogEntry } from '@shared/types'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
@@ -122,12 +122,12 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
   }
 
   return (
-    <div className="flex-1 min-w-0 min-h-0 h-full p-5 flex flex-col gap-4 overflow-hidden">
+    <section className="page-scroll page-scroll-cards">
       {/* Header & Global Actions */}
       <div className="page-heading shrink-0">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold tracking-tight">{t('logs')}</h1>
-          <div className="flex items-center rounded-lg bg-muted/60 border border-border p-0.5 text-xs" role="group" aria-label={t('logSource')}>
+          <div className="flex items-center rounded-lg border border-border/80 bg-muted/40 p-0.5 text-xs" role="group" aria-label={t('logSource')}>
             {(['mihomo', 'app'] as const).map(value => (
               <button
                 key={value}
@@ -135,8 +135,8 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
                 onClick={() => { scrollPosition.current = 0; setSource(value) }}
                 aria-pressed={source === value}
                 className={cn(
-                  'px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
-                  source === value ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                  'px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer',
+                  source === value ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 {t(value === 'app' ? 'applicationLogs' : 'connectionLogs')}
@@ -149,7 +149,7 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
           <Button
             onClick={() => void handleCopy()}
             variant="outline"
-            size="icon-sm"
+            size="icon"
             disabled={filteredLogs.length === 0}
             title={copied ? t('copied') : t('copyLogs')}
             aria-label={copied ? t('copied') : t('copyLogs')}
@@ -164,7 +164,7 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
           <Button
             onClick={() => onClear(source)}
             variant="outline"
-            size="icon-sm"
+            size="icon"
             title={t('clearLogs')}
             aria-label={t('clearLogs')}
           >
@@ -174,16 +174,19 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
       </div>
 
       {/* Search and Filters Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t('searchLogs')}
-          aria-label={t('searchLogs')}
-          title={t('searchLogs')}
-          className="max-w-sm h-8 text-xs"
-        />
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+        <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-72">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+          <Input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t('searchLogs')}
+            aria-label={t('searchLogs')}
+            title={t('searchLogs')}
+            className="pl-9 h-8 text-xs"
+          />
+        </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Level Filter Selector */}
@@ -216,7 +219,7 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
       </div>
 
       {/* Terminal View Container */}
-      <div data-log-scroller ref={scrollRef} onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop }} className="flex-1 min-w-0 min-h-0 rounded-xl bg-card border border-border p-4 font-mono text-xs overflow-y-auto [overflow-anchor:none] select-text shadow-inner">
+      <div data-log-scroller ref={scrollRef} onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop }} className="page-scroll-fill min-w-0 rounded-xl bg-card border border-border p-4 font-mono text-xs overflow-y-auto [overflow-anchor:none] select-text shadow-inner">
         <div ref={contentRef} className={filteredLogs.length ? undefined : 'h-full'}>
         {filteredLogs.length > 0 ? (
           <VirtualList data={filteredLogs} itemKey={item => item.id} scrollParentSelector="[data-log-scroller]" gap={0}
@@ -228,6 +231,6 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
         )}
         </div>
       </div>
-    </div>
+    </section>
   )
 }

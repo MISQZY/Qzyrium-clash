@@ -205,7 +205,7 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
       {groupNames.length > 0 && (
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
           {/* Search Input with Clear Button */}
-          <div className="relative min-w-0 flex-1">
+          <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-72">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
             <Input
               aria-label={t('searchProxyNodes')}

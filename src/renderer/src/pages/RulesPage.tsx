@@ -54,7 +54,7 @@ export function RulesPage({
     .map(index => ({ ...rules[index], index }))
 
   return (
-    <div className="flex-1 min-w-0 min-h-0 h-full p-5 flex flex-col gap-4 overflow-hidden">
+    <section className="page-scroll page-scroll-cards">
       <header className="page-heading shrink-0">
         <div className="min-w-0"><h1 className="text-xl font-semibold tracking-tight">{t('rules')}</h1></div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -87,9 +87,9 @@ export function RulesPage({
       </header>
 
       {/* Search and Type Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="relative min-w-48 sm:min-w-64">
-          <Search className="absolute left-3 top-2.5 size-3.5 text-muted-foreground pointer-events-none" />
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+        <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-72">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
           <Input
             aria-label={t('searchRules')}
             title={t('searchDomainsNetworksOrOutboundGroups')}
@@ -103,7 +103,7 @@ export function RulesPage({
           />
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <NativeSelect
             aria-label={t('ruleType')}
             value={type}
@@ -124,7 +124,7 @@ export function RulesPage({
       </div>
 
       {/* Applied Rules Scrollable Container */}
-      <div className="flex-1 min-w-0 min-h-0 rounded-xl bg-card border border-border overflow-hidden flex flex-col shadow-inner">
+      <div className="page-scroll-fill min-w-0 rounded-xl bg-card border border-border overflow-hidden flex flex-col shadow-inner">
         <div className="shrink-0 bg-muted border-b border-border pr-[5px]">
           <table className="data-table rules-table">
             <thead>
@@ -209,6 +209,6 @@ export function RulesPage({
         onOpenChange={setSplitTunnelOpen}
         onSaved={onRefresh}
       />
-    </div>
+    </section>
   )
 }
