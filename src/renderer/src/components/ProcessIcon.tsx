@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Globe, Terminal, Share2, AppWindow } from 'lucide-react'
+import { Globe, Terminal, Share2, AppWindow, Settings } from 'lucide-react'
 import druseSvg from '../assets/brand/druse.svg'
 import { extractProcessName } from '../lib/connections'
 
@@ -40,6 +40,9 @@ export function getAppCategoryIcon(processName: string) {
     lower.includes('signal')
   ) {
     return Share2
+  }
+  if (lower === 'system' || lower === 'системное') {
+    return Settings
   }
   return AppWindow
 }
@@ -83,6 +86,10 @@ export function ProcessIcon({
         className={`${className} object-contain rounded-xs select-none`}
       />
     )
+  }
+
+  if (!processPath && (lowerName === 'system' || lowerName === 'системное')) {
+    return <Settings className={fallbackClassName} />
   }
 
   return <FileProcessIcon processPath={processPath || name} name={name} className={className} fallbackClassName={fallbackClassName} />
