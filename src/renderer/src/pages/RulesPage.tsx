@@ -122,9 +122,6 @@ export function RulesPage({
               </option>
             ))}
           </NativeSelect>
-          <span className="text-xs tabular-nums text-muted-foreground">
-            {filteredIndexes.length} / {rules.length}
-          </span>
         </div>
       </div>
 
