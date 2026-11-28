@@ -46,7 +46,7 @@ export function ProcessGroupCard({ group, onSelect, onClose, onQuickRule, closin
               <span className="text-sm font-semibold text-foreground truncate">
                 {group.name}
               </span>
-              <Badge className="min-w-5 h-5 justify-center px-1.5 leading-none text-[11px] font-semibold bg-primary text-primary-foreground border-0 rounded-full">
+              <Badge className="min-w-4 h-4 justify-center px-1 py-0 leading-none text-[10px] font-semibold tabular-nums bg-primary text-primary-foreground border-0 rounded-full">
                 {group.activeCount}
               </Badge>
             </div>
