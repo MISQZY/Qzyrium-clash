@@ -115,9 +115,11 @@ export function ConnectionFilters({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" className="text-xs">{t('all')}</SelectItem>
-              <SelectItem value="tcp" className="text-xs">TCP</SelectItem>
-              <SelectItem value="udp" className="text-xs">UDP</SelectItem>
+              {(['all', 'tcp', 'udp'] as const).map((proto) => (
+                <SelectItem key={proto} value={proto} className="text-xs">
+                  {proto === 'all' ? t('all') : proto.toUpperCase()}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 
