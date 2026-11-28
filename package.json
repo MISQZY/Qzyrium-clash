@@ -1,7 +1,7 @@
 {
   "name": "qzyrium-clash",
   "productName": "Qzyrium-clash",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Qzyrium-clash",
   "main": "./out/main/index.js",
   "author": {
