@@ -2,6 +2,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { yaml } from '@codemirror/lang-yaml'
 import { highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
 import { createEditorTheme } from './codemirror-theme'
+import { yamlIndentExtension } from './yaml-editor-extensions'
 
 export function createDiffEditorExtensions(isDark: boolean) {
   return [
@@ -10,6 +11,7 @@ export function createDiffEditorExtensions(isDark: boolean) {
     history(),
     keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
     yaml(),
+    ...yamlIndentExtension,
     ...createEditorTheme(isDark)
   ]
 }
