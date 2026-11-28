@@ -660,7 +660,12 @@ select option { background: var(--popover); color: var(--popover-foreground); }
 .native-select option:hover, .native-select option:focus-visible { background: var(--accent); color: var(--accent-foreground); }
 .native-select option::checkmark { order: 1; margin-left: auto; color: var(--primary); }
 .native-select option:disabled { opacity: 0.5; cursor: not-allowed; }
-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+:where(button):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+:root:not([data-keyboard-nav="true"]) :is(button, a, summary, [role], [tabindex]):not(input, textarea, [contenteditable="true"]):focus-visible {
+  outline: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+}
 input, textarea, pre { user-select: text; }
 
 /* Floating save bar with acrylic frosted glass */
