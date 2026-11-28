@@ -1,11 +1,11 @@
 import { useTranslations, useLocale } from '../i18n'
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { Trash2, Copy, Check } from 'lucide-react'
-import { AutoscrollIcon } from '../lib/icons'
 import { LogEntry } from '@shared/types'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
+import { Switch } from '../components/ui/switch'
 import { VirtualList } from '../components/VirtualList'
 import { createLogPresenter, formatLogTime } from '../lib/log-presentation'
 import { LogRow } from '../components/logs/LogRow'
@@ -200,20 +200,18 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
             </SelectContent>
           </Select>
 
-          <Button
-            onClick={() => setAutoScroll((value) => !value)}
-            aria-pressed={autoScroll}
-            variant={autoScroll ? 'default' : 'outline'}
-            size="sm"
-            className="gap-1.5 h-8 text-xs"
+          <label
+            htmlFor="logs-autoscroll"
+            className="inline-flex items-center gap-2 h-8 px-1 text-xs cursor-pointer select-none"
           >
-            <AutoscrollIcon className="size-3.5" />
-            <span className="text-[11px]">{t('autoscroll')}</span>
-          </Button>
-
-          <span className="text-xs text-muted-foreground tabular-nums shrink-0 px-1">
-            {filteredLogs.length} / {sourceLogs.length}
-          </span>
+            <Switch
+              id="logs-autoscroll"
+              checked={autoScroll}
+              onCheckedChange={setAutoScroll}
+              aria-label={t('autoscroll')}
+            />
+            <span className="text-[11px] font-medium text-foreground">{t('autoscroll')}</span>
+          </label>
         </div>
       </div>
 
