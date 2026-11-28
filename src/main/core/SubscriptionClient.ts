@@ -2,7 +2,7 @@ import axios from 'axios'
 import { Agent as HttpAgent } from 'node:http'
 import { Agent as HttpsAgent } from 'node:https'
 import { isIP } from 'node:net'
-import { subscriptionUserAgent, type AppConfig } from '@shared/app-config'
+import { resolveSubscriptionTimeoutMs, subscriptionUserAgent, type AppConfig } from '@shared/app-config'
 import { parseSubscriptionMetadata } from '../utils/subscription-metadata'
 import { isAllowedSubscriptionAddress, isValidRemoteSubscriptionUrl, subscriptionHostname } from '../utils/subscription-url'
 import { resolveSubscription, withinSubscriptionDeadline, type ResolveSubscription } from './SubscriptionResolver'
@@ -22,7 +22,8 @@ export class SubscriptionClient {
     if (updateViaProxy && !this.isCoreRunning()) {
       throw fail('proxy')
     }
-    const signal = AbortSignal.timeout(this.options.timeoutMs ?? 15_000)
+    const timeoutMs = this.options.timeoutMs ?? resolveSubscriptionTimeoutMs(settings)
+    const signal = AbortSignal.timeout(timeoutMs)
     let target = new URL(url)
     const origin = target.origin
     let phase: 'dns' | 'network' = 'dns'
@@ -69,7 +70,7 @@ export class SubscriptionClient {
         phase = 'network'
         try {
           response = await axios.get<unknown>(pinned.href, {
-            timeout: this.options.timeoutMs ?? 15_000, signal,
+            timeout: timeoutMs, signal,
             maxContentLength: 15 * 1024 * 1024, maxBodyLength: 15 * 1024 * 1024,
             maxRedirects: 0, validateStatus: status => status >= 200 && status <= 599,
             headers: { 'User-Agent': userAgent || subscriptionUserAgent(settings.general.userAgent), Host: target.host,

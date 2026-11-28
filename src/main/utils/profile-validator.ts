@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import type { AppConfig } from '@shared/app-config'
+import { resolveSubscriptionTimeoutMs, type AppConfig } from '@shared/app-config'
 import type { CustomRuleItem } from '@shared/profile'
 import { installGeoResources } from '../core/installGeoResources'
 import { MihomoConfigFactory } from '../core/MihomoConfigFactory'
@@ -37,7 +37,7 @@ export async function prepareProfileContent(
       try {
         const executable = prepareExecutableForExecution(binary, 'core')
         await runFile(executable, ['-t', '-d', paths.mihomoDir, '-f', filename], {
-          windowsHide: true, timeout: 15_000, maxBuffer: 1024 * 1024,
+          windowsHide: true, timeout: resolveSubscriptionTimeoutMs(settings), maxBuffer: 1024 * 1024,
           ...(executable !== binary ? { cwd: path.dirname(executable) } : {})
         })
         return { config, rules: checkedRules }

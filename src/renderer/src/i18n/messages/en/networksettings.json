@@ -287,5 +287,7 @@
   "updateGeo": "Update databases",
   "updatingGeo": "Updating…",
   "geoUpdateSuccess": "Databases updated successfully.",
-  "geoUpdateFailed": "Failed to update databases."
+  "geoUpdateFailed": "Failed to update databases.",
+  "subscriptionTimeout": "Subscription processing timeout (s)",
+  "subscriptionTimeoutDescription": "Maximum time allowed for downloading and validating a subscription (5–300 s, default 60 s)."
 }

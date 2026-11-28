@@ -5,7 +5,7 @@ import { type SettingsSection } from '@shared/settings-config'
 import { SETTINGS_SECTIONS } from '../../lib/settings-sections'
 import { useTranslations } from '../../i18n'
 import { SettingsDisclosure } from '../SettingsDisclosure'
-import type { AppConfig } from '@shared/app-config'
+import { DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS, type AppConfig } from '@shared/app-config'
 import type { SysProxyStatus } from '@shared/ipc'
 import type { LogLevel } from '@shared/types'
 import { SettingRow } from '../Page'
@@ -141,6 +141,18 @@ export function NetworkSettingsPanel({ section, draft, settings, sysProxy, busy,
             checked={form.kernel.mirrorRuleProviders ?? false}
             onCheckedChange={(mirrorRuleProviders) => updateKernel({ mirrorRuleProviders })}
           />
+          <SettingRow title={t('subscriptionTimeout')} description={t('subscriptionTimeoutDescription')}>
+            <Input
+              type="number"
+              aria-label={t('subscriptionTimeout')}
+              className="w-28"
+              min={5}
+              max={300}
+              required
+              value={form.kernel.subscriptionTimeoutSeconds ?? DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS}
+              onChange={(event) => updateKernel({ subscriptionTimeoutSeconds: Number(event.target.value) })}
+            />
+          </SettingRow>
           <SettingSwitchRow
             title={t('geoAutoUpdate')}
             description={t('geoAutoUpdateDescription')}

@@ -39,6 +39,9 @@ export function validateAppConfig(config: AppConfig): void {
   validateFields(extra, generalFields, 'general')
   if (config.general.delayTestUrl && !/^https?:\/\//i.test(config.general.delayTestUrl)) throw new Error('Latency test URL must use HTTP or HTTPS')
   if (config.kernel.coreDownloadMirror && !/^https?:\/\//i.test(config.kernel.coreDownloadMirror)) throw new Error('Core download mirror must use HTTP or HTTPS')
+  if (config.kernel.subscriptionTimeoutSeconds !== undefined && (!Number.isInteger(config.kernel.subscriptionTimeoutSeconds) || config.kernel.subscriptionTimeoutSeconds < 5 || config.kernel.subscriptionTimeoutSeconds > 300)) {
+    throw new Error('Subscription processing timeout must be an integer between 5 and 300 seconds')
+  }
   const shortcuts = config.general.shortcuts ?? {}
   const actions: readonly string[] = SHORTCUT_ACTIONS
   if (Object.keys(shortcuts).some((key) => !actions.includes(key)) || Object.values(shortcuts).some((value) => typeof value !== 'string')) throw new Error('Invalid shortcut action')

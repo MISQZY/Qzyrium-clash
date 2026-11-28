@@ -65,6 +65,7 @@ export interface AppConfig {
     allowLan: boolean
     coreDownloadMirror?: string
     mirrorRuleProviders?: boolean
+    subscriptionTimeoutSeconds?: number
     options?: ConfigValues
     dns?: ConfigValues | null
     sniffer?: ConfigValues | null
@@ -92,6 +93,14 @@ export interface AppConfig {
 }
 
 export const DEFAULT_SUBSCRIPTION_USER_AGENT = 'clash.meta/qzyrium'
+export const DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS = 60
+
+export function resolveSubscriptionTimeoutMs(settings?: Pick<AppConfig, 'kernel'>): number {
+  const seconds = settings?.kernel?.subscriptionTimeoutSeconds
+  return (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+    ? seconds
+    : DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS) * 1000
+}
 
 export function subscriptionUserAgent(value?: string): string {
   const trimmed = value?.trim()
@@ -160,6 +169,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     allowLan: false,
     coreDownloadMirror: '',
     mirrorRuleProviders: false,
+    subscriptionTimeoutSeconds: DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS,
     tun: {
       enable: false,
       stack: 'gvisor',
