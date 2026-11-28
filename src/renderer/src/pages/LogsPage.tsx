@@ -5,6 +5,7 @@ import { AutoscrollIcon } from '../lib/icons'
 import { LogEntry } from '@shared/types'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { VirtualList } from '../components/VirtualList'
 import { createLogPresenter, formatLogTime } from '../lib/log-presentation'
 import { LogRow } from '../components/logs/LogRow'
@@ -185,23 +186,19 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
         />
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* Level Filter Buttons */}
-          <div className="flex items-center rounded-lg bg-muted/60 border border-border p-0.5 text-xs">
-            {logLevels.map((lvl) => (
-              <button
-                key={lvl}
-                onClick={() => setLevelFilter(lvl)}
-                aria-pressed={levelFilter === lvl}
-                className={`px-2.5 py-1 rounded-md capitalize font-medium transition-colors cursor-pointer ${
-                  levelFilter === lvl
-                    ? 'bg-card text-primary shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {common(lvl)}
-              </button>
-            ))}
-          </div>
+          {/* Level Filter Selector */}
+          <Select value={levelFilter} onValueChange={setLevelFilter}>
+            <SelectTrigger className="h-8 min-w-[120px] text-xs capitalize">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {logLevels.map((lvl) => (
+                <SelectItem key={lvl} value={lvl} className="text-xs capitalize">
+                  {common(lvl)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
           <Button
             onClick={() => setAutoScroll((value) => !value)}

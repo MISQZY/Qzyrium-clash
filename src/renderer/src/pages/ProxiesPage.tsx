@@ -9,6 +9,7 @@ import { LatencyIcon } from '../lib/icons'
 import { isProxyGroup, type ProxyGroup, type ProxyNode, type MihomoRule } from '@shared/mihomo'
 import type { TunnelMode } from '@shared/types'
 import { Button } from '../components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -258,49 +259,16 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
             </Button>
 
             {/* Node Sorting Control */}
-            <div className="flex items-center gap-0.5 bg-muted/60 rounded-md p-0.5 border border-border/60 shrink-0 h-8">
-              <span className="sr-only">{t('sort')}</span>
-              <button
-                type="button"
-                onClick={() => setSortMode('default')}
-                className={cn(
-                  'px-2 py-1 text-[11px] rounded transition-colors font-medium h-7',
-                  sortMode === 'default'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-                title={t('sortDefault')}
-              >
-                {t('sortDefault')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSortMode('latency')}
-                className={cn(
-                  'px-2 py-1 text-[11px] rounded transition-colors font-medium flex items-center gap-1 h-7',
-                  sortMode === 'latency'
-                    ? 'bg-background text-primary shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-                title={t('sortLatency')}
-              >
-                <ArrowUpDown className="size-3" />
-                <span>{t('sortLatency')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSortMode('name')}
-                className={cn(
-                  'px-2 py-1 text-[11px] rounded transition-colors font-medium h-7',
-                  sortMode === 'name'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-                title={t('sortName')}
-              >
-                {t('sortName')}
-              </button>
-            </div>
+            <Select value={sortMode} onValueChange={(value) => setSortMode(value as ProxySortMode)}>
+              <SelectTrigger aria-label={t('sort')} className="h-8 min-w-[130px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default" className="text-xs">{t('sortDefault')}</SelectItem>
+                <SelectItem value="latency" className="text-xs">{t('sortLatency')}</SelectItem>
+                <SelectItem value="name" className="text-xs">{t('sortName')}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
       )}

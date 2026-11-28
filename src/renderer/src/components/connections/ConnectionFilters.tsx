@@ -1,4 +1,5 @@
 import { NativeSelect } from '../ui/native-select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { type ConnectionProtocol, type ConnectionSort } from '../../lib/connection-selectors'
 import { useTranslations } from '../../i18n'
 import { Search, Layers, ListFilter } from 'lucide-react'
@@ -108,24 +109,17 @@ export function ConnectionFilters({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Protocol filter chips */}
-          <div className="flex items-center rounded-lg border border-border/80 bg-muted/40 p-0.5 text-xs">
-            {(['all', 'tcp', 'udp'] as const).map((proto) => (
-              <button
-                key={proto}
-                type="button"
-                onClick={() => setProtocolFilter(proto)}
-                className={cn(
-                  'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
-                  protocolFilter === proto
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {proto === 'all' ? t('all') : proto.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          {/* Protocol filter selector */}
+          <Select value={protocolFilter} onValueChange={(value) => setProtocolFilter(value as ConnectionProtocol)}>
+            <SelectTrigger aria-label={t('all')} className="h-8 min-w-[90px] text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">{t('all')}</SelectItem>
+              <SelectItem value="tcp" className="text-xs">TCP</SelectItem>
+              <SelectItem value="udp" className="text-xs">UDP</SelectItem>
+            </SelectContent>
+          </Select>
 
           {/* Sort selector */}
           <NativeSelect
