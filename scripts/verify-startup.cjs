@@ -26,43 +26,96 @@ async function verify() {
   assert.equal(state.readRestartState(), null, 'old state must not start a VPN on a later normal launch')
   assert.ok(deleted > 0)
 
-  const deletedTasks = [], login = [], warnings = []
+  const deletedTasks = [], createdTasks = [], login = [], warnings = [], tempFiles = new Map()
   const legacyTask = '\\Qzyrium-clash-Startup-S-1-5-21-123-456-789-1000'
   const otherLegacyTask = '\\qzyrium-clash-startup-S-1-5-21-123-456-789-1001'
   let queryFails = false, deletionFails = false, registrationFails = false, queries = 0
+  let elevated = true, autostartTaskExists = false
   const deps = {
-    electron: { app: { setLoginItemSettings: options => {
-      if (registrationFails) throw new Error('registration failed')
-      login.push(options.openAtLogin)
-    } } },
+    electron: { app: {
+      getPath: () => 'fixture-temp',
+      setLoginItemSettings: options => {
+        if (registrationFails) throw new Error('registration failed')
+        login.push(options.openAtLogin)
+      }
+    } },
+    'node:fs': {
+      writeFileSync: (file, content, options) => {
+        assert.equal(options.flag, 'wx')
+        tempFiles.set(file, content)
+      },
+      unlinkSync: (file) => { tempFiles.delete(file) }
+    },
+    './elevation': { isProcessElevated: () => elevated },
     './elevation-state': { rememberElevation() {}, clearElevationState() {} },
     './logger': { logger: { info() {}, warn(message) { warnings.push(message) } } },
     './system-binaries': { getSystemBinary: (name) => path.join(runtime.env.SystemRoot || 'C:\\Windows', 'System32', name) },
     'node:child_process': { execFile: (file, args, options, callback) => {
-      assert.equal(require('node:path').basename(file), 'schtasks.exe', 'only native Task Scheduler is invoked')
       assert.equal(options.windowsHide, true)
       assert.ok(options.timeout > 0, 'cleanup cannot hang startup indefinitely')
+      if (require('node:path').basename(file) === 'powershell.exe') {
+        assert.equal(elevated, false)
+        const cmd = args.at(-1)
+        assert.ok(cmd.includes('-Verb RunAs'))
+        if (cmd.includes('/create')) {
+          if (registrationFails) return callback(new Error('registration failed'), '', '')
+          createdTasks.push('elevated-powershell')
+          autostartTaskExists = true
+        } else if (cmd.includes('/delete')) {
+          deletedTasks.push('Qzyrium-clash-autostart')
+          autostartTaskExists = false
+        }
+        return callback(null, '', '')
+      }
+      assert.equal(require('node:path').basename(file), 'schtasks.exe', 'only native Task Scheduler is invoked')
+      if (args.includes('/query') && args.includes('/tn')) {
+        return callback(autostartTaskExists ? null : new Error('not found'), '', '')
+      }
       if (args.includes('/query')) {
         queries++
         const names = [legacyTask, otherLegacyTask, '\\OtherTask', '\\Qzyrium-clash-run',
           '\\Qzyrium-clash-Startup-backup', `${legacyTask}-backup`, `\\Folder${legacyTask}`]
         callback(queryFails ? new Error('query failed') : null, names.map(name => `"${name}","N/A","Готово"`).join('\r\n'), '')
+      } else if (args[0] === '/create') {
+        if (registrationFails) return callback(new Error('registration failed'), '', '')
+        const xmlPath = args[args.indexOf('/xml') + 1]
+        const xml = tempFiles.get(xmlPath).toString('utf16le')
+        assert.ok(xml.includes('<RunLevel>HighestAvailable</RunLevel>'))
+        assert.ok(xml.includes('<Delay>PT3S</Delay>'))
+        assert.ok(xml.includes(runtime.execPath))
+        createdTasks.push(args[args.indexOf('/tn') + 1])
+        autostartTaskExists = true
+        callback(null, '', '')
       } else {
         assert.equal(args[0], '/delete')
         deletedTasks.push(args[args.indexOf('/tn') + 1])
+        if (args[args.indexOf('/tn') + 1] === 'Qzyrium-clash-autostart') autostartTaskExists = false
         callback(deletionFails ? new Error('access denied') : null, '', '')
       }
     } }
   }
-  const runtime = { platform: 'win32', env: { SystemRoot: 'C:\\Windows' } }
+  const runtime = { platform: 'win32', execPath: 'D:\\Programm\\Tools\\Qzyrium-clash\\Qzyrium-clash.exe', env: { SystemRoot: 'C:\\Windows' } }
   const { applyWindowsStartup, removeLegacyStartupTasks } = load('src/main/utils/windows-startup.ts', deps, runtime)
-  for (const autoStartAsAdmin of [true, false]) {
-    deletedTasks.length = 0
-    await applyWindowsStartup({ autoStart: true, autoStartAsAdmin })
-    assert.equal(login.at(-1), true, 'both legacy modes migrate to native login registration')
-    assert.deepEqual(deletedTasks, [legacyTask, otherLegacyTask], 'only exact old root tasks are removed')
-  }
+  deletedTasks.length = 0
+  await applyWindowsStartup({ autoStart: true, autoStartAsAdmin: true })
+  assert.equal(login.at(-1), false, 'admin autostart disables HKCU Run to avoid unelevated duplicate launch')
+  assert.deepEqual(createdTasks, ['Qzyrium-clash-autostart'], 'admin autostart creates Task Scheduler logon task')
+  assert.equal(tempFiles.size, 0, 'temporary task XML is cleaned up')
+  assert.deepEqual(deletedTasks, [legacyTask, otherLegacyTask], 'only exact old root tasks are removed')
+
+  deletedTasks.length = 0
+  await applyWindowsStartup({ autoStart: true, autoStartAsAdmin: false })
+  assert.equal(login.at(-1), true, 'non-admin autostart uses native login registration')
+  assert.deepEqual(deletedTasks, ['Qzyrium-clash-autostart', legacyTask, otherLegacyTask], 'switching to non-admin removes elevated autostart task')
+
+  elevated = false
+  createdTasks.length = 0
+  await applyWindowsStartup({ autoStart: true, autoStartAsAdmin: true })
+  assert.deepEqual(createdTasks, ['elevated-powershell'], 'unelevated admin autostart setup elevates schtasks once')
+  elevated = true
+
   deletionFails = true
+  autostartTaskExists = false
   await applyWindowsStartup({ autoStart: false, autoStartAsAdmin: true })
   assert.equal(login.at(-1), false, 'access denied during cleanup does not block disabling startup')
   assert.ok(warnings.some(message => message.includes('access denied')))

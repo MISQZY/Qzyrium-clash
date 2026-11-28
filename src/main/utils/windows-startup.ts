@@ -1,29 +1,121 @@
 ﻿import { app } from 'electron'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { unlinkSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import type { AppConfig } from '@shared/app-config'
+import { isProcessElevated } from './elevation'
+import { clearElevationState, rememberElevation } from './elevation-state'
 import { logger } from './logger'
 import { getSystemBinary } from './system-binaries'
-import { clearElevationState, rememberElevation } from './elevation-state'
+
+export const AUTOSTART_TASK_NAME = 'Qzyrium-clash-autostart'
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+function getAutostartTaskXml(execPath: string): string {
+  return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <Delay>PT3S</Delay>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>false</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>3</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>${escapeXml(execPath)}</Command>
+    </Exec>
+  </Actions>
+</Task>
+`
+}
+
+function runCommand(file: string, args: string[], timeout = 10000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      if (error) reject(error)
+      else resolve(stdout)
+    })
+  })
+}
+
+async function runSchtasks(args: string[], allowElevation = false): Promise<string> {
+  const schtasks = getSystemBinary('schtasks.exe')
+  if (!allowElevation || isProcessElevated()) {
+    return runCommand(schtasks, args)
+  }
+  const powershell = getSystemBinary('WindowsPowerShell\\v1.0\\powershell.exe')
+  const psEscape = (value: string) => `'${value.replace(/'/g, "''")}'`
+  const argList = args.map(psEscape).join(',')
+  const command = `& { $p = Start-Process -FilePath ${psEscape(schtasks)} -ArgumentList @(${argList}) -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode }`
+  return runCommand(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], 30000)
+}
+
+async function ensureAutostartTask(): Promise<void> {
+  const tempDir = (typeof app.getPath === 'function' && app.getPath('temp')) || process.env?.TEMP || os.tmpdir()
+  const xmlPath = path.join(tempDir, `.qzyrium-autostart-${randomUUID()}.xml`)
+  try {
+    writeFileSync(xmlPath, Buffer.from(`\ufeff${getAutostartTaskXml(process.execPath)}`, 'utf16le'), { flag: 'wx' })
+    await runSchtasks(['/create', '/tn', AUTOSTART_TASK_NAME, '/xml', xmlPath, '/f'], true)
+    logger.info(`Configured elevated Windows autostart task: ${AUTOSTART_TASK_NAME}`)
+  } finally {
+    try { unlinkSync(xmlPath) } catch { /* ignore */ }
+  }
+}
+
+async function removeAutostartTask(): Promise<void> {
+  try {
+    await runSchtasks(['/query', '/tn', AUTOSTART_TASK_NAME], false)
+  } catch {
+    return
+  }
+  await runSchtasks(['/delete', '/tn', AUTOSTART_TASK_NAME, '/f'], true)
+  logger.info(`Removed elevated Windows autostart task: ${AUTOSTART_TASK_NAME}`)
+}
 
 // Old releases passed encoded PowerShell commands directly to the process;
 // they did not install .ps1 files. Only their per-user startup tasks persist.
 export async function removeLegacyStartupTasks(): Promise<void> {
   if (process.platform !== 'win32') return
   const schtasks = getSystemBinary('schtasks.exe')
-  const options = { windowsHide: true, timeout: 5000, maxBuffer: 4 * 1024 * 1024 }
-  const run = (args: string[]): Promise<string> => new Promise((resolve, reject) => {
-    execFile(schtasks, args, options, (error, stdout) => error ? reject(error) : resolve(stdout))
-  })
   try {
-    const stdout = await run(['/query', '/fo', 'csv', '/nh'])
+    const stdout = await runCommand(schtasks, ['/query', '/fo', 'csv', '/nh'], 5000)
     for (const line of stdout.split(/\r?\n/)) {
       // Match only root tasks generated by the old SID-based naming scheme.
       const match = line.match(/^"(\\?Qzyrium-clash-Startup-S-\d+(?:-\d+)+)"/i)
       if (!match) continue
       const taskName = match[1]
       try {
-        await run(['/delete', '/tn', taskName, '/f'])
+        await runCommand(schtasks, ['/delete', '/tn', taskName, '/f'], 5000)
         logger.info(`Removed legacy scheduled task: ${taskName}`)
       } catch (err) {
         // Keep retrying on subsequent launches, including an elevated restart.
@@ -35,15 +127,21 @@ export async function removeLegacyStartupTasks(): Promise<void> {
   }
 }
 
-// The existing runner handles elevation on launch. Native login registration
-// replaces both legacy startup modes without invoking PowerShell or prompting UAC.
+// Elevated autostart uses a dedicated Task Scheduler LogonTrigger task so Windows
+// launches the app directly with HighestAvailable privileges without UAC, even in
+// custom user-selected directories. Non-admin autostart uses native login registration.
 export async function applyWindowsStartup(general: AppConfig['general']): Promise<void> {
   if (process.platform !== 'win32') return
-  app.setLoginItemSettings({ openAtLogin: general.autoStart })
   if (general.autoStart && general.autoStartAsAdmin) {
+    await ensureAutostartTask()
+    app.setLoginItemSettings({ openAtLogin: false })
     rememberElevation()
-  } else if (!general.autoStartAsAdmin) {
-    clearElevationState()
+  } else {
+    app.setLoginItemSettings({ openAtLogin: general.autoStart })
+    await removeAutostartTask()
+    if (!general.autoStartAsAdmin) {
+      clearElevationState()
+    }
   }
   await removeLegacyStartupTasks()
 }
