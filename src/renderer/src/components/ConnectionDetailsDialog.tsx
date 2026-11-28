@@ -23,7 +23,6 @@ export function ConnectionDetailsDialog({ activeDetail, setSelectedConnection, c
   onQuickRule?: (item: ConnectionItem) => void
 }) {
   const t = useTranslations('connections')
-  const common = useTranslations('common')
 
   const procName = activeDetail
     ? getProcessDisplayName(activeDetail.metadata.processPath, activeDetail.metadata.process, t('system'))
@@ -112,27 +111,17 @@ export function ConnectionDetailsDialog({ activeDetail, setSelectedConnection, c
               <DisconnectIcon className="size-3.5" />
               <span>{t('closeConnection')}</span>
             </Button>
-            <div className="flex items-center gap-2">
-              {onQuickRule && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => onQuickRule(activeDetail)}
-                  className="gap-1.5 text-xs"
-                >
-                  <ShieldPlus className="size-3.5 text-primary" />
-                  <span>{t('createRule')}</span>
-                </Button>
-              )}
+            {onQuickRule && (
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
-                onClick={() => setSelectedConnection(null)}
-                className="text-xs"
+                onClick={() => onQuickRule(activeDetail)}
+                className="gap-1.5 text-xs"
               >
-                {common('close')}
+                <ShieldPlus className="size-3.5 text-primary" />
+                <span>{t('createRule')}</span>
               </Button>
-            </div>
+            )}
           </DialogFooter>
         </DialogContent>
       )}

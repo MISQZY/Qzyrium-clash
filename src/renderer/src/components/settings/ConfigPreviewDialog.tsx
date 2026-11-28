@@ -3,12 +3,10 @@ import type { AppConfig } from '@shared/app-config'
 import type { ConfigPreview } from '@shared/effective-core'
 import { useTranslations } from '../../i18n'
 import { Dialog, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog'
-import { Button } from '../ui/button'
 import { FileEditorComparisonControls, FileEditorContent, FileEditorDialogContent } from '../FileEditor'
 
 export default function ConfigPreviewDialog({ kernel, onClose }: { kernel: AppConfig['kernel']; onClose: () => void }) {
   const t = useTranslations('networksettings')
-  const common = useTranslations('common')
   const [preview, setPreview] = useState<ConfigPreview | null>(null)
   const [error, setError] = useState(false)
   const [diff, setDiff] = useState(false)
@@ -37,7 +35,6 @@ export default function ConfigPreviewDialog({ kernel, onClose }: { kernel: AppCo
       <DialogFooter className="shrink-0 flex flex-wrap items-center justify-between gap-2 pt-1 sm:justify-between">
         <FileEditorComparisonControls isDiff={diff} onIsDiffChange={setDiff} sideBySide={sideBySide}
           onSideBySideChange={setSideBySide} disabled={!preview} />
-        <Button type="button" size="sm" variant="outline" onClick={onClose}>{common('close')}</Button>
       </DialogFooter>
     </FileEditorDialogContent>
   </Dialog>

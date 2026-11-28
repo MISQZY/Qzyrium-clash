@@ -5,10 +5,8 @@ import { useTranslations } from '../i18n'
 import { Button } from './ui/button'
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle
 } from './ui/dialog'
@@ -219,14 +217,6 @@ export function ProvidersDialog({
               </>
             )}
           </div>
-
-          <DialogFooter className="p-3 px-5 border-t border-border/60 bg-muted/10 shrink-0">
-            <DialogClose asChild>
-              <Button variant="outline" size="sm" data-dialog-close="true" className="h-8 text-xs">
-                {t('close')}
-              </Button>
-            </DialogClose>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

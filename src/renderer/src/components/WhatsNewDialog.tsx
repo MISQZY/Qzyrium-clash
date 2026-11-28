@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { WhatsNewPayload } from '@shared/updater'
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui'
 import { useTranslations } from '../i18n'
 import { useTour } from '../providers/TourProvider'
 
@@ -9,7 +9,6 @@ export function WhatsNewDialog() {
   const [payload, setPayload] = useState<WhatsNewPayload | null>(null)
   const [open, setOpen] = useState(false)
   const t = useTranslations('app')
-  const common = useTranslations('common')
 
   useEffect(() => {
     let active = true
@@ -64,7 +63,6 @@ export function WhatsNewDialog() {
               : <p className="text-sm text-muted-foreground">{t('whatsNewEmpty')}</p>}
           </section>) : <p className="text-sm text-muted-foreground py-2">{t('whatsNewEmpty')}</p>}
         </div>
-        <DialogFooter><Button onClick={() => setOpen(false)}>{common('close')}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )
