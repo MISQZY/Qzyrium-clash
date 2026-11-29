@@ -15,7 +15,7 @@ function load(file, dependencies, overrides = {}) {
     if (dependencies[name]) return dependencies[name]
     if (/\.(json|cjs)$/.test(name) && name.startsWith('.')) return require(path.resolve(path.dirname(file), name))
     const target = name.startsWith('@shared/') ? path.resolve('src/shared', name.slice(8) + '.ts') : name.startsWith('.') ? path.resolve(path.dirname(file), name + '.ts') : null
-    return target && fs.existsSync(target) ? load(target, {}) : require(name)
+    return target && fs.existsSync(target) ? load(target, dependencies, { setTimeout: overrides.setTimeout, clearTimeout: overrides.clearTimeout }) : require(name)
   }, overrides.setTimeout ?? setTimeout, overrides.clearTimeout ?? clearTimeout, overrides.process ?? process, overrides.Date ?? Date)
   return exports
 }

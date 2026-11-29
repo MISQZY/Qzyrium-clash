@@ -3,6 +3,7 @@ import type { ServiceCheckTarget } from '@shared/service-check'
 import { powerMonitor } from 'electron'
 import { installGeoResources } from '../core/installGeoResources'
 import { KernelGlobeResolver } from '../core/KernelGlobeResolver'
+import { KernelRestartScheduler } from '../core/KernelRestartScheduler'
 import { cleanAbandonedServiceCheckDirs } from '../core/ServiceCheckProxy'
 import type { ActiveConfigBuilder } from '../core/ActiveConfigBuilder'
 import { restoreProxySelection } from '../core/ProxySelection'
@@ -83,86 +84,19 @@ export class KernelService implements BaseService {
   private geoIp: GeoIpService
   private globeResolver: KernelGlobeResolver
   private lifecycle: Promise<void> = Promise.resolve()
-  private desiredRunning = false
-  private recoverySequence = 0
-  private resumeTimer?: ReturnType<typeof setTimeout>
-  private connectedBeforeSleep = false
-  private restartTimer?: ReturnType<typeof setTimeout>
-  private restartAttempts = 0
-  private runningSince: number | null = null
-  private suspended = false
-
-  private scheduleCoreRestart(): void {
-    const general = this.settingService.getSettings().general
-    if (!general.autoRestartCore || !this.desiredRunning || this.suspended || this.restartTimer || this.getStatus() === 'running') return
-    if (this.restartAttempts >= (general.coreRestartMaxAttempts ?? 3)) {
-      logger.warn('Automatic core restart attempt limit reached')
-      return
+  private restartScheduler = new KernelRestartScheduler({
+    getGeneralSettings: () => this.settingService.getSettings().general,
+    getStatus: () => this.getStatus(),
+    enqueueLifecycle: task => this.enqueueLifecycle(task),
+    startCore: () => this.startCore(),
+    stopCore: () => this.stopCore(),
+    recoverAfterWake: async isCurrent => {
+      await this.apiClient.getVersion()
+      await this.apiClient.closeAllConnections?.().catch(() => {})
+      flushSystemDns()
+      if (isCurrent() && this.getStatus() === 'running') this.apiClient.startTrafficStream()
     }
-    const sequence = this.recoverySequence
-    this.restartTimer = setTimeout(() => {
-      this.restartTimer = undefined
-      const current = () => this.desiredRunning && !this.suspended && sequence === this.recoverySequence && !!this.settingService.getSettings().general.autoRestartCore
-      if (!current()) return
-      this.restartAttempts++
-      logger.info(`Automatically restarting core (attempt ${this.restartAttempts})`)
-      void this.enqueueLifecycle(async () => {
-        if (!current()) return
-        await this.stopCore()
-        if (current()) await this.startCore()
-      }).catch(error => {
-        logger.error('Automatic core restart failed', error)
-        if (current()) this.scheduleCoreRestart()
-      })
-    }, (general.coreRestartDelaySeconds ?? 5) * 1000)
-    this.restartTimer.unref()
-  }
-
-  private onSuspend = (): void => {
-    this.suspended = true
-    this.connectedBeforeSleep = this.desiredRunning && ['running', 'starting'].includes(this.getStatus())
-    this.cancelResume()
-  }
-
-  private onResume = (): void => {
-    this.suspended = false
-    this.cancelResume()
-    const general = this.settingService.getSettings().general
-    if (this.getStatus() === 'error' && (!general.reconnectAfterSleep || !this.connectedBeforeSleep)) this.scheduleCoreRestart()
-    if (!general.reconnectAfterSleep || !this.connectedBeforeSleep || !this.desiredRunning) return
-    this.connectedBeforeSleep = false
-    const sequence = this.recoverySequence
-    this.resumeTimer = setTimeout(() => {
-      this.resumeTimer = undefined
-      void this.enqueueLifecycle(async () => {
-        const current = () => this.desiredRunning && sequence === this.recoverySequence && !!this.settingService.getSettings().general.reconnectAfterSleep
-        if (!current()) return
-        try {
-          await this.apiClient.getVersion()
-          await this.apiClient.closeAllConnections?.().catch(() => {})
-          flushSystemDns()
-          if (current() && this.getStatus() === 'running') this.apiClient.startTrafficStream()
-        } catch {
-          if (!current()) return
-          logger.info('Recovering unresponsive core after wake-up')
-          await this.stopCore()
-          if (current()) await this.startCore()
-        }
-      }).catch(error => {
-        logger.error('Connection recovery after wake-up failed', error)
-        if (sequence === this.recoverySequence) this.scheduleCoreRestart()
-      })
-    }, (general.resumeDelaySeconds ?? 5) * 1000)
-    this.resumeTimer.unref()
-  }
-
-  private cancelResume(): void {
-    this.recoverySequence++
-    clearTimeout(this.restartTimer)
-    this.restartTimer = undefined
-    clearTimeout(this.resumeTimer)
-    this.resumeTimer = undefined
-  }
+  })
   private configBuilder: ActiveConfigBuilder
   private broadcaster: ((channel: string, data: unknown) => void) | null = null
   private sessionStartedAt: number | null = null
@@ -233,15 +167,7 @@ export class KernelService implements BaseService {
     })
     this.processManager.on('state-change', (state: CoreState) => {
       if (state === 'starting' || state === 'running') this.failure = null
-      if (state === 'running') {
-        this.runningSince = Date.now()
-        clearTimeout(this.restartTimer)
-        this.restartTimer = undefined
-      } else if (state === 'error') {
-        if (this.runningSince !== null && Date.now() - this.runningSince >= 60_000) this.restartAttempts = 0
-        this.runningSince = null
-        this.scheduleCoreRestart()
-      }
+      this.restartScheduler.onProcessStateChange(state)
       if (state === 'running' && !this.isIdleCoreRunning) this.sessionStartedAt = Date.now()
       else if (this.isIdleCoreRunning || state !== 'running') this.sessionStartedAt = null
       this.broadcaster?.(IPC_CHANNELS.EVENT_CORE_STATUS, this.getStatus())
@@ -273,8 +199,8 @@ export class KernelService implements BaseService {
   }
 
   async initialize(): Promise<void> {
-    powerMonitor?.on('suspend', this.onSuspend)
-    powerMonitor?.on('resume', this.onResume)
+    powerMonitor?.on('suspend', this.restartScheduler.onSuspend)
+    powerMonitor?.on('resume', this.restartScheduler.onResume)
     await cleanAbandonedServiceCheckDirs(getAppPaths().mihomoDir).catch(() => {})
     const settings = this.settingService.getSettings()
     if (this.startupRunning ?? settings.general.autoConnect) {
@@ -283,8 +209,8 @@ export class KernelService implements BaseService {
   }
 
   async dispose(): Promise<void> {
-    powerMonitor?.removeListener('suspend', this.onSuspend)
-    powerMonitor?.removeListener('resume', this.onResume)
+    powerMonitor?.removeListener('suspend', this.restartScheduler.onSuspend)
+    powerMonitor?.removeListener('resume', this.restartScheduler.onResume)
     await this.stop()
     this.geoIp.dispose()
   }
@@ -312,12 +238,9 @@ export class KernelService implements BaseService {
 
   start(): Promise<void> {
     this.failure = null
-    this.desiredRunning = true
-    this.restartAttempts = 0
-    this.cancelResume()
-    const sequence = this.recoverySequence
+    const sequence = this.restartScheduler.markStartRequested()
     return this.enqueueLifecycle(() => this.startCore()).catch(error => {
-      if (sequence === this.recoverySequence) this.scheduleCoreRestart()
+      this.restartScheduler.scheduleIfCurrent(sequence)
       throw this.reportFailure(error)
     })
   }
@@ -430,8 +353,7 @@ export class KernelService implements BaseService {
   }
 
   stop(): Promise<void> {
-    this.desiredRunning = false
-    this.cancelResume()
+    this.restartScheduler.markStopRequested()
     this.invalidateGlobe()
     if (this.processManager?.getState?.() === 'starting') {
       void this.processManager.stop().catch(() => {})
@@ -481,16 +403,13 @@ export class KernelService implements BaseService {
 
   restart(): Promise<void> {
     this.failure = null
-    this.desiredRunning = true
-    this.restartAttempts = 0
-    this.cancelResume()
+    const sequence = this.restartScheduler.markStartRequested()
     this.invalidateGlobe()
-    const sequence = this.recoverySequence
     return this.enqueueLifecycle(async () => {
       await this.stopCore()
       await this.startCore()
     }).catch(error => {
-      if (sequence === this.recoverySequence) this.scheduleCoreRestart()
+      this.restartScheduler.scheduleIfCurrent(sequence)
       throw this.reportFailure(error)
     })
   }
