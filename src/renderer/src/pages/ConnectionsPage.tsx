@@ -77,14 +77,18 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
     }
   }, [selectedProcessKey, selectedBaseGroup])
 
-  // Active selected group in drilldown view with search and protocol filters applied
+  // Active selected group in drilldown view with search, protocol filters, and sort applied
   const activeProcessGroup = useMemo(() => {
     if (!selectedBaseGroup) return null
     return {
       ...selectedBaseGroup,
-      connections: filterConnections(selectedBaseGroup.connections, query, protocolFilter)
+      connections: sortConnections(
+        filterConnections(selectedBaseGroup.connections, query, protocolFilter),
+        sortBy,
+        t('system')
+      )
     }
-  }, [selectedBaseGroup, query, protocolFilter])
+  }, [selectedBaseGroup, query, protocolFilter, sortBy, t])
 
   // Keep selectedConnection fresh with real-time speed/data if it updates
   const activeDetail = useMemo(() => {
