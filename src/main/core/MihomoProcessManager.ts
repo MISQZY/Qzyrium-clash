@@ -1,6 +1,5 @@
 import { ChildProcess, spawn, execFile } from 'child_process'
 import { promisify } from 'node:util'
-import axios from 'axios'
 import { existsSync, readFileSync } from 'fs'
 import path from 'node:path'
 import yaml from 'yaml'
@@ -13,9 +12,9 @@ import { parseMihomoLog } from '@shared/logs'
 import { networkWatchdog } from '../utils/network-watchdog'
 import { classifyKernelFailure, kernelFailureDetails, KernelOperationError } from '../utils/kernel-failure'
 import type { KernelFailure, KernelFailureReason } from '@shared/kernel-failure'
-import { getSystemBinary } from '../utils/system-binaries'
 import { ensureLinuxCoreCapabilities } from '../utils/linux-core-capabilities'
 import { prepareExecutableForExecution } from '../utils/executable-security'
+import { terminateChildProcess, waitForControllerReady } from './mihomo-process-helpers'
 
 const runFile = promisify(execFile)
 
@@ -258,39 +257,25 @@ export class MihomoProcessManager extends EventEmitter {
     isPrematurelyExited: () => boolean,
     getExitCode: () => number | null
   ): Promise<void> {
-    const deadline = Date.now() + 15_000
-    const current = () => this.childProcess === child && !this.explicitStop && this.state === 'starting' && this.startSequence === sequence
-    while (current() && Date.now() < deadline) {
-      if (isPrematurelyExited()) {
-        throw new Error(`Mihomo process terminated prematurely with exit code ${getExitCode()}`)
-      }
-      try {
-        const { data } = await axios.get(`http://127.0.0.1:${port}/version`, {
-          proxy: false, timeout: 500,
-          headers: secret ? { Authorization: `Bearer ${secret}` } : undefined
-        })
-        if (current() && typeof data?.version === 'string') {
-          // The controller accepts requests before configuration (including TUN)
-          // finishes loading. Wait for the proxy registry before publishing running.
-          const { data: registry } = await axios.get(`http://127.0.0.1:${port}/proxies`, {
-            proxy: false, timeout: 500,
-            headers: secret ? { Authorization: `Bearer ${secret}` } : undefined
-          })
-          if (current() && Array.isArray(registry?.proxies?.GLOBAL?.all)) {
-            this.setState('running')
-            return
+    try {
+      await waitForControllerReady({
+        port,
+        secret,
+        isCurrent: () => this.childProcess === child && !this.explicitStop && this.state === 'starting' && this.startSequence === sequence,
+        isPrematurelyExited,
+        getExitCode,
+        onReady: () => this.setState('running'),
+        onTimeout: () => {
+          // An old probe must never change a replacement process's state.
+          if (this.startSequence === sequence && !this.explicitStop && this.state === 'starting') {
+            this.setState('error')
           }
         }
-      } catch { /* The controller may still be loading its configuration. */ }
-      if (current()) await new Promise<void>((resolve) => setTimeout(resolve, 200))
+      })
+    } catch (error) {
+      if (this.startSequence !== sequence || this.explicitStop) return
+      throw error
     }
-    if (isPrematurelyExited()) {
-      throw new Error(`Mihomo process terminated prematurely with exit code ${getExitCode()}`)
-    }
-    // An old probe must never change a replacement process's state.
-    if (this.startSequence !== sequence || this.explicitStop) return
-    if (this.state === 'starting') this.setState('error')
-    throw new Error('Mihomo controller did not become ready within 15 seconds')
   }
 
   async stop(): Promise<void> {
@@ -311,11 +296,7 @@ export class MihomoProcessManager extends EventEmitter {
       const timer = setTimeout(() => {
         child.removeListener('exit', onExit)
         try {
-          if (process.platform === 'win32' && child.pid) {
-            execFile(getSystemBinary('taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, () => {})
-          } else {
-            child.kill('SIGKILL')
-          }
+          terminateChildProcess(child, () => this.childProcess === child, true)
         } catch {}
         if (this.childProcess === child) {
           this.setState('error')
@@ -324,17 +305,7 @@ export class MihomoProcessManager extends EventEmitter {
       }, process.platform === 'linux' ? 65_000 : 5000)
       child.once('exit', onExit)
       try {
-        if (process.platform === 'win32' && child.pid) {
-          try {
-            execFile(getSystemBinary('taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, (error) => {
-              if (error && this.childProcess === child) child.kill()
-            })
-          } catch {
-            child.kill()
-          }
-        } else {
-          child.kill('SIGTERM')
-        }
+        terminateChildProcess(child, () => this.childProcess === child, false)
       } catch (err) {
         clearTimeout(timer)
         child.removeListener('exit', onExit)
