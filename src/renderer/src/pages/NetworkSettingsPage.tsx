@@ -208,7 +208,7 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
         </CardContent>
       </Card>
     )}
-    {section === 'settings' && <SettingsNetworkLinks draft={draft} settings={settings} sysProxy={sysProxy} busy={busy} onSaveSettings={onSaveSettings} onNavigate={onNavigate} />}
+    {section === 'settings' && <SettingsNetworkLinks kernel={form.kernel} settingsKernel={settings.kernel} sysProxy={sysProxy} busy={busy} updateKernel={draft.updateKernel} onSaveBeforeNavigate={draft.saveIfDirty} onNavigate={onNavigate} />}
     <form data-unsaved-changes={dirty} onInvalidCapture={(event) => {
       // Reveal invalid fields before the browser attempts to focus them.
       revealDisclosureContents(event.target as HTMLElement)
@@ -218,7 +218,7 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
         handleRestartAsAdmin={handleRestartAsAdmin} setTunAdminPrompt={setTunAdminPrompt} />}
       {section === 'settings' && <GeneralPreferencesPanel draft={draft} busy={busy} />}
     </form>
-    {section === 'settings' && <SettingsOverview draft={draft} disabled={busy || dirty} onNavigate={onNavigate} />}
+    {section === 'settings' && <SettingsOverview onMessage={draft.setMessage} disabled={busy || dirty} onNavigate={onNavigate} />}
 
     <SaveBar
       formId={`settings-${section}`}

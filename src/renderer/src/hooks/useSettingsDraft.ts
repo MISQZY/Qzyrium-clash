@@ -3,6 +3,26 @@ import type { AppConfig } from '@shared/app-config'
 import { createSettingsSectionPatch, resetSettingsSection, type SettingsSection } from '@shared/settings-config'
 import type { MessageKey } from '../i18n/catalogs'
 
+function isDeepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) {
+      if (!isDeepEqual(a[i], b[i])) return false
+    }
+    return true
+  }
+  const objA = a as Record<string, unknown>
+  const objB = b as Record<string, unknown>
+  const keysA = Object.keys(objA)
+  if (keysA.length !== Object.keys(objB).length) return false
+  for (const key of keysA) {
+    if (!Object.prototype.hasOwnProperty.call(objB, key) || !isDeepEqual(objA[key], objB[key])) return false
+  }
+  return true
+}
+
 export function useSettingsDraft(section: SettingsSection, settings: AppConfig,
   onSave: (patch: Partial<AppConfig>) => Promise<void>) {
   const [form, setForm] = useState(settings)
@@ -15,7 +35,7 @@ export function useSettingsDraft(section: SettingsSection, settings: AppConfig,
 
   const dirty = useMemo(() => {
     if (!hasEdits) return false
-    const formChanged = JSON.stringify(form) !== JSON.stringify(settings) ||
+    const formChanged = !isDeepEqual(form, settings) ||
       bypass !== settings.sysProxy.bypass.join('\n') ||
       dnsHijack !== settings.kernel.tun.dnsHijack.join('\n') ||
       fallbackDns !== (settings.kernel.tun.fallbackDns ?? ['77.88.8.8']).join('\n')
@@ -110,10 +130,31 @@ export function useSettingsDraft(section: SettingsSection, settings: AppConfig,
     } catch { setMessage('changesCouldNotBeAppliedCheckTheErrorAbove') }
   }, [section, form, bypass, dnsHijack, fallbackDns, settings, onSave])
 
+  const latestRef = useRef({ section, form, bypass, dnsHijack, fallbackDns, settings, dirty, onSave })
+  latestRef.current = { section, form, bypass, dnsHijack, fallbackDns, settings, dirty, onSave }
+
+  const saveIfDirty = useCallback(async () => {
+    const current = latestRef.current
+    if (!current.dirty) return true
+    try {
+      await current.onSave(createSettingsSectionPatch(current.section, {
+        form: current.form,
+        bypass: current.bypass,
+        dnsHijack: current.dnsHijack,
+        fallbackDns: current.fallbackDns
+      }, current.settings))
+      setHasEdits(false)
+      return true
+    } catch {
+      setMessage('changesCouldNotBeAppliedCheckTheErrorAbove')
+      return false
+    }
+  }, [])
+
   return useMemo(() => ({
     form, setForm, bypass, setBypass, dnsHijack, setDnsHijack, fallbackDns, setFallbackDns, dirty, setDirty, message, setMessage,
-    updateKernel, updateTun, updateGeneral, updateSysProxy, discard, resetToDefaults, save
-  }), [form, bypass, dnsHijack, fallbackDns, dirty, setDirty, message, updateKernel, updateTun, updateGeneral, updateSysProxy, discard, resetToDefaults, save])
+    updateKernel, updateTun, updateGeneral, updateSysProxy, discard, resetToDefaults, save, saveIfDirty
+  }), [form, bypass, dnsHijack, fallbackDns, dirty, setDirty, message, updateKernel, updateTun, updateGeneral, updateSysProxy, discard, resetToDefaults, save, saveIfDirty])
 }
 
 export type SettingsDraft = ReturnType<typeof useSettingsDraft>

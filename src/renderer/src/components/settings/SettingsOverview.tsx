@@ -18,13 +18,12 @@ import { DiagnosticSettings } from './DiagnosticSettings'
 
 export { SettingsNetworkLinks } from './SettingsNetworkLinks'
 
-export const SettingsOverview = memo(function SettingsOverview({ draft, disabled = false, onNavigate }: {
-  draft: SettingsDraft; disabled?: boolean; onNavigate?: (tab: NavTab) => void
+export const SettingsOverview = memo(function SettingsOverview({ onMessage, disabled = false, onNavigate }: {
+  onMessage: SettingsDraft['setMessage']; disabled?: boolean; onNavigate?: (tab: NavTab) => void
 }) {
   const t = useTranslations('networksettings')
   const tourT = useTranslations('app')
   const { start: startTour } = useTour()
-  const { setMessage } = draft
   const [coreVersion, setCoreVersion] = useState<string>('')
   const [coreInfo, setCoreInfo] = useState<CoreVersionInfo | null>(null)
   const [appVersion, setAppVersion] = useState<string>('')
@@ -212,7 +211,7 @@ export const SettingsOverview = memo(function SettingsOverview({ draft, disabled
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    void window.api?.window.openFolder(target).catch(() => setMessage('couldNotOpenTheFolder'))
+                    void window.api?.window.openFolder(target).catch(() => onMessage('couldNotOpenTheFolder'))
                   }}
                   className="w-full justify-center gap-1.5 h-auto min-h-8 py-1.5 px-2 text-center leading-snug whitespace-normal"
                 >
