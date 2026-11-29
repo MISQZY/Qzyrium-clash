@@ -48,9 +48,7 @@ export class CoreService implements BaseService {
       fs.mkdirSync(paths.coresDir, { recursive: true })
     }
     // Recovery must finish before KernelService initializes and starts the selected core.
-    for (const channel of ['stable', 'alpha'] as const) {
-      await this.recoverInstallation(channel)
-    }
+    await Promise.all((['stable', 'alpha'] as const).map((channel) => this.recoverInstallation(channel)))
   }
 
   private recoverInstallation(channel: CoreChannel): Promise<void> {

@@ -121,19 +121,15 @@ export function createApplicationServices(overrides: Partial<ServiceConstructors
     })
     windowService.setModeChangedHandler(() => trayService.updateContextMenu())
 
-    // Ordered lifecycle array: essential presentation services start early so window loads immediately
-    const services: BaseService[] = [
-      settingService,
-      profileService,
-      windowService,
-      coreService,
-      sysProxyService,
-      trayService,
-      kernelService,
-      desktopService,
-      updateService
+    // Ordered lifecycle stages: essential services first, independent services in parallel, kernel after core recovery
+    const serviceStages: BaseService[][] = [
+      [settingService],
+      [profileService],
+      [windowService, coreService, sysProxyService, trayService, desktopService, updateService],
+      [kernelService]
     ]
-    return { settingService, profileService, sysProxyService, kernelService, windowService, trayService, desktopService, themeStore, updateService, coreService, networkModeController, services }
+    const services: BaseService[] = serviceStages.flat()
+    return { settingService, profileService, sysProxyService, kernelService, windowService, trayService, desktopService, themeStore, updateService, coreService, networkModeController, services, serviceStages }
 }
 
 export type ApplicationServices = ReturnType<typeof createApplicationServices>

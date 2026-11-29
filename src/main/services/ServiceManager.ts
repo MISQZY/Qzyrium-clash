@@ -25,7 +25,10 @@ export class ServiceManager {
     logger.info('Initializing application service container...')
     const required = new Set<BaseService>([this.settingService, this.profileService, this.windowService, this.sysProxyService, this.coreService])
     const failures: string[] = []
-    for (const service of this.application.services) {
+    const stages = (this.application as { serviceStages?: BaseService[][] }).serviceStages ??
+      this.application.services.map(service => [service])
+
+    const initService = async (service: BaseService) => {
       try {
         await service.initialize()
         this.initialized.push(service)
@@ -33,11 +36,19 @@ export class ServiceManager {
         logger.error(`Error initializing service ${service.constructor.name}`, err)
         await service.dispose().catch(error => logger.error(`Error cleaning up service ${service.constructor.name}`, error))
         if (required.has(service)) {
-          await this.dispose()
           throw new Error(`Required service failed: ${service.constructor.name}`, { cause: err })
         }
         failures.push(service.constructor.name)
       }
+    }
+
+    try {
+      for (const stage of stages) {
+        await Promise.all(stage.map(initService))
+      }
+    } catch (err) {
+      await this.dispose()
+      throw err
     }
     if (failures.length) logger.warn(`Application initialized with unavailable services: ${failures.join(', ')}`)
     else logger.info('All application services initialized successfully.')
