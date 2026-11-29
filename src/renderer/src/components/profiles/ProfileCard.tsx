@@ -131,21 +131,6 @@ export function ProfileCard({
                 </Tooltip.Root>
               </Tooltip.Provider>
             )}
-            {!isCards && canToggleDisplayMode && (
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                title={t(isFull ? 'displayModeFullTooltip' : 'displayModeSingleTooltip')}
-                aria-label={t(isFull ? 'displayModeFullTooltip' : 'displayModeSingleTooltip')}
-                onClick={() => onToggleDisplayMode?.(p)}
-                disabled={isSwitching}
-                aria-pressed={isFull}
-                className={cn('cursor-pointer transition-colors', isFull ? 'text-primary border-primary/40 bg-primary/10 shadow-2xs' : 'text-muted-foreground hover:text-foreground')}
-              >
-                {isFull ? <Layers className="size-3.5 shrink-0" /> : <LayoutList className="size-3.5 shrink-0" />}
-              </Button>
-            )}
             {p.type === 'remote' && (
               <Button
                 onClick={() => onUpdate(p.id)}
@@ -159,16 +144,6 @@ export function ProfileCard({
                 <RefreshCw className={`size-3.5 shrink-0${updating ? ' animate-spin' : ''}`} />
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="icon-sm"
-              title={t('editInfo')}
-              aria-label={t('editInfo')}
-              onClick={() => onEditInfo(p)}
-              disabled={isSwitching}
-            >
-              <Pencil className="size-3.5 shrink-0" />
-            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -183,7 +158,7 @@ export function ProfileCard({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                {isCards && canToggleDisplayMode && (
+                {canToggleDisplayMode && (
                   <DropdownMenuItem
                     onClick={() => onToggleDisplayMode?.(p)}
                     disabled={isSwitching}
@@ -193,6 +168,14 @@ export function ProfileCard({
                     <span>{t(isFull ? 'switchToSingleMode' : 'switchToFullMode')}</span>
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuItem
+                  onClick={() => onEditInfo(p)}
+                  disabled={isSwitching}
+                  className="gap-2 cursor-pointer"
+                >
+                  <Pencil className="size-3.5 text-muted-foreground" />
+                  <span>{t('editInfo')}</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => onEditFile(p)}
                   className="gap-2 cursor-pointer"

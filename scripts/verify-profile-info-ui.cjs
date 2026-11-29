@@ -71,7 +71,9 @@ if (process.type === 'renderer') {
       await delay(750)
       fs.writeFileSync(path.join(output, 'card.png'), (await win.webContents.capturePage()).toPNG())
 
-      await evaluate(`document.querySelector('[data-subscription-info]').parentElement.querySelector('button[aria-label="Edit profile"]').click()`)
+      await evaluate(`document.querySelector('[data-subscription-info]').parentElement.querySelector('button[aria-label="More actions"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }))`)
+      await waitFor(`Array.from(document.querySelectorAll('[role="menuitem"]')).some(el => el.textContent.trim() === 'Edit profile')`)
+      await evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(el => el.textContent.trim() === 'Edit profile').click()`)
       await waitFor(`document.querySelector('[role="dialog"] select')`)
       assert.equal(await evaluate(`document.querySelectorAll('[role="dialog"] [data-subscription-info]').length`), 0, 'statistics stay on the card')
       assert.equal(await evaluate(`document.querySelector('[role="dialog"] details').open`), false)
