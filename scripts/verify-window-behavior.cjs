@@ -65,7 +65,12 @@ const dependencies = {
   '../utils/window-scale': windowScale,
   '../utils/memory': { trimProcessMemory: async () => {} },
   '../utils/profile-import-queue': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/profile-import-queue.ts'),
-  '../utils/log-batcher': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/log-batcher.ts')
+  '../utils/log-batcher': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/log-batcher.ts'),
+  '../utils/window-auto-release': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/window-auto-release.ts'),
+  '../utils/window-security': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/window-security.ts', {
+    electron: { app: { isPackaged: false } },
+    './logger': { logger: { info() {}, warn() {}, error() {} } }
+  })
 }
 const code = ts.transpileModule(fs.readFileSync('src/main/services/WindowService.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }

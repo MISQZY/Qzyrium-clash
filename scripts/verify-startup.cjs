@@ -141,7 +141,9 @@ async function verify() {
     '@shared/ipc': {}, '@shared/appearance': {}, '../utils/window-scale': {},
     '../utils/memory': { trimProcessMemory: async () => {} },
     '../utils/profile-import-queue': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/profile-import-queue.ts'),
-    '../utils/log-batcher': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/log-batcher.ts')
+    '../utils/log-batcher': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/log-batcher.ts'),
+    '../utils/window-auto-release': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/window-auto-release.ts'),
+    '../utils/window-security': { attachWindowSecurityGuards() {} }
   })
   const window = new WindowService({})
   let destroyed = 0, created = 0, changes = 0

@@ -1,6 +1,6 @@
 import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import path from 'path'
-import { fileURLToPath, pathToFileURL } from 'url'
+import { pathToFileURL } from 'url'
 import { getAppPaths } from '../utils/paths'
 import { logger } from '../utils/logger'
 import { BaseService } from './BaseService'
@@ -12,6 +12,8 @@ import { watchWindowScale } from '../utils/window-scale'
 import { trimProcessMemory } from '../utils/memory'
 import { ProfileImportQueue } from '../utils/profile-import-queue'
 import { LogBatcher } from '../utils/log-batcher'
+import { WindowAutoReleaseScheduler } from '../utils/window-auto-release'
+import { attachWindowSecurityGuards } from '../utils/window-security'
 import type { LogEntry } from '@shared/types'
 
 export class WindowService implements BaseService {
@@ -42,48 +44,25 @@ export class WindowService implements BaseService {
   private modeChanged?: () => void
   private startupVisible?: boolean
   private visibilityHandler?: (visible: boolean) => void
-  private releaseTimer?: ReturnType<typeof setTimeout>
-  private releaseRevision = 0
-  private hiddenSince: number | null = null
+  private autoRelease = new WindowAutoReleaseScheduler({
+    isEnabled: () => !!this.settingService.getSettings().general.autoReleaseWindow,
+    getMinutes: () => this.settingService.getSettings().general.autoReleaseWindowMinutes ?? 5,
+    getWindow: () => this.mainWindow,
+    isReady: () => this.ready,
+    isQuitting: () => this.isQuitting,
+    isCoreOnly: () => this.coreOnly,
+    onRelease: () => this.setCoreOnlyMode(true),
+    now: () => Date.now(),
+    setTimer: ((cb: () => void, ms: number) => setTimeout(cb, ms)) as typeof setTimeout,
+    clearTimer: (timer => clearTimeout(timer)) as typeof clearTimeout
+  })
 
   private cancelAutoRelease(reset = true): void {
-    if (this.releaseTimer) clearTimeout(this.releaseTimer)
-    this.releaseTimer = undefined
-    this.releaseRevision++
-    if (reset) this.hiddenSince = null
+    this.autoRelease.cancel(reset)
   }
 
   refreshAutoReleasePolicy = (retryDelay = 0): void => {
-    this.cancelAutoRelease(false)
-    const window = this.mainWindow
-    const general = this.settingService.getSettings().general
-    if (this.isQuitting || this.coreOnly || !general.autoReleaseWindow || !window || window.isDestroyed() || window.isVisible()) return
-    this.hiddenSince ??= Date.now()
-    const minutes = general.autoReleaseWindowMinutes ?? 5
-    const delay = Math.max(retryDelay, Math.max(1, Math.min(1440, minutes)) * 60_000 - (Date.now() - this.hiddenSince))
-    const revision = this.releaseRevision
-    this.releaseTimer = setTimeout(() => {
-      this.releaseTimer = undefined
-      void this.tryAutoRelease(window, revision)
-    }, delay)
-    this.releaseTimer?.unref()
-  }
-
-  private async tryAutoRelease(window: BrowserWindow, revision: number): Promise<void> {
-    const current = () => revision === this.releaseRevision && !this.isQuitting &&
-      !this.coreOnly && this.mainWindow === window && !window.isDestroyed() && !window.isVisible()
-    if (!current()) return
-    try {
-      // Preserve pending imports, editors and unsaved drafts in a hidden window.
-      const idle = this.ready && await window.webContents.executeJavaScript(
-        `!document.querySelector('[role="dialog"], [role="alertdialog"], [data-unsaved-changes="true"], [aria-busy="true"]')`
-      )
-      if (!current()) return
-      if (idle === true) this.setCoreOnlyMode(true)
-      else this.refreshAutoReleasePolicy(30_000)
-    } catch {
-      if (current()) this.refreshAutoReleasePolicy(30_000)
-    }
+    this.autoRelease.refresh(retryDelay)
   }
 
   constructor(settingService: SettingService, private themeStore?: ThemeStore) {
@@ -239,54 +218,9 @@ export class WindowService implements BaseService {
       }
     })
 
-    this.mainWindow.webContents.on('will-attach-webview', (e) => {
-      e.preventDefault()
-    })
-
     watchWindowScale(this.mainWindow)
     this.mainWindow.webContents.on('did-start-loading', () => this.imports.resetRenderer())
-
-    // Deny unsolicited web API permissions, allowing trusted local clipboard reads
-    this.mainWindow.webContents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
-      callback(permission === 'clipboard-read' || permission === 'clipboard-sanitized-write')
-    })
-    this.mainWindow.webContents.session.setPermissionCheckHandler((_webContents, permission) => {
-      return permission === 'clipboard-read' || permission === 'clipboard-sanitized-write'
-    })
-    this.mainWindow.webContents.setWebRTCIPHandlingPolicy?.('disable_non_proxied_udp')
-
-    // Navigation security guards: block navigating the top frame or subframes away from app
-    this.mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
-      const devUrl = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
-      if (devUrl) {
-        try {
-          const navOrigin = new URL(navigationUrl).origin
-          const devOrigin = new URL(devUrl).origin
-          if (navOrigin !== devOrigin) {
-            event.preventDefault()
-            logger.warn(`Blocked unauthorized navigation attempt to: ${navigationUrl}`)
-          }
-        } catch {
-          event.preventDefault()
-          logger.warn(`Blocked malformed navigation attempt: ${navigationUrl}`)
-        }
-      } else {
-        try {
-          const parsed = new URL(navigationUrl)
-          const allowedFilePath = path.resolve(__dirname, '../renderer/index.html')
-          if (parsed.protocol !== 'file:' || path.resolve(fileURLToPath(parsed)) !== allowedFilePath) {
-            event.preventDefault()
-            logger.warn(`Blocked unauthorized navigation attempt to: ${navigationUrl}`)
-          }
-        } catch {
-          event.preventDefault()
-          logger.warn(`Blocked malformed navigation attempt: ${navigationUrl}`)
-        }
-      }
-    })
-    this.mainWindow.webContents.on('will-frame-navigate', (event) => {
-      event.preventDefault()
-    })
+    attachWindowSecurityGuards(this.mainWindow, path.resolve(__dirname, '../renderer/index.html'))
 
     this.updateTheme()
 
@@ -330,7 +264,6 @@ export class WindowService implements BaseService {
     this.mainWindow.on('hide', () => {
       this.broadcast(IPC_CHANNELS.EVENT_WINDOW_VISIBILITY, false)
       this.visibilityHandler?.(false)
-      this.hiddenSince ??= Date.now()
       this.refreshAutoReleasePolicy()
       void trimProcessMemory()
     })
