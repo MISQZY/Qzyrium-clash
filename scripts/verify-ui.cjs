@@ -328,6 +328,7 @@ if (process.type === 'renderer') {
       await delay(400)
       const journal = `document.querySelector('[data-log-scroller]')`
       await waitFor(`${journal}.scrollHeight > ${journal}.clientHeight`)
+      await waitFor(`${journal}.querySelector('[data-index]:last-child')?.getBoundingClientRect().bottom - ${journal}.getBoundingClientRect().bottom >= 480`)
       await evaluate(`${journal}.scrollTop = 120`)
       await delay(50)
       const scrollBefore = await evaluate(`${journal}.scrollTop`)

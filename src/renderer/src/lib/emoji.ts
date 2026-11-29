@@ -2,6 +2,8 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 const emojiPattern = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u
 
 export function emojiParts(text: string): { text: string; emoji: boolean }[] {
+  if (!emojiPattern.test(text)) return text ? [{ text, emoji: false }] : []
+
   const parts: { text: string; emoji: boolean }[] = []
   for (const { segment } of segmenter.segment(text)) {
     const emoji = emojiPattern.test(segment)

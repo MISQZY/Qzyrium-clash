@@ -3,7 +3,7 @@ import { Virtuoso } from 'react-virtuoso'
 
 /** Keep small lists native; measure variable-height rows for large datasets. */
 export function VirtualList<T>({ data, itemKey, renderItem, externalScroll = true, twoColumns = false,
-  className = '', gap = 8, scrollParentSelector = '.page-scroll' }: {
+  className = '', gap = 8, scrollParentSelector = '.page-scroll', increaseViewportBy = 160 }: {
   data: readonly T[]
   itemKey: (item: T, index: number) => string
   renderItem: (item: T, index: number) => ReactNode
@@ -12,6 +12,7 @@ export function VirtualList<T>({ data, itemKey, renderItem, externalScroll = tru
   className?: string
   gap?: number
   scrollParentSelector?: string
+  increaseViewportBy?: number
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   const [wide, setWide] = useState(() => matchMedia('(min-width: 640px)').matches)
@@ -39,7 +40,7 @@ export function VirtualList<T>({ data, itemKey, renderItem, externalScroll = tru
           customScrollParent={parent ?? undefined}
           totalCount={Math.ceil(data.length / columns)}
           computeItemKey={index => itemKey(data[index * columns], index * columns)}
-          increaseViewportBy={160}
+          increaseViewportBy={increaseViewportBy}
           itemContent={row}
         />}
   </div>
