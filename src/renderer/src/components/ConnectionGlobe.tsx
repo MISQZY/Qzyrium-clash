@@ -2,19 +2,21 @@ import { GlobeRouteOverlay } from './globe/GlobeRouteOverlay'
 import { GlobeRouteList } from './globe/GlobeRouteList'
 import { useGlobeRenderer } from '../hooks/useGlobeRenderer'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { useTranslations } from '../i18n'
 
 import type { GlobeRoute } from '../lib/globe'
 import { type ProjectedRoute } from '../lib/cobe-globe'
 
+const EMPTY_IDS: string[] = []
+
 function getLinkedRouteIds(
   activeId: string | null,
   projected: ProjectedRoute[],
   routes: GlobeRoute[]
 ): string[] {
-  if (!activeId) return []
+  if (!activeId) return EMPTY_IDS
   const matchingChainRoute = routes.find((r) => r.chainId === activeId || r.id === activeId)
   if (matchingChainRoute?.chainId) {
     const chainIds = routes.filter((r) => r.chainId === matchingChainRoute.chainId).map((r) => r.id)
@@ -49,9 +51,15 @@ export function ConnectionGlobe({
   const [hovered, setHovered] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
-  const previewRoute = (id: string) => {
+  const previewRoute = useCallback((id: string) => {
     if (!drag.current) setHovered(id)
-  }
+  }, [])
+  const clearPreview = useCallback(() => {
+    setHovered(null)
+  }, [])
+  const selectRoute = useCallback((id: string) => {
+    setExpandedId((current) => current === id ? null : id)
+  }, [])
   const endDrag = () => {
     if (drag.current) {
       const now = performance.now()
@@ -114,9 +122,9 @@ export function ConnectionGlobe({
     }
   }, [camera, invalidate, sceneRef])
 
-  const toggleEndpoint = (ids: string[]) => {
+  const toggleEndpoint = useCallback((ids: string[]) => {
     setExpandedId((current) => current !== null && ids.includes(current) ? null : ids[0])
-  }
+  }, [])
 
   return (
     <div className="connection-globe">
@@ -175,13 +183,13 @@ export function ConnectionGlobe({
         <div className="globe-canvas-layer" ref={hostRef} />
         <GlobeRouteOverlay routes={routes} projected={projected} viewport={viewport.current}
           activeId={activeId} expandedId={expandedId} linkedIds={linkedIds} family={family}
-          onPreview={previewRoute} onClearPreview={() => setHovered(null)} onToggleEndpoint={toggleEndpoint} />
+          onPreview={previewRoute} onClearPreview={clearPreview} onToggleEndpoint={toggleEndpoint} />
         {unavailable && <p className="globe-unavailable" role="status">{t('globeUnavailable')}</p>}
       </div>
 
-      <GlobeRouteList routes={routes} projected={projected} running={running} pendingNodes={pendingNodes}
-        linkedIds={linkedIds} expandedId={expandedId} onPreview={previewRoute} onClearPreview={() => setHovered(null)}
-        onSelect={id => setExpandedId(current => current === id ? null : id)} />
+      <GlobeRouteList routes={routes} running={running} pendingNodes={pendingNodes}
+        linkedIds={linkedIds} expandedId={expandedId} onPreview={previewRoute} onClearPreview={clearPreview}
+        onSelect={selectRoute} />
     </div>
   )
 }

@@ -258,7 +258,11 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
       }
 
       if (frames < 4 || resized || cameraChanged) {
-        setProjected(surface.current ? projectRoutes(routesRef.current, { phi: renderedPhi, theta: renderedTheta, scale: renderedScale }, view, surface.current) : [])
+        if (surface.current && routesRef.current.length > 0) {
+          setProjected(projectRoutes(routesRef.current, { phi: renderedPhi, theta: renderedTheta, scale: renderedScale }, view, surface.current))
+        } else {
+          setProjected((prev) => prev.length ? [] : prev)
+        }
       }
     }
 
@@ -346,7 +350,11 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
   useEffect(() => {
     invalidate.current()
     if (viewport.current.width > 1 && viewport.current.height > 1) {
-      setProjected(surface.current ? projectRoutes(routesRef.current, { ...renderedCamera.current }, viewport.current, surface.current) : [])
+      if (surface.current && routesRef.current.length > 0) {
+        setProjected(projectRoutes(routesRef.current, { ...renderedCamera.current }, viewport.current, surface.current))
+      } else {
+        setProjected((prev) => prev.length ? [] : prev)
+      }
     }
   }, [geometryKey])
 

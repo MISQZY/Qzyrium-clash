@@ -1,16 +1,15 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from '../../i18n'
 import { EmojiText } from '../EmojiText'
 import type { GlobeRoute } from '../../lib/globe'
-import type { ProjectedRoute } from '../../lib/cobe-globe'
 
 interface GlobeRouteListProps {
-  routes: GlobeRoute[]; projected: ProjectedRoute[]; running: boolean; pendingNodes: string[]
+  routes: GlobeRoute[]; running: boolean; pendingNodes: string[]
   linkedIds: string[]; expandedId: string | null
   onPreview: (id: string) => void; onClearPreview: () => void; onSelect: (id: string) => void
 }
 
-export function GlobeRouteList({ routes, projected, running, pendingNodes, linkedIds, expandedId, onPreview, onClearPreview, onSelect }: GlobeRouteListProps) {
+export const GlobeRouteList = memo(function GlobeRouteList({ routes, running, pendingNodes, linkedIds, expandedId, onPreview, onClearPreview, onSelect }: GlobeRouteListProps) {
   const t = useTranslations('dashboard')
   const isGroupActive = linkedIds.length >= 2
   const routesContainerRef = useRef<HTMLDivElement>(null)
@@ -54,9 +53,7 @@ export function GlobeRouteList({ routes, projected, running, pendingNodes, linke
             const isSelected = linkedIds.includes(route.id) || (route.chainId !== undefined && linkedIds.some((id) => id.startsWith(route.chainId!)))
             const isYellowGroup = isSelected && isGroupActive
             const isSingleActive = isSelected && !isGroupActive
-            const dotColor = isYellowGroup
-              ? 'var(--warning)'
-              : (projected.find((group) => group.routeIds.includes(route.id))?.color ?? route.color)
+            const dotColor = isYellowGroup ? 'var(--warning)' : route.color
             const titlePath = route.chainHopCities && route.chainHopCities.length > 0
               ? [route.fromLabel, ...route.chainHopCities].join(' \u2192 ')
               : `${route.fromLabel} \u2192 ${route.toLabel}`
@@ -93,4 +90,4 @@ export function GlobeRouteList({ routes, projected, running, pendingNodes, linke
       )}
     </div>
   )
-}
+})
