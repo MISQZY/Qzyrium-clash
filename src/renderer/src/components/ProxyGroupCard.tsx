@@ -1,4 +1,5 @@
 import type { ProxyGroup, ProxyNode } from '@shared/mihomo'
+import { useCallback, useRef } from 'react'
 import { useTranslations } from '../i18n'
 import { ChevronDown } from 'lucide-react'
 import { LatencyIcon } from '../lib/icons'
@@ -31,6 +32,16 @@ export function ProxyGroupCard({ groupName, group, proxies, delays, isExpanded, 
   const isGroupTesting = testingGroups.has(groupName)
 
   const typeMeta = getGroupTypeStyle(group?.type)
+  const animateOnMount = useRef(false)
+  const toggleGroup = () => {
+    animateOnMount.current = !isExpanded && matchMedia('(prefers-reduced-motion: no-preference)').matches
+    onToggle(groupName)
+  }
+  const animateNodes = useCallback((element: HTMLDivElement | null) => {
+    if (!element || !animateOnMount.current) return
+    animateOnMount.current = false
+    element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
+  }, [])
 
   return (
     <Card
@@ -42,11 +53,11 @@ export function ProxyGroupCard({ groupName, group, proxies, delays, isExpanded, 
         role="button"
         tabIndex={0}
         aria-expanded={isExpanded}
-        onClick={() => onToggle(groupName)}
+        onClick={toggleGroup}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
-            onToggle(groupName)
+            toggleGroup()
           }
         }}
         className="flex items-center justify-between gap-3 p-4 cursor-pointer select-none hover:bg-muted/30 transition-colors"
@@ -121,7 +132,7 @@ export function ProxyGroupCard({ groupName, group, proxies, delays, isExpanded, 
 
       {/* Expanded Content: Node Options Grid */}
       {isExpanded && (
-        <ProxyGroupNodes groupName={groupName} nodes={nodes} activeNow={activeNow}
+        <ProxyGroupNodes ref={animateNodes} groupName={groupName} nodes={nodes} activeNow={activeNow}
           proxies={proxies} delays={delays} trimmedQuery={trimmedQuery} sortMode={sortMode}
           onlyAvailable={onlyAvailable} running={running} testingNodes={testingNodes} onSelect={onSelect} onCheckServices={onCheckServices}
           protocolsHidden={protocolsHidden} />

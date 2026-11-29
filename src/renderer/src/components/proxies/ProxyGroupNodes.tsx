@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useMemo, type Ref } from 'react'
 import { Globe } from 'lucide-react'
 import { canCheckProxyServices } from '@shared/service-check'
 import type { ProxyNode } from '@shared/mihomo'
@@ -12,9 +12,10 @@ import { VirtualList } from '../VirtualList'
 
 const EMPTY_DELAYS: Record<string, number> = {}
 
-export function ProxyGroupNodes({ groupName, nodes, activeNow, proxies, delays, trimmedQuery, sortMode,
+export function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, delays, trimmedQuery, sortMode,
   onlyAvailable, running, testingNodes, onSelect, onCheckServices, protocolsHidden }: {
   groupName: string
+  ref?: Ref<HTMLDivElement>
   nodes: string[]
   activeNow: string
   proxies: Record<string, ProxyNode>
@@ -61,7 +62,7 @@ export function ProxyGroupNodes({ groupName, nodes, activeNow, proxies, delays, 
   }, [proxies, activeNow, groupName, delays, testingNodes, onSelect, onCheckServices, protocolsHidden])
 
   return (
-    <div className="px-4 pb-4 pt-1 border-t border-border/50 bg-background/30">
+    <div ref={ref} className="px-4 pb-4 pt-1 border-t border-border/50 bg-background/30">
       {sortedNodes.length > 0 ? (
         <VirtualList data={sortedNodes} itemKey={name => name} twoColumns className="pt-3" renderItem={renderItem} />
       ) : (
