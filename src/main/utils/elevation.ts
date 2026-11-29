@@ -1,13 +1,17 @@
-import { execFileSync } from 'child_process'
+import { execFile, execFileSync } from 'child_process'
 import path from 'path'
 import { existsSync } from 'fs'
+import { promisify } from 'util'
 import { app } from 'electron'
 import { logger } from './logger'
 import { checkElevateTask, tryRunElevateTask } from './elevate-task'
 import { getSystemBinary } from './system-binaries'
 import { runElevatedViaWscript } from './wscript-elevation'
 
+const execFileAsync = promisify(execFile)
+
 let cachedElevated: boolean | null = null
+let pendingElevatedCheck: Promise<boolean> | null = null
 
 export function isProcessElevated(): boolean {
   if (cachedElevated !== null) return cachedElevated
@@ -35,6 +39,42 @@ export function isProcessElevated(): boolean {
   }
 
   return cachedElevated
+}
+
+/** Non-blocking elevation check for IPC handlers so the main event loop stays responsive. */
+export async function isProcessElevatedAsync(): Promise<boolean> {
+  if (cachedElevated !== null) return cachedElevated
+  if (pendingElevatedCheck) return pendingElevatedCheck
+
+  pendingElevatedCheck = (async () => {
+    if (process.platform !== 'win32') {
+      cachedElevated = process.getuid ? process.getuid() === 0 : false
+      return cachedElevated
+    }
+
+    try {
+      const fltmc = getSystemBinary('fltmc.exe')
+      await execFileAsync(fltmc, [], { windowsHide: true })
+      cachedElevated = true
+      return true
+    } catch {
+      // fltmc fails with exit code 1 when not elevated
+    }
+
+    try {
+      const whoami = getSystemBinary('whoami.exe')
+      const { stdout } = await execFileAsync(whoami, ['/groups'], { encoding: 'utf8', windowsHide: true })
+      cachedElevated = stdout.includes('S-1-16-12288') || stdout.includes('S-1-16-16384')
+    } catch {
+      cachedElevated = false
+    }
+
+    return cachedElevated
+  })().finally(() => {
+    pendingElevatedCheck = null
+  })
+
+  return pendingElevatedCheck
 }
 
 export function restartAsAdmin(): Promise<boolean> {

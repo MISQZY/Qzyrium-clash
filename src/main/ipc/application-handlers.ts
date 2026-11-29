@@ -2,7 +2,7 @@ import { app, clipboard, shell } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type { ServiceManager } from '../services/ServiceManager'
 import { logger } from '../utils/logger'
-import { isProcessElevated, restartAsAdmin } from '../utils/elevation'
+import { isProcessElevatedAsync, restartAsAdmin } from '../utils/elevation'
 import { saveRestartState } from '../utils/restart-state'
 import { createRestartCoordinator } from '../services/restart-coordinator'
 import { getProcessIconDataUrl, clearProcessIconCache } from '../utils/process-icon'
@@ -55,7 +55,7 @@ export function registerApplicationHandlers(
   })
 
   handle(IPC_CHANNELS.APP_IS_ELEVATED, () => {
-    return isProcessElevated()
+    return isProcessElevatedAsync()
   })
 
   handle(IPC_CHANNELS.APP_RESTART_AS_ADMIN, async () => {
