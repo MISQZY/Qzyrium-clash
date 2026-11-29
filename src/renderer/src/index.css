@@ -970,11 +970,12 @@ input, textarea, pre { user-select: text; }
   }
 }
 
-:root[data-window-focused="false"] .sidebar-vpn-dot::after,
+:root:is([data-window-focused="false"], :has(.app-dialog-overlay)) .sidebar-vpn-dot::after,
 :root[data-window-focused="false"] .globe-route-dash.is-active,
 :root[data-window-focused="false"] .globe-route-dash.is-connecting,
 :root[data-window-focused="false"] .globe-route-pulse,
-:root[data-window-focused="false"] .globe-connecting-stream {
+:root[data-window-focused="false"] .globe-connecting-stream,
+:root:has(.app-dialog-overlay) :is(.globe-route-track, .globe-route-dash, .globe-route-pulse, .globe-connecting-stream) {
   animation-play-state: paused !important;
 }
 .globe-endpoint-text {

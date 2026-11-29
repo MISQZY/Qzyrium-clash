@@ -78,6 +78,24 @@ app.whenReady().then(async () => {
             && getComputedStyle(ring).animationDuration === getComputedStyle(status, '::after').animationDuration
             && getComputedStyle(status, '::after').animationIterationCount === '2');
     })()`), 'route dashes and status rings stop after their cycles and respect reduced motion')
+    await evaluate(`window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('qzyrium:open-whats-new'))`)
+    await waitFor(`document.querySelector('.app-dialog-overlay[data-state="open"]')`)
+    const backgroundPaused = `(() => {
+      const dash = document.querySelector('.globe-route-dash.is-active');
+      const ring = document.querySelector('.globe-route-pulse');
+      const status = document.querySelector('.sidebar-vpn-dot');
+      return [getComputedStyle(dash).animationPlayState, getComputedStyle(ring).animationPlayState,
+        getComputedStyle(status, '::after').animationPlayState].every(value => value.split(', ').every(state => state === 'paused'));
+    })()`
+    assert.equal(await evaluate(backgroundPaused), true, 'VPN indicators and routes pause behind the dialog')
+    await evaluate(`document.querySelector('.app-dialog-content button:has(.sr-only)').click()`)
+    if (await evaluate(`matchMedia('(prefers-reduced-motion: no-preference)').matches`)) {
+      await waitFor(`document.querySelector('.app-dialog-overlay[data-state="closed"]')`)
+      assert.equal(await evaluate(backgroundPaused), true, 'background stays paused through the exit animation')
+    }
+    await waitFor(`!document.querySelector('.app-dialog-overlay')`)
+    await evaluate(`window.dispatchEvent(new Event('focus'))`)
+    assert.equal(await evaluate(backgroundPaused), false, 'background animations can resume after the dialog closes')
     win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...dragStart })
     win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...dragStart })
     await delay(50)
