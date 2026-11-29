@@ -1,9 +1,5 @@
-import { useState, useMemo, useEffect } from 'react'
 import { Sliders, Plus, Trash2, LoaderCircle, AppWindow, Activity, HelpCircle } from 'lucide-react'
 import { InfoTooltip } from '../ui/info-tooltip'
-import type { CustomRuleItem } from '@shared/profile'
-import type { ConnectionItem } from '@shared/mihomo'
-import { createRuleId } from '@shared/rule-editor'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../ui/dialog'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -12,8 +8,8 @@ import { SelectField } from '../ui/select'
 import { ScrollArea } from '../ui/scroll-area'
 import { ProcessIcon } from '../ProcessIcon'
 import { useTranslations } from '../../i18n'
-import { useProfiles, useProxies } from '../../stores/useAppStore'
 import { getProcessDisplayName } from '../../lib/connections'
+import { useSplitTunneling } from '../../hooks/useSplitTunneling'
 
 export interface SplitTunnelingDialogProps {
   open: boolean
@@ -21,144 +17,37 @@ export interface SplitTunnelingDialogProps {
   onSaved?: () => void
 }
 
-// Subscription overrides belong to the full editor; removing one may restore a source rule.
-const isAppRule = (rule: CustomRuleItem) =>
-  (rule.type === 'PROCESS-NAME' || rule.type === 'PROCESS-PATH') &&
-  rule.sourceRule === undefined && !rule.isDeleted
-
-function normalizeApp(value: string) {
-  const payload = value.trim().replace(/^"(.*)"$/, '$1').trim()
-  return { payload, type: /[/\\]/.test(payload) ? 'PROCESS-PATH' : 'PROCESS-NAME' }
-}
-
 export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunnelingDialogProps) {
   const t = useTranslations('rules')
   const common = useTranslations('common')
-  const { activeProfile } = useProfiles()
-  const { proxies } = useProxies()
-  const availableGroups = useMemo(() => Object.entries(proxies)
-    .filter(([, node]) => 'all' in node)
-    .map(([name]) => name)
-    .filter((name) => !['DIRECT', 'GLOBAL', 'REJECT'].includes(name)), [proxies])
-  const [connections, setConnections] = useState<ConnectionItem[]>([])
-  const profileId = activeProfile?.id
-  const [customApp, setCustomApp] = useState('')
-  const [route, setRoute] = useState('DIRECT')
-  const [query, setQuery] = useState('')
-  const [appRules, setAppRules] = useState<CustomRuleItem[]>([])
-  const [initialRules, setInitialRules] = useState<CustomRuleItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const [ready, setReady] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!open || !window.api) return
-    let cancelled = false
-    setConnections([])
-    // The shared connection store is intentionally cleared on the Rules page.
-    void window.api.mihomo.getConnections().then((snapshot) => {
-      if (!cancelled) setConnections(snapshot.connections)
-    }).catch(() => {})
-    return () => { cancelled = true }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    setLoading(true)
-    setReady(false)
-    setError(null)
-    setCustomApp('')
-    setQuery('')
-    setRoute('DIRECT')
-    setAppRules([])
-    setInitialRules([])
-    if (!profileId || !window.api) {
-      setLoading(false)
-      return
-    }
-    void window.api.profiles.getCustomRules(profileId).then((rules) => {
-      if (cancelled) return
-      const apps = rules.filter(isAppRule)
-      setAppRules(apps)
-      setInitialRules(apps)
-      setReady(true)
-      setLoading(false)
-    }).catch((err: unknown) => {
-      if (cancelled) return
-      setError(err instanceof Error ? err.message : String(err))
-      setLoading(false)
-    })
-    return () => { cancelled = true }
-  }, [open, profileId])
-
-  const activeProcesses = useMemo(() => {
-    const processes = new Map<string, { name: string; path?: string }>()
-    for (const connection of connections) {
-      const { processPath, process } = connection.metadata
-      const name = getProcessDisplayName(processPath, process, '')
-      if (name && name.toLowerCase() !== 'system' && (!processes.has(name.toLowerCase()) || processPath)) {
-        processes.set(name.toLowerCase(), { name, path: processPath })
-      }
-    }
-    return [...processes.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
-  }, [connections])
-
-  const changed = JSON.stringify(appRules) !== JSON.stringify(initialRules)
-  const unavailable = loading || saving || !profileId || !ready
-  const search = query.trim().toLowerCase()
-  const visibleRules = appRules.filter((rule) => rule.payload.toLowerCase().includes(search))
-  const visibleProcesses = activeProcesses.filter((process) => process.name.toLowerCase().includes(search))
-  const input = normalizeApp(customApp)
-  const duplicate = (type: string, payload: string) => appRules.some(
-    (rule) => rule.type === type && rule.payload.toLowerCase() === payload.toLowerCase()
-  )
-  const validInput = !!input.payload && !/[,\r\n]/.test(input.payload)
-
-  const addProcess = (value: string) => {
-    const { payload, type } = normalizeApp(value)
-    if (!payload || /[,\r\n]/.test(payload)) return
-    setAppRules((rules) => rules.some((rule) => rule.type === type && rule.payload.toLowerCase() === payload.toLowerCase())
-      ? rules
-      : [...rules, { id: createRuleId(), type, payload, proxy: route, position: 'top' }])
-    setCustomApp('')
-  }
-
-  const save = async () => {
-    if (!window.api || !profileId || unavailable || !changed) return
-    setSaving(true)
-    setError(null)
-    try {
-      const allRules = await window.api.profiles.getCustomRules(profileId)
-      if (JSON.stringify(allRules.filter(isAppRule)) !== JSON.stringify(initialRules)) {
-        throw new Error(t('appsChangedElsewhere'))
-      }
-      // Preserve other rules and the positions of existing application rules.
-      const replacements = new Map(appRules.map((rule) => [rule.id, rule]))
-      const existingIds = new Set(initialRules.map((rule) => rule.id))
-      const merged = allRules.flatMap((rule) => {
-        if (!isAppRule(rule)) return [rule]
-        const replacement = replacements.get(rule.id)
-        return replacement ? [replacement] : []
-      })
-      const added = appRules
-        .filter((rule) => !existingIds.has(rule.id))
-        .map((rule, index) => ({ ...rule, position: 'top' as const, offset: index }))
-      const updatedMerged = added.length > 0
-        ? merged.map((rule) => rule.position !== 'bottom' && typeof rule.offset === 'number'
-            ? { ...rule, offset: rule.offset + added.length }
-            : rule)
-        : merged
-      await window.api.profiles.saveCustomRules(profileId, [...added, ...updatedMerged])
-      onSaved?.()
-      onOpenChange(false)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setSaving(false)
-    }
-  }
+  const {
+    profileId,
+    availableGroups,
+    baseRouteOptions,
+    customApp,
+    setCustomApp,
+    route,
+    setRoute,
+    query,
+    setQuery,
+    appRules,
+    loading,
+    saving,
+    error,
+    changed,
+    unavailable,
+    search,
+    visibleRules,
+    visibleProcesses,
+    activeProcesses,
+    input,
+    isDuplicate,
+    validInput,
+    addProcess,
+    updateRuleProxy,
+    removeRule,
+    save
+  } = useSplitTunneling({ open, onOpenChange, onSaved })
 
   return (
     <Dialog open={open} onOpenChange={(value) => { if (!saving) onOpenChange(value) }}>
@@ -182,7 +71,7 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
           <fieldset disabled={unavailable} className="min-w-0 shrink-0">
             <form className="flex items-center gap-2" onSubmit={(event) => {
               event.preventDefault()
-              if (!unavailable && validInput && !duplicate(input.type, input.payload)) addProcess(customApp)
+              if (!unavailable && validInput && !isDuplicate(input.type, input.payload)) addProcess(customApp)
             }}>
               <div className="relative flex-1 min-w-0">
                 <Input aria-label={t('addCustomApp')} value={customApp} onChange={(event) => setCustomApp(event.target.value)}
@@ -207,14 +96,10 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
                 disabled={unavailable}
                 aria-label={t('newAppRoute')}
                 className="w-36 sm:w-44 min-w-0 shrink-0"
-                options={[
-                  { value: 'DIRECT', label: t('routeDirect') },
-                  ...availableGroups.map((name) => ({ value: name, label: name })),
-                  { value: 'REJECT', label: 'REJECT' }
-                ]}
+                options={baseRouteOptions}
               />
               <Button type="submit" size="sm" variant="outline" className="h-8 gap-1.5 shrink-0"
-                disabled={unavailable || !validInput || duplicate(input.type, input.payload)}>
+                disabled={unavailable || !validInput || isDuplicate(input.type, input.payload)}>
                 <Plus className="size-3.5" />{t('add')}
               </Button>
             </form>
@@ -247,36 +132,34 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
                     const processPath = rule.type === 'PROCESS-PATH' ? rule.payload
                       : activeProcesses.find((process) => process.name.toLowerCase() === rule.payload.toLowerCase())?.path
                     return (
-                    <div key={rule.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-40">
-                        <ProcessIcon processName={getProcessDisplayName(processPath, rule.payload)}
-                          processPath={processPath || rule.payload} className="size-5 shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <p className="font-mono text-xs whitespace-normal [overflow-wrap:anywhere]" title={rule.payload}>{rule.payload}</p>
-                          {rule.enabled === false && <span className="text-[10px] text-muted-foreground">{t('appRuleDisabled')}</span>}
+                      <div key={rule.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-40">
+                          <ProcessIcon processName={getProcessDisplayName(processPath, rule.payload)}
+                            processPath={processPath || rule.payload} className="size-5 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-mono text-xs whitespace-normal [overflow-wrap:anywhere]" title={rule.payload}>{rule.payload}</p>
+                            {rule.enabled === false && <span className="text-[10px] text-muted-foreground">{t('appRuleDisabled')}</span>}
+                          </div>
                         </div>
+                        <SelectField
+                          value={rule.proxy}
+                          onValueChange={(value) => updateRuleProxy(rule.id, value)}
+                          disabled={unavailable}
+                          aria-label={t('appRoute', { app: rule.payload })}
+                          className="w-36 sm:w-44 min-w-0"
+                          options={[
+                            ...baseRouteOptions,
+                            ...(!['DIRECT', 'REJECT', ...availableGroups].includes(rule.proxy)
+                              ? [{ value: rule.proxy, label: rule.proxy }]
+                              : [])
+                          ]}
+                        />
+                        <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"
+                          aria-label={t('removeApp', { app: rule.payload })} disabled={unavailable}
+                          onClick={() => removeRule(rule.id)}>
+                          <Trash2 className="size-3.5" />
+                        </Button>
                       </div>
-                      <SelectField
-                        value={rule.proxy}
-                        onValueChange={(value) => setAppRules((rules) => rules.map((item) => item.id === rule.id ? { ...item, proxy: value } : item))}
-                        disabled={unavailable}
-                        aria-label={t('appRoute', { app: rule.payload })}
-                        className="w-36 sm:w-44 min-w-0"
-                        options={[
-                          { value: 'DIRECT', label: t('routeDirect') },
-                          ...availableGroups.map((name) => ({ value: name, label: name })),
-                          { value: 'REJECT', label: 'REJECT' },
-                          ...(!['DIRECT', 'REJECT', ...availableGroups].includes(rule.proxy)
-                            ? [{ value: rule.proxy, label: rule.proxy }]
-                            : [])
-                        ]}
-                      />
-                      <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"
-                        aria-label={t('removeApp', { app: rule.payload })} disabled={unavailable}
-                        onClick={() => setAppRules((rules) => rules.filter((item) => item.id !== rule.id))}>
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
                     )
                   })}
                 </div>
@@ -288,7 +171,7 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
             <h3 className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary" />{t('activeProcesses')}</h3>
             <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
               {visibleProcesses.map((process) => {
-                const added = duplicate('PROCESS-NAME', process.name) || (!!process.path && duplicate('PROCESS-PATH', process.path))
+                const added = isDuplicate('PROCESS-NAME', process.name) || (!!process.path && isDuplicate('PROCESS-PATH', process.path))
                 return (
                   <Button key={process.name} type="button" variant="outline" size="sm" className="gap-1.5 h-auto min-h-7 py-1 text-xs max-w-full min-w-0 whitespace-normal text-left"
                     disabled={unavailable || added} onClick={() => addProcess(process.name)}>
