@@ -18,6 +18,113 @@ import { ProfileLogo } from '../ProfileLogo'
 import { profileName as displayName } from '../../lib/profile-name'
 import { SubscriptionInfo } from '../SubscriptionInfo'
 
+interface ProfileDeviceNoticeProps {
+  profile: ProfileItem
+  compact: boolean
+}
+
+function ProfileDeviceNotice({ profile: p, compact }: ProfileDeviceNoticeProps) {
+  const t = useTranslations('profiles')
+  if (!p.deviceStatus) return null
+  return (
+    <div role="status" className={cn('rounded-lg border border-warning/25 bg-warning/5 text-xs text-warning', compact ? 'p-2.5' : 'p-3')}>
+      <p className={compact ? 'text-[11px]' : undefined}>{t(p.deviceStatus === 'limit' ? 'deviceLimitNotice' : 'hwidRequiredNotice')}</p>
+      {p.supportUrl?.startsWith('https://') && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={cn('mt-1 h-auto p-0 text-warning underline underline-offset-2', compact && 'text-[11px]')}
+          onClick={() => { void window.api.app.openUrl(p.supportUrl!) }}
+        >
+          {t('providerSupport')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+interface ProfileCardActionsProps {
+  profile: ProfileItem
+  isActive: boolean
+  isSwitching: boolean
+  isAnySwitching: boolean
+  isCards: boolean
+  onSwitchProfile: (id: string) => void
+  onEditRules: (profile: ProfileItem) => void
+}
+
+function ProfileCardActions({
+  profile: p,
+  isActive,
+  isSwitching,
+  isAnySwitching,
+  isCards,
+  onSwitchProfile,
+  onEditRules
+}: ProfileCardActionsProps) {
+  const t = useTranslations('profiles')
+  const actionClass = isCards
+    ? 'flex-1 h-auto min-h-9 py-2 px-3 gap-1.5 justify-center text-center whitespace-normal leading-tight'
+    : 'h-7 gap-1 px-2.5'
+
+  return (
+    <div className={isCards ? 'flex items-center gap-2 w-full' : 'flex shrink-0 items-center gap-1.5'}>
+      {isActive ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled
+          className={cn(actionClass, 'text-xs font-semibold bg-primary/15 text-primary border border-primary/30 opacity-100 cursor-default select-none shadow-2xs')}
+          aria-label={t('active')}
+        >
+          <Check className={cn('size-3.5 stroke-[2.5]', isCards && 'shrink-0')} />
+          <span>{t('active')}</span>
+        </Button>
+      ) : isSwitching ? (
+        <Button
+          type="button"
+          disabled
+          variant="outline"
+          size="sm"
+          className={cn(actionClass, 'text-xs font-medium latency-testing-button border-primary/40 text-primary relative shadow-2xs')}
+          aria-busy="true"
+          aria-label={t('activating')}
+        >
+          <span className="latency-loader" />
+          <span>{t('activating')}</span>
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          onClick={() => onSwitchProfile(p.id)}
+          disabled={isAnySwitching}
+          variant="outline"
+          size="sm"
+          className={cn(actionClass, 'text-xs font-medium border-border/80 text-foreground hover:border-primary/60 hover:text-primary hover:bg-primary/5 transition-all cursor-pointer shadow-2xs active:scale-[0.98]')}
+          title={t('select')}
+          aria-label={t('select')}
+        >
+          <span>{t('select')}</span>
+        </Button>
+      )}
+      <Button
+        type="button"
+        onClick={() => onEditRules(p)}
+        variant="outline"
+        size="icon-sm"
+        className={isCards ? 'size-9 shrink-0 cursor-pointer' : undefined}
+        title={t('editRules')}
+        aria-label={t('editRules')}
+        disabled={isSwitching}
+      >
+        <RulesIcon className={cn(isCards ? 'size-4' : 'size-3.5', 'shrink-0')} />
+      </Button>
+    </div>
+  )
+}
+
 interface ProfileCardProps {
   profile: ProfileItem
   isActive: boolean
@@ -211,22 +318,7 @@ export function ProfileCard({
               </div>
             )}
 
-            {p.deviceStatus && (
-              <div role="status" className="rounded-lg border border-warning/25 bg-warning/5 p-2.5 text-xs text-warning">
-                <p className="text-[11px]">{t(p.deviceStatus === 'limit' ? 'deviceLimitNotice' : 'hwidRequiredNotice')}</p>
-                {p.supportUrl?.startsWith('https://') && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="mt-1 h-auto p-0 text-[11px] text-warning underline underline-offset-2"
-                    onClick={() => { void window.api.app.openUrl(p.supportUrl!) }}
-                  >
-                    {t('providerSupport')}
-                  </Button>
-                )}
-              </div>
-            )}
+            <ProfileDeviceNotice profile={p} compact={true} />
 
             <div className="rounded-xl border border-border/50 bg-background/25 p-3 space-y-2.5">
               <div className="grid grid-cols-2 gap-2.5 text-xs">
@@ -265,22 +357,7 @@ export function ProfileCard({
         ) : (
           <>
             {p.type === 'remote' && <SubscriptionInfo info={p.userInfo} compact={false} />}
-            {p.deviceStatus && (
-              <div role="status" className="rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs text-warning">
-                <p>{t(p.deviceStatus === 'limit' ? 'deviceLimitNotice' : 'hwidRequiredNotice')}</p>
-                {p.supportUrl?.startsWith('https://') && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="mt-1 h-auto p-0 text-warning underline underline-offset-2"
-                    onClick={() => { void window.api.app.openUrl(p.supportUrl!) }}
-                  >
-                    {t('providerSupport')}
-                  </Button>
-                )}
-              </div>
-            )}
+            <ProfileDeviceNotice profile={p} compact={false} />
           </>
         )}
 
@@ -289,117 +366,30 @@ export function ProfileCard({
             <p className="text-[10px] text-muted-foreground truncate" title={dateStr}>
               {t('updated', { date: dateStr })}
             </p>
-            <div className="flex items-center gap-2 w-full">
-              {isActive ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled
-                  className="flex-1 h-auto min-h-9 py-2 px-3 gap-1.5 text-xs font-semibold bg-primary/15 text-primary border border-primary/30 opacity-100 cursor-default select-none shadow-2xs justify-center text-center whitespace-normal leading-tight"
-                  aria-label={t('active')}
-                >
-                  <Check className="size-3.5 stroke-[2.5] shrink-0" />
-                  <span>{t('active')}</span>
-                </Button>
-              ) : isSwitching ? (
-                <Button
-                  type="button"
-                  disabled
-                  variant="outline"
-                  size="sm"
-                  className="flex-1 h-auto min-h-9 py-2 px-3 gap-1.5 text-xs font-medium latency-testing-button border-primary/40 text-primary relative shadow-2xs justify-center text-center whitespace-normal leading-tight"
-                  aria-busy="true"
-                  aria-label={t('activating')}
-                >
-                  <span className="latency-loader" />
-                  <span>{t('activating')}</span>
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  onClick={() => onSwitchProfile(p.id)}
-                  disabled={isAnySwitching}
-                  variant="outline"
-                  size="sm"
-                  className="flex-1 h-auto min-h-9 py-2 px-3 gap-1.5 text-xs font-medium border-border/80 text-foreground hover:border-primary/60 hover:text-primary hover:bg-primary/5 transition-all cursor-pointer shadow-2xs active:scale-[0.98] justify-center text-center whitespace-normal leading-tight"
-                  title={t('select')}
-                  aria-label={t('select')}
-                >
-                  <span>{t('select')}</span>
-                </Button>
-              )}
-              <Button
-                type="button"
-                onClick={() => onEditRules(p)}
-                variant="outline"
-                size="icon-sm"
-                className="size-9 shrink-0 cursor-pointer"
-                title={t('editRules')}
-                aria-label={t('editRules')}
-                disabled={isSwitching}
-              >
-                <RulesIcon className="size-4 shrink-0" />
-              </Button>
-            </div>
+            <ProfileCardActions
+              profile={p}
+              isActive={isActive}
+              isSwitching={isSwitching}
+              isAnySwitching={isAnySwitching}
+              isCards={true}
+              onSwitchProfile={onSwitchProfile}
+              onEditRules={onEditRules}
+            />
           </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border/60 pt-3 mt-auto shrink-0">
             <p className="text-[10px] text-muted-foreground truncate" title={dateStr}>
               {t('updated', { date: dateStr })}
             </p>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {isActive ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled
-                  className="h-7 gap-1 px-2.5 text-xs font-semibold bg-primary/15 text-primary border border-primary/30 opacity-100 cursor-default select-none shadow-2xs"
-                  aria-label={t('active')}
-                >
-                  <Check className="size-3.5 stroke-[2.5]" />
-                  <span>{t('active')}</span>
-                </Button>
-              ) : isSwitching ? (
-                <Button
-                  type="button"
-                  disabled
-                  variant="outline"
-                  size="sm"
-                  className="h-7 gap-1 px-2.5 text-xs font-medium latency-testing-button border-primary/40 text-primary relative shadow-2xs"
-                  aria-busy="true"
-                  aria-label={t('activating')}
-                >
-                  <span className="latency-loader" />
-                  <span>{t('activating')}</span>
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  onClick={() => onSwitchProfile(p.id)}
-                  disabled={isAnySwitching}
-                  variant="outline"
-                  size="sm"
-                  className="h-7 gap-1 px-2.5 text-xs font-medium border-border/80 text-foreground hover:border-primary/60 hover:text-primary hover:bg-primary/5 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
-                  title={t('select')}
-                  aria-label={t('select')}
-                >
-                  <span>{t('select')}</span>
-                </Button>
-              )}
-              <Button
-                type="button"
-                onClick={() => onEditRules(p)}
-                variant="outline"
-                size="icon-sm"
-                title={t('editRules')}
-                aria-label={t('editRules')}
-                disabled={isSwitching}
-              >
-                <RulesIcon className="size-3.5 shrink-0" />
-              </Button>
-            </div>
+            <ProfileCardActions
+              profile={p}
+              isActive={isActive}
+              isSwitching={isSwitching}
+              isAnySwitching={isAnySwitching}
+              isCards={false}
+              onSwitchProfile={onSwitchProfile}
+              onEditRules={onEditRules}
+            />
           </div>
         )}
       </CardContent>
