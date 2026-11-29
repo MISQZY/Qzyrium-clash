@@ -7,7 +7,7 @@ import { validateRulePayload } from '@shared/rule-validation'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../ui/dialog'
 import { Button } from '../ui/button'
 import { Textarea } from '../ui/textarea'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import { SelectField } from '../ui/select'
 import { ProcessIcon } from '../ProcessIcon'
 import { useTranslations } from '../../i18n'
 import { useProfiles, useProxies } from '../../stores/useAppStore'
@@ -147,24 +147,16 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
         <div inert={saving} aria-busy={saving} className="p-4 space-y-4 overflow-y-auto min-h-0 min-w-0 [overflow-wrap:anywhere]">
           <div className="space-y-1.5">
             <span className="block text-xs text-muted-foreground">{t('ruleType')}</span>
-            <Select
+            <SelectField
               value={selectedType}
+              aria-label={t('ruleType')}
+              className="w-full"
               onValueChange={(value) => {
                 const option = candidateOptions.find((item) => item.type === value)
                 if (option) { setSelectedType(option.type); setPayload(option.payload) }
               }}
-            >
-              <SelectTrigger aria-label={t('ruleType')} className="w-full text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {candidateOptions.map((option) => (
-                  <SelectItem key={option.type} value={option.type} className="text-xs">
-                    {optionLabel(option.type)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={candidateOptions.map((option) => ({ value: option.type, label: optionLabel(option.type) }))}
+            />
           </div>
 
           <label className="block space-y-1.5">
@@ -176,31 +168,31 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
           <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
             <div className="min-w-0 space-y-1.5">
               <span className="block text-xs text-muted-foreground">{t('ruleAction')}</span>
-              <Select value={selectedAction} onValueChange={setSelectedAction}>
-                <SelectTrigger aria-label={t('ruleAction')} className="w-full text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="DIRECT" className="text-xs">{t('directDescription')}</SelectItem>
-                  {availableGroups.map((name) => (
-                    <SelectItem key={name} value={name} className="text-xs">{name}</SelectItem>
-                  ))}
-                  <SelectItem value="GLOBAL" className="text-xs">{'GLOBAL'}</SelectItem>
-                  <SelectItem value="REJECT" className="text-xs">{t('rejectDescription')}</SelectItem>
-                </SelectContent>
-              </Select>
+              <SelectField
+                value={selectedAction}
+                onValueChange={setSelectedAction}
+                aria-label={t('ruleAction')}
+                className="w-full"
+                options={[
+                  { value: 'DIRECT', label: t('directDescription') },
+                  ...availableGroups.map((name) => ({ value: name, label: name })),
+                  { value: 'GLOBAL', label: 'GLOBAL' },
+                  { value: 'REJECT', label: t('rejectDescription') }
+                ]}
+              />
             </div>
             <div className="min-w-0 space-y-1.5">
               <span className="block text-xs text-muted-foreground">{t('position')}</span>
-              <Select value={position} onValueChange={(value) => setPosition(value as 'top' | 'bottom')}>
-                <SelectTrigger aria-label={t('position')} className="w-full text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="top" className="text-xs">{t('positionTop')}</SelectItem>
-                  <SelectItem value="bottom" className="text-xs">{t('positionBottom')}</SelectItem>
-                </SelectContent>
-              </Select>
+              <SelectField
+                value={position}
+                onValueChange={(value) => setPosition(value as 'top' | 'bottom')}
+                aria-label={t('position')}
+                className="w-full"
+                options={[
+                  { value: 'top', label: t('positionTop') },
+                  { value: 'bottom', label: t('positionBottom') }
+                ]}
+              />
             </div>
           </div>
           {!activeProfile && <p role="alert" className="text-xs text-destructive">{t('noActiveProfile')}</p>}

@@ -4,7 +4,7 @@ import { Trash2, Copy, Check } from 'lucide-react'
 import { LogEntry } from '@shared/types'
 import { Button } from '../components/ui/button'
 import { SearchInput } from '../components/ui/search-input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
+import { SelectField } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
 import { VirtualList } from '../components/VirtualList'
 import { createLogPresenter, formatLogTime } from '../lib/log-presentation'
@@ -186,18 +186,13 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Level Filter Selector */}
-          <Select value={levelFilter} onValueChange={setLevelFilter}>
-            <SelectTrigger className="h-8 min-w-[120px] text-xs capitalize">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {logLevels.map((lvl) => (
-                <SelectItem key={lvl} value={lvl} className="text-xs capitalize">
-                  {common(lvl)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SelectField
+            value={levelFilter}
+            onValueChange={setLevelFilter}
+            className="min-w-[120px] capitalize"
+            itemClassName="capitalize"
+            options={logLevels.map((lvl) => ({ value: lvl, label: common(lvl) }))}
+          />
 
           <label
             htmlFor="logs-autoscroll"

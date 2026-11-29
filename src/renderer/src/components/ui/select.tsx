@@ -135,8 +135,51 @@ const SelectSeparator = React.forwardRef<
 ))
 SelectSeparator.displayName = SelectPrimitive.Separator.displayName
 
+export interface SelectFieldOption {
+  value: string
+  label: React.ReactNode
+}
+
+export interface SelectFieldProps {
+  value: string
+  onValueChange: (value: string) => void
+  options: readonly SelectFieldOption[]
+  disabled?: boolean
+  className?: string
+  itemClassName?: string
+  id?: string
+  'aria-label'?: string
+}
+
+function SelectField({
+  value,
+  onValueChange,
+  options,
+  disabled,
+  className,
+  itemClassName,
+  id,
+  'aria-label': ariaLabel
+}: SelectFieldProps) {
+  return (
+    <Select value={value} onValueChange={onValueChange} disabled={disabled}>
+      <SelectTrigger id={id} aria-label={ariaLabel} className={cn('h-8 text-xs', className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value} className={cn('text-xs', itemClassName)}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 export {
   Select,
+  SelectField,
   SelectGroup,
   SelectValue,
   SelectTrigger,

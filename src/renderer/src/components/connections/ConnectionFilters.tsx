@@ -1,4 +1,4 @@
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import { SelectField } from '../ui/select'
 import { type ConnectionProtocol, type ConnectionSort } from '../../lib/connection-selectors'
 import { useTranslations } from '../../i18n'
 import { Layers, ListFilter } from 'lucide-react'
@@ -106,30 +106,29 @@ export function ConnectionFilters({
 
         <div className="flex items-center gap-2 shrink-0">
           {/* Protocol filter selector */}
-          <Select value={protocolFilter} onValueChange={(value) => setProtocolFilter(value as ConnectionProtocol)}>
-            <SelectTrigger aria-label={t('all')} className="h-8 min-w-[90px] text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(['all', 'tcp', 'udp'] as const).map((proto) => (
-                <SelectItem key={proto} value={proto} className="text-xs">
-                  {proto === 'all' ? t('all') : proto.toUpperCase()}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SelectField
+            value={protocolFilter}
+            onValueChange={(value) => setProtocolFilter(value as ConnectionProtocol)}
+            aria-label={t('all')}
+            className="min-w-[90px]"
+            options={(['all', 'tcp', 'udp'] as const).map((proto) => ({
+              value: proto,
+              label: proto === 'all' ? t('all') : proto.toUpperCase()
+            }))}
+          />
 
           {/* Sort selector */}
-          <Select value={sortBy} onValueChange={(value) => setSortBy(value as ConnectionSort)}>
-            <SelectTrigger aria-label={t('sortBy')} className="h-8 min-w-[130px] text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="traffic" className="text-xs">{t('sortByTraffic')}</SelectItem>
-              <SelectItem value="time" className="text-xs">{t('sortByTime')}</SelectItem>
-              <SelectItem value="process" className="text-xs">{t('sortByProcess')}</SelectItem>
-            </SelectContent>
-          </Select>
+          <SelectField
+            value={sortBy}
+            onValueChange={(value) => setSortBy(value as ConnectionSort)}
+            aria-label={t('sortBy')}
+            className="min-w-[130px]"
+            options={[
+              { value: 'traffic', label: t('sortByTraffic') },
+              { value: 'time', label: t('sortByTime') },
+              { value: 'process', label: t('sortByProcess') }
+            ]}
+          />
         </div>
       </div>
     </div>

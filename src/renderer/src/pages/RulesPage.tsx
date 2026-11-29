@@ -1,4 +1,4 @@
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
+import { SelectField } from '../components/ui/select'
 import { useTranslations } from '../i18n'
 import React, { useMemo, useState } from 'react'
 import { RefreshCw, Sliders } from 'lucide-react'
@@ -93,19 +93,16 @@ export function RulesPage({
         />
 
         <div className="flex items-center gap-2 shrink-0">
-          <Select value={type} onValueChange={setType}>
-            <SelectTrigger aria-label={t('ruleType')} className="h-8 min-w-[130px] text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" className="text-xs">{t('allTypes')}</SelectItem>
-              {types.map((item) => (
-                <SelectItem key={item} value={item} className="text-xs">
-                  {item}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SelectField
+            value={type}
+            onValueChange={setType}
+            aria-label={t('ruleType')}
+            className="min-w-[130px]"
+            options={[
+              { value: 'all', label: t('allTypes') },
+              ...types.map((item) => ({ value: item, label: item }))
+            ]}
+          />
         </div>
       </div>
 

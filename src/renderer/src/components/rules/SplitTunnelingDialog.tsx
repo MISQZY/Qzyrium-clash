@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { SearchInput } from '../ui/search-input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import { SelectField } from '../ui/select'
 import { ScrollArea } from '../ui/scroll-area'
 import { ProcessIcon } from '../ProcessIcon'
 import { useTranslations } from '../../i18n'
@@ -201,18 +201,18 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
                   </button>
                 </InfoTooltip>
               </div>
-              <Select value={route} onValueChange={setRoute} disabled={unavailable}>
-                <SelectTrigger aria-label={t('newAppRoute')} className="h-8 text-xs w-36 sm:w-44 min-w-0 shrink-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="DIRECT" className="text-xs">{t('routeDirect')}</SelectItem>
-                  {availableGroups.map((name) => (
-                    <SelectItem key={name} value={name} className="text-xs">{name}</SelectItem>
-                  ))}
-                  <SelectItem value="REJECT" className="text-xs">{'REJECT'}</SelectItem>
-                </SelectContent>
-              </Select>
+              <SelectField
+                value={route}
+                onValueChange={setRoute}
+                disabled={unavailable}
+                aria-label={t('newAppRoute')}
+                className="w-36 sm:w-44 min-w-0 shrink-0"
+                options={[
+                  { value: 'DIRECT', label: t('routeDirect') },
+                  ...availableGroups.map((name) => ({ value: name, label: name })),
+                  { value: 'REJECT', label: 'REJECT' }
+                ]}
+              />
               <Button type="submit" size="sm" variant="outline" className="h-8 gap-1.5 shrink-0"
                 disabled={unavailable || !validInput || duplicate(input.type, input.payload)}>
                 <Plus className="size-3.5" />{t('add')}
@@ -256,25 +256,21 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
                           {rule.enabled === false && <span className="text-[10px] text-muted-foreground">{t('appRuleDisabled')}</span>}
                         </div>
                       </div>
-                      <Select
+                      <SelectField
                         value={rule.proxy}
                         onValueChange={(value) => setAppRules((rules) => rules.map((item) => item.id === rule.id ? { ...item, proxy: value } : item))}
                         disabled={unavailable}
-                      >
-                        <SelectTrigger aria-label={t('appRoute', { app: rule.payload })} className="text-xs h-8 w-36 sm:w-44 min-w-0">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="DIRECT" className="text-xs">{t('routeDirect')}</SelectItem>
-                          {availableGroups.map((name) => (
-                            <SelectItem key={name} value={name} className="text-xs">{name}</SelectItem>
-                          ))}
-                          <SelectItem value="REJECT" className="text-xs">{'REJECT'}</SelectItem>
-                          {!['DIRECT', 'REJECT', ...availableGroups].includes(rule.proxy) && (
-                            <SelectItem value={rule.proxy} className="text-xs">{rule.proxy}</SelectItem>
-                          )}
-                        </SelectContent>
-                      </Select>
+                        aria-label={t('appRoute', { app: rule.payload })}
+                        className="w-36 sm:w-44 min-w-0"
+                        options={[
+                          { value: 'DIRECT', label: t('routeDirect') },
+                          ...availableGroups.map((name) => ({ value: name, label: name })),
+                          { value: 'REJECT', label: 'REJECT' },
+                          ...(!['DIRECT', 'REJECT', ...availableGroups].includes(rule.proxy)
+                            ? [{ value: rule.proxy, label: rule.proxy }]
+                            : [])
+                        ]}
+                      />
                       <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"
                         aria-label={t('removeApp', { app: rule.payload })} disabled={unavailable}
                         onClick={() => setAppRules((rules) => rules.filter((item) => item.id !== rule.id))}>

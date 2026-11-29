@@ -10,7 +10,7 @@ import { LatencyIcon, ProxiesIcon } from '../lib/icons'
 import { isProxyGroup, type ProxyGroup, type ProxyNode, type MihomoRule } from '@shared/mihomo'
 import type { TunnelMode } from '@shared/types'
 import { Button } from '../components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
+import { SelectField } from '../components/ui/select'
 
 import { Card } from '../components/ui/card'
 import { SearchInput } from '../components/ui/search-input'
@@ -261,16 +261,17 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
             </Button>
 
             {/* Node Sorting Control */}
-            <Select value={sortMode} onValueChange={(value) => setSortMode(value as ProxySortMode)}>
-              <SelectTrigger aria-label={t('sort')} className="h-8 min-w-[130px] text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="default" className="text-xs">{t('sortDefault')}</SelectItem>
-                <SelectItem value="latency" className="text-xs">{t('sortLatency')}</SelectItem>
-                <SelectItem value="name" className="text-xs">{t('sortName')}</SelectItem>
-              </SelectContent>
-            </Select>
+            <SelectField
+              value={sortMode}
+              onValueChange={(value) => setSortMode(value as ProxySortMode)}
+              aria-label={t('sort')}
+              className="min-w-[130px]"
+              options={[
+                { value: 'default', label: t('sortDefault') },
+                { value: 'latency', label: t('sortLatency') },
+                { value: 'name', label: t('sortName') }
+              ]}
+            />
           </div>
         </div>
       )}
