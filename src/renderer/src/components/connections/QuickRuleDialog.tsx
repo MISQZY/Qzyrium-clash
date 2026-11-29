@@ -127,9 +127,15 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
       <DialogContent className="max-w-lg p-0 gap-0 flex flex-col max-h-[85dvh] overflow-hidden">
         <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="size-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              {processName ? <ProcessIcon processPath={processPath} processName={processName} className="size-5" /> : <ShieldPlus className="size-5" />}
-            </div>
+            {processName ? (
+              <div className="size-9 text-primary flex items-center justify-center shrink-0">
+                <ProcessIcon processPath={processPath} processName={processName} className="size-7" fallbackClassName="size-5.5" />
+              </div>
+            ) : (
+              <div className="size-9 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                <ShieldPlus className="size-5" />
+              </div>
+            )}
             <div className="min-w-0">
               <DialogTitle className="text-base leading-snug [overflow-wrap:anywhere]">{t('quickRule')}</DialogTitle>
               {processName && <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{processName}</p>}

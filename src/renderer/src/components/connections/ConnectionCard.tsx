@@ -39,12 +39,12 @@ export const ConnectionCard = memo(function ConnectionCard({ item, actions }: Co
       <div className="flex items-center justify-between gap-3">
         {/* Left: Process icon & Details */}
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <div className="size-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/20 overflow-hidden p-1">
+          <div className="size-9 text-primary flex items-center justify-center shrink-0">
             <ProcessIcon
               processPath={item.metadata.processPath}
               processName={procName}
-              className="size-5"
-              fallbackClassName="size-4.5"
+              className="size-7"
+              fallbackClassName="size-5.5"
             />
           </div>
 

@@ -27,12 +27,12 @@ export function ProcessGroupHero({ group: activeProcessGroup, actions, onQuickRu
     <Card className="p-3 sm:p-3.5 rounded-xl border border-border/70 bg-card/60 backdrop-blur-xs flex flex-col gap-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="size-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0 border border-primary/25 overflow-hidden p-1.5">
+          <div className="size-10 text-primary flex items-center justify-center shrink-0">
             <ProcessIcon
               processPath={activeProcessGroup.path}
               processName={activeProcessGroup.name}
-              className="size-5.5"
-              fallbackClassName="size-5"
+              className="size-8"
+              fallbackClassName="size-6"
             />
           </div>
           <div className="flex flex-col min-w-0">

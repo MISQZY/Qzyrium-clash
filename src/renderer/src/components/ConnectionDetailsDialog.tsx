@@ -35,12 +35,12 @@ export function ConnectionDetailsDialog({ activeDetail, setSelectedConnection, c
           <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
             <div className="flex items-center justify-between gap-3 pr-6">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="size-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0 border border-primary/25 overflow-hidden p-1">
+                <div className="size-10 text-primary flex items-center justify-center shrink-0">
                   <ProcessIcon
                     processPath={activeDetail.metadata.processPath}
                     processName={procName}
-                    className="size-6"
-                    fallbackClassName="size-5"
+                    className="size-8"
+                    fallbackClassName="size-6"
                   />
                 </div>
                 <div className="flex flex-col min-w-0">
