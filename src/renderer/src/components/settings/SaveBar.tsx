@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Save } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Button } from '../ui/button'
 import { useTranslations } from '../../i18n'
 import { cn } from '../../lib/utils'
@@ -30,8 +31,7 @@ export interface SaveBarProps {
 
 /**
  * Floating save bar with acrylic frosted glass.
- * Only visible when there are active modifications, an error, or saving is in progress.
- * Compact typography and balanced padding.
+ * Shows edits, in-progress saves, errors, and a short success confirmation.
  */
 export function SaveBar({
   formId,
@@ -48,11 +48,18 @@ export function SaveBar({
 }: SaveBarProps) {
   const t = useTranslations('networksettings')
 
-  const isSuccess = message === 'changesSaved' || message?.toLowerCase().includes('saved') || message?.toLowerCase().includes('сохранен')
+  const isSuccess = message === 'changesSaved'
   const isError = Boolean(message && !isSuccess)
+  const [successDismissed, setSuccessDismissed] = useState(false)
+  if (!isSuccess && successDismissed) setSuccessDismissed(false)
 
-  // Visible ONLY when there are active modifications, ongoing save, or an error
-  const isVisible = Boolean(dirty || busy || isError)
+  const showSuccess = isSuccess && !successDismissed && !dirty && !busy
+  const isVisible = dirty || busy || isError || showSuccess
+  useEffect(() => {
+    if (!showSuccess) return
+    const timeout = window.setTimeout(() => setSuccessDismissed(true), 1200)
+    return () => window.clearTimeout(timeout)
+  }, [showSuccess])
 
   const getStatusContent = () => {
     if (busy) {
@@ -97,11 +104,12 @@ export function SaveBar({
     <div
       role="region"
       aria-label={t('unsavedChangesNotice')}
+      inert={!isVisible}
       className={cn(
-        'sticky bottom-5 z-30 w-full max-w-4xl mx-auto px-1 select-none transition-all duration-300 ease-out',
+        'sticky bottom-5 z-30 w-full max-w-4xl mx-auto px-1 select-none transition-[opacity,translate,max-height,margin-top,visibility] duration-200 ease-out motion-reduce:transition-none',
         isVisible
           ? 'opacity-100 translate-y-0 max-h-32 pointer-events-auto mt-6'
-          : 'opacity-0 translate-y-6 max-h-0 pointer-events-none mt-0 overflow-hidden invisible',
+          : 'opacity-0 translate-y-6 max-h-0 pointer-events-none mt-0 invisible',
         className
       )}
     >

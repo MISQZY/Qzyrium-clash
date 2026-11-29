@@ -139,9 +139,9 @@ export function ProfileConfigPage({
       try {
         await onSaveSettings(patch)
         setDirty(false)
-        setMessage(t('changesSaved'))
+        setMessage('changesSaved')
       } catch {
-        setMessage(t('changesCouldNotBeAppliedCheckTheErrorAbove'))
+        setMessage('changesCouldNotBeAppliedCheckTheErrorAbove')
       }
     }}>
       {enabled && section === 'dns' && (
