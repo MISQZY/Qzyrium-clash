@@ -22,7 +22,7 @@ export function ProfileEditorHeader({ profile, icon: Icon, description, children
     <DialogHeader className="pb-2 border-b border-border/60 shrink-0">
       <div className="flex flex-wrap items-center justify-between gap-3 pr-8">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="size-8 rounded-md bg-primary/15 text-primary flex items-center justify-center shrink-0">
+          <div className="size-9 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
             <Icon className="size-4.5" />
           </div>
           <div className="min-w-0">

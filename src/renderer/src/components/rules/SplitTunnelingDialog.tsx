@@ -165,8 +165,8 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
       <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden flex flex-col max-h-[88dvh]">
         <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
           <div className="flex items-center gap-2.5">
-            <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Sliders className="size-4" />
+            <div className="size-9 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+              <Sliders className="size-4.5" />
             </div>
             <div className="min-w-0">
               <DialogTitle className="text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{t('splitTunnelingTitle')}</DialogTitle>
