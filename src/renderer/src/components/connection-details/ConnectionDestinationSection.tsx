@@ -28,7 +28,7 @@ export function ConnectionDestinationSection({ metadata }: ConnectionDestination
           </div>
         )}
 
-        {metadata.sniffHost && (
+        {metadata.sniffHost && metadata.sniffHost !== metadata.host && (
           <div className="sm:col-span-2">
             <CopyableCodeLine
               label={t('sniffHost')}
@@ -40,11 +40,6 @@ export function ConnectionDestinationSection({ metadata }: ConnectionDestination
             />
           </div>
         )}
-
-        <CopyableCodeLine
-          label={t('destination')}
-          value={`${metadata.destinationIP}:${metadata.destinationPort}`}
-        />
 
         <CopyableCodeLine
           label={t('destinationIP')}

@@ -16,11 +16,6 @@ export function ConnectionSourceSection({ metadata }: ConnectionSourceSectionPro
     <ConnectionSection icon={Activity} title={`${t('source')} & ${t('inbound')}`}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <CopyableCodeLine
-          label={t('source')}
-          value={`${metadata.sourceIP}:${metadata.sourcePort}`}
-        />
-
-        <CopyableCodeLine
           label={t('sourceIP')}
           value={metadata.sourceIP}
           clashRuleOptions={[createCidrRuleOption('SRC-IP-CIDR', metadata.sourceIP)]}
