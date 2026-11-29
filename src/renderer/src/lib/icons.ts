@@ -17,5 +17,6 @@ export {
   IconSettings as SettingsIcon,
   IconWorld as GlobalModeIcon,
   IconBrandSpeedtest as LatencyIcon,
-  IconArrowBarToDown as AutoscrollIcon
+  IconArrowBarToDown as AutoscrollIcon,
+  IconHeadset as SupportIcon
 } from '@tabler/icons-react'

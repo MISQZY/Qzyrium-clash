@@ -1,5 +1,6 @@
 import { useTranslations } from '../i18n'
-import { ExternalLink, HelpCircle, LoaderCircle, Power } from 'lucide-react'
+import { ExternalLink, LoaderCircle, Power } from 'lucide-react'
+import { SupportIcon } from '../lib/icons'
 import type { CoreState } from '@shared/types'
 import type { ProfileItem } from '@shared/profile'
 import type { AppConfig } from '@shared/app-config'
@@ -138,7 +139,7 @@ export function DashboardPage({
                     }
                   }}
                 >
-                  <HelpCircle className="size-4 text-muted-foreground shrink-0" />
+                  <SupportIcon className="size-4 text-muted-foreground shrink-0" />
                   <span className="font-medium">{t('support')}</span>
                   <ExternalLink className="size-3.5 ml-auto text-muted-foreground opacity-75" />
                 </Button>
