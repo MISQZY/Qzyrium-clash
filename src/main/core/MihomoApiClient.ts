@@ -178,10 +178,10 @@ export class MihomoApiClient extends EventEmitter {
     }
   }
 
-  async getProviders(kind: ProviderKind): Promise<ProviderSummary[]> {
+  async getProviders(kind: ProviderKind, signal?: AbortSignal): Promise<ProviderSummary[]> {
     const { data } = await this.client.get<{ providers?: Record<string, {
       vehicleType?: string; updatedAt?: string; ruleCount?: number; proxies?: unknown[]
-    }> }>(`/providers/${kind}`)
+    }> }>(`/providers/${kind}`, signal ? { signal } : undefined)
     // Only metadata crosses IPC: provider payloads can be large and contain private configuration.
     return Object.entries(data.providers ?? {}).map(([name, provider]) => ({
       name, vehicleType: provider.vehicleType ?? 'Unknown', updatedAt: provider.updatedAt,
@@ -189,8 +189,11 @@ export class MihomoApiClient extends EventEmitter {
     }))
   }
 
-  async updateProvider(kind: ProviderKind, name: string): Promise<void> {
-    await this.client.put(`/providers/${kind}/${encodeURIComponent(name)}`, undefined, { timeout: 60_000 })
+  async updateProvider(kind: ProviderKind, name: string, signal?: AbortSignal): Promise<void> {
+    await this.client.put(`/providers/${kind}/${encodeURIComponent(name)}`, undefined, {
+      timeout: 60_000,
+      ...(signal ? { signal } : {})
+    })
   }
 
   async selectProxy(groupName: string, proxyName: string): Promise<void> {

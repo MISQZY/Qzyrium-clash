@@ -367,6 +367,7 @@ export class KernelService implements BaseService {
 
   stop(): Promise<void> {
     this.restartScheduler.markStopRequested()
+    this.proxyGateway.cancelProviderUpdates()
     this.invalidateGlobe()
     if (this.processManager?.getState?.() === 'starting') {
       this.processManager?.cancelPendingStart?.()
@@ -417,6 +418,7 @@ export class KernelService implements BaseService {
   restart(): Promise<void> {
     this.failure = null
     const sequence = this.restartScheduler.markStartRequested()
+    this.proxyGateway.cancelProviderUpdates()
     this.invalidateGlobe()
     return this.enqueueLifecycle(async () => {
       await this.stopCore()

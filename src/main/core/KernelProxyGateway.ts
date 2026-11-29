@@ -33,6 +33,8 @@ export interface KernelProxyHost {
 }
 
 export class KernelProxyGateway {
+  private providerUpdates = new AbortController()
+
   constructor(private host: KernelProxyHost) {}
 
   async getProviders(kind: ProviderKind): Promise<ProviderSummary[]> {
@@ -41,16 +43,26 @@ export class KernelProxyGateway {
   }
 
   async updateProvider(kind: ProviderKind, name: string): Promise<void> {
+    const { signal } = this.providerUpdates
     return this.host.enqueueLifecycle(async () => {
+      signal.throwIfAborted()
       if (!this.host.isProcessRunning()) throw new Error('Start the VPN core before updating providers')
       const api = this.host.getApiClient()
-      const providers = await api.getProviders(kind)
+      const providers = await api.getProviders(kind, signal)
+      signal.throwIfAborted()
       const provider = providers.find(item => item.name === name)
       if (!provider || provider.vehicleType.toLowerCase() !== 'http') throw new Error('Provider cannot be updated remotely')
-      await api.updateProvider(kind, name)
+      await api.updateProvider(kind, name, signal)
+      signal.throwIfAborted()
       this.host.invalidateGlobe()
       this.host.broadcast(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, null)
     })
+  }
+
+  cancelProviderUpdates(): void {
+    const pending = this.providerUpdates
+    this.providerUpdates = new AbortController()
+    pending.abort(new Error('Provider update cancelled because the VPN core is stopping'))
   }
 
   async getConfigs(): Promise<Record<string, unknown>> {
