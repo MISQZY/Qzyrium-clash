@@ -1,7 +1,7 @@
 import { NativeSelect } from '../ui/native-select'
 
 import { useTranslations } from '../../i18n'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Download, Upload, Trash2, Palette, Power, Gauge, Keyboard, FileText, Activity, RefreshCw } from 'lucide-react'
 
 import type { AppConfig } from '@shared/app-config'
@@ -28,7 +28,7 @@ import type { SettingsDraft } from '../../hooks/useSettingsDraft'
 import { SettingsGroup } from './SettingsGroup'
 import { ServiceCheckSettings } from './ServiceCheckSettings'
 
-export function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft; busy: boolean }) {
+export const GeneralPreferencesPanel = memo(function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft; busy: boolean }) {
   const t = useTranslations('networksettings')
   const common = useTranslations('common')
   const { form, dirty, updateGeneral } = draft
@@ -307,4 +307,4 @@ export function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft;
       </AlertDialogContent>
     </AlertDialog>
   </>
-}
+})

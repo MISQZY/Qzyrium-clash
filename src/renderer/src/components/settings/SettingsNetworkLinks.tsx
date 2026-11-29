@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { ChevronRight, HelpCircle } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import { SystemProxyIcon, TunIcon, DnsIcon, SnifferIcon, ResourcesIcon } from '../../lib/icons'
@@ -12,7 +13,7 @@ import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import type { SettingsDraft } from '../../hooks/useSettingsDraft'
 
-export function SettingsNetworkLinks({ draft, settings, sysProxy, busy, onSaveSettings, onNavigate }: {
+export const SettingsNetworkLinks = memo(function SettingsNetworkLinks({ draft, settings, sysProxy, busy, onSaveSettings, onNavigate }: {
   draft: SettingsDraft; settings: AppConfig; sysProxy: SysProxyStatus; busy: boolean
   onSaveSettings: (patch: Partial<AppConfig>) => Promise<void>; onNavigate?: (tab: NavTab) => void
 }) {
@@ -104,4 +105,4 @@ export function SettingsNetworkLinks({ draft, settings, sysProxy, busy, onSaveSe
       </CardContent>
     </Card>
   )
-}
+})

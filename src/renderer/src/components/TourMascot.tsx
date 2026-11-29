@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { memo, useId } from 'react'
 import { useTranslations } from '../i18n'
 
 export type MascotPose = 'smirk' | 'navigate' | 'file' | 'cool' | 'guard' | 'power' | 'confused' | 'peace'
@@ -13,7 +13,7 @@ const EYES = {
 }
 
 /** Sharp vector silhouettes, clipped pupils and theme-adaptive glitch colors. */
-export function TourMascot({ pose = 'smirk' }: { pose?: MascotPose }) {
+export const TourMascot = memo(function TourMascot({ pose = 'smirk' }: { pose?: MascotPose }) {
   const id = useId().replace(/:/g, '')
   const t = useTranslations('app')
   const tired = pose === 'peace'
@@ -125,4 +125,4 @@ export function TourMascot({ pose = 'smirk' }: { pose?: MascotPose }) {
     <g fill="currentColor"><path d="M15 69h13v3H15m-7 24h16v2H8m161-40h18v3h-18m-11 62h24v2h-24M23 193h19v2H23m124 11h26v2h-26" /><path d="M20 74h4v4h-4m159 20h5v5h-5M31 182h5v5h-5" opacity=".7" /></g>
     <path d="M12 71h10m153-11h17m-15 68h12M22 198h16m104 14h27" stroke="var(--mascot-glitch)" strokeWidth="2" opacity=".8" />
   </svg>
-}
+})

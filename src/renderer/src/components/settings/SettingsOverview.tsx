@@ -1,7 +1,7 @@
 import { useTranslations } from '../../i18n'
 import { useTour } from '../../providers/TourProvider'
 import { TourMascot } from '../TourMascot'
-import { useState, useEffect, useRef } from 'react'
+import { memo, useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Folder, ChevronRight, RefreshCw, Sparkles } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
@@ -18,7 +18,7 @@ import { DiagnosticSettings } from './DiagnosticSettings'
 
 export { SettingsNetworkLinks } from './SettingsNetworkLinks'
 
-export function SettingsOverview({ draft, disabled = false, onNavigate }: {
+export const SettingsOverview = memo(function SettingsOverview({ draft, disabled = false, onNavigate }: {
   draft: SettingsDraft; disabled?: boolean; onNavigate?: (tab: NavTab) => void
 }) {
   const t = useTranslations('networksettings')
@@ -238,4 +238,4 @@ export function SettingsOverview({ draft, disabled = false, onNavigate }: {
       )}
     </Tooltip.Provider>
   )
-}
+})
