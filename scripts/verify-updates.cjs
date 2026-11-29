@@ -199,6 +199,28 @@ async function verify() {
   assert.deepEqual(proxiedNotes.proxyChanges, [
     { proxyRules: 'http=127.0.0.1:7895;https=127.0.0.1:7895' }, { mode: 'system' }
   ], 'opening release notes restores the system proxy after fallback')
+  let idleStarted = false
+  const proxiedStartup = fixture({
+    lastVersion: '0.1.0',
+    autoCheck: false,
+    fetch: (_url, proxy) => {
+      if (!proxy?.proxyRules) throw new Error('direct request failed')
+      return [{ tag_name: 'v0.3.0', body: 'Startup proxied changes' }]
+    },
+    proxyFallback: {
+      isCoreRunning: () => false,
+      startIdleCore: async () => { idleStarted = true },
+      getMixedPort: async () => 7895
+    }
+  })
+  await proxiedStartup.initialize()
+  assert.equal(idleStarted, true, 'startup release notes start idle core for proxy fallback')
+  assert.deepEqual((await proxiedStartup.service.getWhatsNew()).entries[0].notes, ['Startup proxied changes'],
+    'startup release notes fall back to idle core proxy when direct access fails')
+  assert.deepEqual(proxiedStartup.proxyChanges, [
+    { proxyRules: 'http=127.0.0.1:7895;https=127.0.0.1:7895' }, { mode: 'system' }
+  ], 'startup release notes restore the system proxy after fallback')
+
   const yaml = require('yaml').parse(fs.readFileSync('electron-builder.yml', 'utf8'))
   assert.equal(yaml.publish.repo, 'Qzyrium-clash')
   console.log('PASS: updater concurrency, download progress, cleanup before install, retry, portable/dev, first launch, upgrades, skipped versions, network failure and release configuration')

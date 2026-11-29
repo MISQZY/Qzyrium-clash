@@ -123,6 +123,11 @@ export class UpdateService implements BaseService {
   async getWhatsNew(force = false): Promise<WhatsNewPayload | null> {
     const startup = await this.whatsNew
     if (startup) return startup
+    const retried = await this.whatsNewLoader.retryPendingStartupWhatsNew()
+    if (retried) {
+      this.whatsNew = Promise.resolve(retried)
+      return retried
+    }
     if (force) {
       if (!this.cachedCurrentNotes) {
         this.cachedCurrentNotes = this.whatsNewLoader.fetchCurrentNotes().then((result) => {

@@ -17,6 +17,8 @@ export interface WhatsNewHost {
 }
 
 export class WhatsNewLoader {
+  private pendingUpgrade: { fromVersion: string; toVersion: string } | null = null
+
   constructor(private host: WhatsNewHost) {}
 
   private async githubGet<T>(endpoint: string, allowIdle = false, timeoutMs = 4_000): Promise<T> {
@@ -133,6 +135,36 @@ export class WhatsNewLoader {
     }
   }
 
+  private async loadUpgradeNotes(lastVersion: string, currentVersion: string): Promise<WhatsNewPayload | null> {
+    const releases = await this.fetchStableReleases(100, 10, true, 6_000, lastVersion, true)
+    const entries = await Promise.all(releases.map(async (release, index): Promise<WhatsNewEntry | null> => {
+      if (compareVersions(release.tag_name, lastVersion) <= 0 || compareVersions(release.tag_name, currentVersion) > 0) return null
+      const previousTag = releases[index + 1]?.tag_name ?? `v${lastVersion}`
+      const notes = await this.fetchCompareNotes(previousTag, release.tag_name, 10, true, 6_000, release.body)
+      return { version: release.tag_name.replace(/^v/, ''), notes }
+    }))
+    const visible = entries.filter((entry): entry is WhatsNewEntry => entry !== null)
+    return visible.length ? { fromVersion: lastVersion, toVersion: currentVersion, entries: visible } : null
+  }
+
+  async retryPendingStartupWhatsNew(): Promise<WhatsNewPayload | null> {
+    if (!this.pendingUpgrade) return null
+    const { fromVersion, toVersion } = this.pendingUpgrade
+    const hadProxy = this.host.hasProxyApplied()
+    try {
+      const payload = await this.loadUpgradeNotes(fromVersion, toVersion)
+      if (payload) this.pendingUpgrade = null
+      return payload
+    } catch (error) {
+      logger.error('Unable to load release notes', error)
+      return null
+    } finally {
+      if (!hadProxy && this.host.hasProxyApplied()) {
+        await this.host.clearProxyIfIdle()
+      }
+    }
+  }
+
   async loadStartupWhatsNew(): Promise<WhatsNewPayload | null> {
     if (!app.isPackaged) return null
     const hadProxy = this.host.hasProxyApplied()
@@ -146,15 +178,10 @@ export class WhatsNewLoader {
       if (typeof lastVersion !== 'string' || !isStableVersion(lastVersion) || !isStableVersion(currentVersion) || compareVersions(currentVersion, lastVersion) <= 0) {
         return null
       }
-      const releases = await this.fetchStableReleases(100, 10, false, 4_000, lastVersion, true)
-      const entries = await Promise.all(releases.map(async (release, index): Promise<WhatsNewEntry | null> => {
-        if (compareVersions(release.tag_name, lastVersion) <= 0 || compareVersions(release.tag_name, currentVersion) > 0) return null
-        const previousTag = releases[index + 1]?.tag_name ?? `v${lastVersion}`
-        const notes = await this.fetchCompareNotes(previousTag, release.tag_name, 10, false, 4_000, release.body)
-        return { version: release.tag_name.replace(/^v/, ''), notes }
-      }))
-      const visible = entries.filter((entry): entry is WhatsNewEntry => entry !== null)
-      return visible.length ? { fromVersion: lastVersion, toVersion: currentVersion, entries: visible } : null
+      this.pendingUpgrade = { fromVersion: lastVersion, toVersion: currentVersion }
+      const payload = await this.loadUpgradeNotes(lastVersion, currentVersion)
+      if (payload) this.pendingUpgrade = null
+      return payload
     } catch (error) {
       logger.error('Unable to load release notes', error)
       return null
