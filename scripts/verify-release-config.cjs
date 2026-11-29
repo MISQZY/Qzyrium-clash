@@ -44,10 +44,12 @@ async function verify() {
   assert.ok(config.rpm.depends.includes('libayatana-appindicator-gtk3'))
   assert.ok(!config.rpm.depends.includes('libayatana-appindicator3-1'))
   const metadata = require('../package.json')
+  assert.equal(metadata.homepage, `https://github.com/${config.publish.owner}/${config.publish.repo}`,
+    'Linux packages must declare the project homepage in the application manifest')
   for (const target of ['deb', 'rpm']) {
     const meta = await FpmTarget.prototype.computeFpmMetaInfoOptions.call({
       options: { ...config.linux, ...config[target] },
-      packager: { info: { metadata }, appInfo: { computePackageUrl: async () => `https://github.com/${config.publish.owner}/${config.publish.repo}` } }
+      packager: { info: { metadata }, appInfo: { computePackageUrl: async () => metadata.homepage } }
     })
     assert.match(meta.maintainer, /.+ <.+@.+>/)
   }
