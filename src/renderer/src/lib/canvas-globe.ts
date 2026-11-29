@@ -45,6 +45,8 @@ export default function createGlobe(canvas: HTMLCanvasElement, initial: GlobeOpt
   const context = canvas.getContext('2d', { alpha: true })
   if (!context) throw new Error('Canvas unavailable')
   let options = initial, data: Float32Array | undefined, disposed = false
+  let lastLeft = NaN, lastTop = NaN, lastCropSize = -1, lastClipPath = ''
+  canvas.style.position = 'absolute'
   const draw = () => {
     if (disposed) return
     const { width, height, phi, theta, scale, offset, baseColor, mapBrightness } = options
@@ -65,12 +67,15 @@ export default function createGlobe(canvas: HTMLCanvasElement, initial: GlobeOpt
     const bufferHeight = bufferSize
     if (canvas.width !== bufferWidth) canvas.width = bufferWidth
     if (canvas.height !== bufferHeight) canvas.height = bufferHeight
-    canvas.style.position = 'absolute'
-    canvas.style.left = `${left}px`
-    canvas.style.top = `${top}px`
-    canvas.style.width = `${cropWidth}px`
-    canvas.style.height = `${cropHeight}px`
-    canvas.style.clipPath = `circle(${radius}px at ${cx - left}px ${cy - top}px)`
+    if (lastLeft !== left) { lastLeft = left; canvas.style.left = `${left}px` }
+    if (lastTop !== top) { lastTop = top; canvas.style.top = `${top}px` }
+    if (lastCropSize !== cropSize) {
+      lastCropSize = cropSize
+      canvas.style.width = `${cropWidth}px`
+      canvas.style.height = `${cropHeight}px`
+    }
+    const clipPath = `circle(${radius}px at ${cx - left}px ${cy - top}px)`
+    if (lastClipPath !== clipPath) { lastClipPath = clipPath; canvas.style.clipPath = clipPath }
     // The CSS box retains the exact crop and spherical projection coordinates.
     const scaleFactor = bufferSize / cropSize
     context.setTransform(scaleFactor, 0, 0, scaleFactor, -left * scaleFactor, -top * scaleFactor)

@@ -52,6 +52,7 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     let globe: Globe | undefined, rAfId: number | null = null, disposed = false, frames = 0
     let sizedWidth = 0, sizedHeight = 0, lastDpr = 0, lastTheme = ''
     let lastPhi = -999, lastTheta = -999, lastScale = -999
+    let lastCssCx = -999, lastCssCy = -999, lastCssRadius = -999
     let lastColor: [number, number, number] | null = null
     let lastBrightness = -1
     let cachedActiveColor: [number, number, number] | null = null
@@ -236,10 +237,19 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         lastColor = targetColor
         lastBrightness = targetBrightness
 
-        scene.style.setProperty('--globe-cx', `${layout.cx}px`)
-        scene.style.setProperty('--globe-cy', `${layout.cy}px`)
-        scene.style.setProperty('--globe-radius', `${activeRadius}px`)
-        canvas.dataset.globeReady = 'true'
+        if (lastCssCx !== layout.cx) {
+          lastCssCx = layout.cx
+          scene.style.setProperty('--globe-cx', `${layout.cx}px`)
+        }
+        if (lastCssCy !== layout.cy) {
+          lastCssCy = layout.cy
+          scene.style.setProperty('--globe-cy', `${layout.cy}px`)
+        }
+        if (lastCssRadius !== activeRadius) {
+          lastCssRadius = activeRadius
+          scene.style.setProperty('--globe-radius', `${activeRadius}px`)
+        }
+        if (frames === 0) canvas.dataset.globeReady = 'true'
         canvas.dataset.frameCount = String(++frames)
 
         if (frames >= 4 && cameraChanged) {
