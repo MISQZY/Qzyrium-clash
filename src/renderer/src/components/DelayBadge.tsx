@@ -1,16 +1,29 @@
+import { useLayoutEffect, useRef } from 'react'
 import { useTranslations } from '../i18n'
 import { cn } from '../lib/utils'
 
 export function DelayBadge({
   delay,
   loading = false,
+  resultRevision,
   className
 }: {
   delay?: number
   loading?: boolean
+  resultRevision?: number
   className?: string
 }) {
   const t = useTranslations('proxies')
+  const result = useRef<HTMLSpanElement>(null)
+  const previousRevision = useRef(resultRevision)
+  useLayoutEffect(() => {
+    if (loading) return
+    const changed = previousRevision.current !== resultRevision
+    previousRevision.current = resultRevision
+    if (!changed || resultRevision === undefined || !result.current || !matchMedia('(prefers-reduced-motion: no-preference)').matches) return
+    const animation = result.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })
+    return () => animation.cancel()
+  }, [loading, resultRevision])
 
   if (loading) {
     return (
@@ -26,53 +39,16 @@ export function DelayBadge({
 
   if (delay === undefined) return null
 
-  if (delay <= 0) {
-    return (
-      <span
-        className={cn(
-          'text-[11px] font-mono font-semibold text-muted-foreground select-none',
-          className
-        )}
-      >
-        {t('timeout')}
-      </span>
-    )
-  }
-
-  if (delay < 200) {
-    return (
-      <span
-        className={cn(
-          'text-[11px] font-mono font-semibold text-success select-none',
-          className
-        )}
-      >
-        {t('latency', { delay })}
-      </span>
-    )
-  }
-
-  if (delay < 500) {
-    return (
-      <span
-        className={cn(
-          'text-[11px] font-mono font-semibold text-warning select-none',
-          className
-        )}
-      >
-        {t('latency', { delay })}
-      </span>
-    )
-  }
-
   return (
     <span
+      ref={result}
       className={cn(
-        'text-[11px] font-mono font-semibold text-destructive select-none',
+        'text-[11px] font-mono font-semibold select-none',
+        delay <= 0 ? 'text-muted-foreground' : delay < 200 ? 'text-success' : delay < 500 ? 'text-warning' : 'text-destructive',
         className
       )}
     >
-      {t('latency', { delay })}
+      {delay <= 0 ? t('timeout') : t('latency', { delay })}
     </span>
   )
 }

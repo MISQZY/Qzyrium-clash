@@ -53,7 +53,7 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
 }) => {
   const t = useTranslations('proxies')
 
-  const { delays, testingGroups, testingAll, testingNodes, testGroup, testAll } = useProxyLatency({
+  const { delays, testingGroups, testingAll, testingNodes, resultRevisions, testGroup, testAll } = useProxyLatency({
     running, proxies, delays: externalDelays, onUpdateDelays, concurrency: testConcurrency
   })
 
@@ -283,7 +283,7 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
             group={getDisplayGroup(groupName)} proxies={proxies} delays={delays}
             isExpanded={!!trimmedQuery || expandedGroups.has(groupName)} trimmedQuery={trimmedQuery} sortMode={sortMode}
             onlyAvailable={onlyAvailable}
-            running={running} testingGroups={testingGroups} testingAll={testingAll} testingNodes={testingNodes}
+            running={running} testingGroups={testingGroups} testingAll={testingAll} testingNodes={testingNodes} resultRevisions={resultRevisions}
             onToggle={toggleGroup} onTest={testGroup} onSelect={onSelectNode}
             onCheckServices={handleCheckServices}
             protocolsHidden={protocolsHidden} />)}

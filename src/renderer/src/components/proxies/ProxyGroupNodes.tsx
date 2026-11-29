@@ -13,7 +13,7 @@ import { VirtualList } from '../VirtualList'
 const EMPTY_DELAYS: Record<string, number> = {}
 
 export function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, delays, trimmedQuery, sortMode,
-  onlyAvailable, running, testingNodes, onSelect, onCheckServices, protocolsHidden }: {
+  onlyAvailable, running, testingNodes, resultRevisions, onSelect, onCheckServices, protocolsHidden }: {
   groupName: string
   ref?: Ref<HTMLDivElement>
   nodes: string[]
@@ -25,6 +25,7 @@ export function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, del
   onlyAvailable?: boolean
   running: boolean
   testingNodes: ReadonlySet<string>
+  resultRevisions: ReadonlyMap<string, number>
   onSelect: (group: string, node: string) => void
   onCheckServices?: (node: string) => void
   protocolsHidden?: boolean
@@ -56,10 +57,10 @@ export function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, del
     return <ProxyNodeCard nodeName={nodeName} nodeData={proxies[nodeName]}
       selected={activeNow === nodeName} groupName={groupName}
       delay={delays[nodeName] ?? proxies[nodeName]?.history?.[proxies[nodeName].history.length - 1]?.delay}
-      loading={testingNodes.has(nodeName)} onSelect={onSelect}
+      loading={testingNodes.has(nodeName)} resultRevision={resultRevisions.get(nodeName)} onSelect={onSelect}
       canCheck={canCheckProxyServices(proxies[nodeName])} onCheckServices={onCheckServices}
       protocolsHidden={protocolsHidden} />
-  }, [proxies, activeNow, groupName, delays, testingNodes, onSelect, onCheckServices, protocolsHidden])
+  }, [proxies, activeNow, groupName, delays, testingNodes, resultRevisions, onSelect, onCheckServices, protocolsHidden])
 
   return (
     <div ref={ref} className="px-4 pb-4 pt-1 border-t border-border/50 bg-background/30">
@@ -72,13 +73,14 @@ export function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, del
   )
 }
 
-const ProxyNodeCard = memo(function ProxyNodeCard({ nodeName, nodeData, selected, groupName, delay, loading, onSelect, canCheck, onCheckServices, protocolsHidden }: {
+const ProxyNodeCard = memo(function ProxyNodeCard({ nodeName, nodeData, selected, groupName, delay, loading, resultRevision, onSelect, canCheck, onCheckServices, protocolsHidden }: {
   nodeName: string
   nodeData?: ProxyNode
   selected: boolean
   groupName: string
   delay?: number
   loading: boolean
+  resultRevision?: number
   onSelect: (group: string, node: string) => void
   canCheck: boolean
   onCheckServices?: (node: string) => void
@@ -131,7 +133,7 @@ const ProxyNodeCard = memo(function ProxyNodeCard({ nodeName, nodeData, selected
             'group-hover:-translate-x-7.5 group-focus-within:-translate-x-7.5 [@media(hover:none)]:-translate-x-7.5'
         )}
       >
-        <DelayBadge delay={delay} loading={loading} />
+        <DelayBadge delay={delay} loading={loading} resultRevision={resultRevision} />
       </div>
     </button>
     {onCheckServices && canCheckProxyServices(nodeData) && <button type="button"

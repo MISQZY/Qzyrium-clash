@@ -15,6 +15,7 @@ interface Props {
   groupName: string; group: ProxyGroup; proxies: Record<string, ProxyNode>; delays: Record<string, number>
   isExpanded: boolean; trimmedQuery: string; sortMode: ProxySortMode; running: boolean
   testingGroups: ReadonlySet<string>; testingAll: boolean; testingNodes: ReadonlySet<string>
+  resultRevisions: ReadonlyMap<string, number>
   onlyAvailable?: boolean
   onToggle: (name: string) => void
   onTest: (name: string, nodes: string[]) => Promise<void>
@@ -24,7 +25,7 @@ interface Props {
 }
 
 export function ProxyGroupCard({ groupName, group, proxies, delays, isExpanded, trimmedQuery, sortMode,
-  running, testingGroups, testingAll, testingNodes, onlyAvailable, onToggle, onTest, onSelect, onCheckServices, protocolsHidden }: Props) {
+  running, testingGroups, testingAll, testingNodes, resultRevisions, onlyAvailable, onToggle, onTest, onSelect, onCheckServices, protocolsHidden }: Props) {
   const t = useTranslations('proxies')
 
   const nodes = group?.all || []
@@ -134,7 +135,8 @@ export function ProxyGroupCard({ groupName, group, proxies, delays, isExpanded, 
       {isExpanded && (
         <ProxyGroupNodes ref={animateNodes} groupName={groupName} nodes={nodes} activeNow={activeNow}
           proxies={proxies} delays={delays} trimmedQuery={trimmedQuery} sortMode={sortMode}
-          onlyAvailable={onlyAvailable} running={running} testingNodes={testingNodes} onSelect={onSelect} onCheckServices={onCheckServices}
+          onlyAvailable={onlyAvailable} running={running} testingNodes={testingNodes} resultRevisions={resultRevisions}
+          onSelect={onSelect} onCheckServices={onCheckServices}
           protocolsHidden={protocolsHidden} />
       )}
     </Card>

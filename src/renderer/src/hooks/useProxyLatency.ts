@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ProxyNode } from '@shared/mihomo'
 import { createLatencyTestPool, runLatencyTests } from '../lib/latency-tests'
 
-const idleTesting = () => ({ groups: new Set<string>(), all: false, nodes: new Set<string>() })
+const idleTesting = () => ({ groups: new Set<string>(), all: false, nodes: new Set<string>(), resultRevisions: new Map<string, number>() })
 
 function hasCatalogChanged(prev: Record<string, unknown>, curr: Record<string, unknown>): boolean {
   if (prev === curr) return false
@@ -62,7 +62,7 @@ export function useProxyLatency(options: {
     }
   }, [options.concurrency])
 
-  const updateTesting = (session: TestSession) => {
+  const updateTesting = (session: TestSession, completedNodes?: string[]) => {
     const groups = new Set<string>()
     for (const group of session.jobs.keys()) {
       if (group !== null) groups.add(group)
@@ -71,10 +71,11 @@ export function useProxyLatency(options: {
     for (const jobNodes of session.jobs.values()) {
       for (const node of jobNodes) nodes.add(node)
     }
-    setTesting({
-      groups,
-      all: session.jobs.has(null),
-      nodes
+    const all = session.jobs.has(null)
+    setTesting(previous => {
+      const resultRevisions = completedNodes ? new Map(previous.resultRevisions) : previous.resultRevisions
+      for (const node of completedNodes ?? []) resultRevisions.set(node, (resultRevisions.get(node) ?? 0) + 1)
+      return { groups, all, nodes, resultRevisions }
     })
   }
 
@@ -100,8 +101,9 @@ export function useProxyLatency(options: {
         publish: updates => {
           if (publish.current) publish.current(updates)
           else setLocalDelays(previous => ({ ...previous, ...updates }))
-          for (const name of Object.keys(updates)) remaining.delete(name)
-          updateTesting(session)
+          const completedNodes = Object.keys(updates)
+          for (const name of completedNodes) remaining.delete(name)
+          updateTesting(session, completedNodes)
         }
       })
     } finally {
@@ -114,5 +116,6 @@ export function useProxyLatency(options: {
   }
 
   return { delays: options.delays ?? localDelays, testingNodes: testing.nodes, testingGroups: testing.groups, testingAll: testing.all,
+    resultRevisions: testing.resultRevisions,
     testGroup: (group: string, nodes: string[]) => test(nodes, group), testAll: (nodes: string[]) => test(nodes, null) }
 }
