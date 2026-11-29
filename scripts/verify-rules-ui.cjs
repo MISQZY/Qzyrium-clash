@@ -41,29 +41,27 @@ if (process.type === 'renderer') {
       await evaluate(`Array.from(document.querySelectorAll('nav button')).find(el => el.textContent.trim() === '${name}' || el.getAttribute('aria-label') === '${name}').click()`)
       await waitFor(`document.querySelector('h1')?.textContent === '${name}'`)
     }
-    const rows = `document.querySelectorAll('.rules-table tbody tr')`
+    const rows = `document.querySelectorAll('[data-rule-row]')`
     try {
       await win.loadFile(path.resolve(__dirname, '../out/renderer/index.html'))
       win.showInactive()
       await waitFor(`document.querySelector('h1')?.textContent === 'Home'`)
       await waitFor(`window.api.uiTest.getRuleScopes().then(scopes => scopes.includes('summary'))`)
       await navigate('Rules')
-      await waitFor(`${rows}.length === 100`)
-      assert.equal(await evaluate(`${rows}[0].cells[0].textContent`), '1')
+      await waitFor(`${rows}.length > 0`)
+      assert.equal(await evaluate(`${rows}[0].children[0].textContent`), '1')
       assert.equal((await evaluate('window.api.uiTest.getRuleScopes()')).at(-1), 'full')
-      await evaluate(`Array.from(document.querySelectorAll('button')).find(el => el.textContent.trim() === 'Next').click()`)
-      await waitFor(`${rows}[0]?.cells[0].textContent === '101'`)
-      await evaluate(`Array.from(document.querySelectorAll('button')).find(el => el.textContent.trim() === 'Next').click()`)
-      await waitFor(`${rows}.length === 10 && ${rows}[0].cells[0].textContent === '201'`)
+      await evaluate(`{ const scroller = document.querySelector('[data-rules-scroller]'); scroller.scrollTop = scroller.scrollHeight; }`)
+      await waitFor(`Array.from(${rows}).some(row => row.children[0].textContent === '210')`)
       await evaluate(`{ const input = document.querySelector('[aria-label="Search rules"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'service-209'); input.dispatchEvent(new Event('input', { bubbles: true })); }`)
-      await waitFor(`${rows}.length === 1 && ${rows}[0].cells[0].textContent === '210'`)
+      await waitFor(`${rows}.length === 1 && ${rows}[0].children[0].textContent === '210'`)
       await evaluate(`document.querySelector('[aria-label="Rule type"]').click()`)
       await waitFor(`Array.from(document.querySelectorAll('[role="option"]')).some(el => el.textContent.trim() === 'IPCIDR')`)
       await evaluate(`Array.from(document.querySelectorAll('[role="option"]')).find(el => el.textContent.trim() === 'IPCIDR').click()`)
       await waitFor(`${rows}.length === 0`)
       await navigate('Settings')
       await navigate('Rules')
-      await waitFor(`${rows}.length === 100 && ${rows}[0].cells[0].textContent === '1'`)
+      await waitFor(`${rows}.length > 0 && ${rows}[0].children[0].textContent === '1'`)
       // Per-application routing: mixed policies, path rules, cancellation and stale edits.
       const fixture = [
         { id: 'domain', type: 'DOMAIN', payload: 'example.com', proxy: 'DIRECT', position: 'top' },

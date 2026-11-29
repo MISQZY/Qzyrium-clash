@@ -6,6 +6,7 @@ import { RulesIcon } from '../lib/icons'
 import type { MihomoRule } from '@shared/mihomo'
 import { Button } from '../components/ui/button'
 import { SearchInput } from '../components/ui/search-input'
+import { VirtualList } from '../components/VirtualList'
 import { ProvidersDialog } from '../components/ProvidersDialog'
 import { CopyableCodeLine } from '../components/CopyableCodeLine'
 import { SplitTunnelingDialog } from '../components/rules/SplitTunnelingDialog'
@@ -29,13 +30,12 @@ export function RulesPage({
 
   const [query, setQuery] = useState('')
   const [type, setType] = useState('all')
-  const [page, setPage] = useState(0)
   const [splitTunnelOpen, setSplitTunnelOpen] = useState(false)
 
   const deferredQuery = React.useDeferredValue(query)
   const types = useMemo(() => [...new Set(rules.map((rule) => rule.type))].sort(), [rules])
 
-  // Keep indexes rather than cloning every rule for a 100-row page.
+  // Keep indexes rather than cloning every rule for virtualized rows.
   const filteredIndexes = useMemo(() => {
     const search = deferredQuery.trim().toLowerCase()
     const indexes: number[] = []
@@ -47,11 +47,6 @@ export function RulesPage({
     }
     return indexes
   }, [rules, deferredQuery, type])
-
-  const lastPage = Math.max(0, Math.ceil(filteredIndexes.length / 100) - 1)
-  const currentPage = Math.min(page, lastPage)
-  const visibleRules = filteredIndexes.slice(currentPage * 100, (currentPage + 1) * 100)
-    .map(index => ({ ...rules[index], index }))
 
   return (
     <section className="page-scroll page-scroll-cards">
@@ -93,21 +88,12 @@ export function RulesPage({
           title={t('searchDomainsNetworksOrOutboundGroups')}
           placeholder={t('searchDomainsNetworksOrOutboundGroups')}
           value={query}
-          onValueChange={(value) => {
-            setQuery(value)
-            setPage(0)
-          }}
+          onValueChange={setQuery}
           className="w-full sm:flex-1 sm:max-w-72"
         />
 
         <div className="flex items-center gap-2 shrink-0">
-          <Select
-            value={type}
-            onValueChange={(value) => {
-              setType(value)
-              setPage(0)
-            }}
-          >
+          <Select value={type} onValueChange={setType}>
             <SelectTrigger aria-label={t('ruleType')} className="h-8 min-w-[130px] text-xs">
               <SelectValue />
             </SelectTrigger>
@@ -126,44 +112,44 @@ export function RulesPage({
       {/* Applied Rules Scrollable Container */}
       <div className="page-scroll-fill min-w-0 rounded-xl bg-card border border-border overflow-hidden flex flex-col shadow-inner">
         <div className="shrink-0 bg-muted border-b border-border pr-[5px]">
-          <table className="data-table rules-table">
-            <thead>
-              <tr>
-                <th>№</th>
-                <th>{t('type')}</th>
-                <th>{t('match')}</th>
-                <th>{t('outbound')}</th>
-              </tr>
-            </thead>
-          </table>
+          <div className="grid grid-cols-[88px_22%_minmax(0,1fr)_24%] text-left text-[11px] font-medium text-muted-foreground">
+            <div className="px-4 py-3">{'№'}</div>
+            <div className="px-4 py-3">{t('type')}</div>
+            <div className="px-4 py-3">{t('match')}</div>
+            <div className="px-4 py-3">{t('outbound')}</div>
+          </div>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto [scrollbar-gutter:stable]">
-          <table className="data-table rules-table [&_tbody_tr:first-child_td]:border-t-0">
-            <colgroup>
-              <col className="w-[88px]" />
-              <col className="w-[22%]" />
-              <col />
-              <col className="w-[24%]" />
-            </colgroup>
-            <tbody>
-              {visibleRules.map((rule) => (
-                <tr key={rule.index}>
-                  <td className="text-muted-foreground tabular-nums whitespace-nowrap">{rule.index + 1}</td>
-                  <td>
-                    <span className="rounded bg-muted px-2 py-1 text-[10px] font-mono">
-                      {rule.type}
-                    </span>
-                  </td>
-                  <td><CopyableCodeLine value={rule.payload || '*'} truncate={false} /></td>
-                  <td className="text-primary font-medium">{rule.proxy}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {filteredIndexes.length === 0 && (
-            <div className="empty-state py-10">
+        <div data-rules-scroller className="flex-1 min-h-0 overflow-y-auto overflow-x-auto [scrollbar-gutter:stable]">
+          {filteredIndexes.length > 0 ? (
+            <VirtualList
+              data={filteredIndexes}
+              itemKey={(index) => String(index)}
+              scrollParentSelector="[data-rules-scroller]"
+              gap={0}
+              renderItem={(index) => {
+                const rule = rules[index]
+                return (
+                  <div
+                    data-rule-row
+                    className="grid grid-cols-[88px_22%_minmax(0,1fr)_24%] items-center text-xs border-t border-border first:border-t-0 hover:bg-muted/30"
+                  >
+                    <div className="px-4 py-3 text-muted-foreground tabular-nums whitespace-nowrap">{index + 1}</div>
+                    <div className="px-4 py-3">
+                      <span className="rounded bg-muted px-2 py-1 text-[10px] font-mono">
+                        {rule.type}
+                      </span>
+                    </div>
+                    <div className="px-4 py-3 min-w-0 [overflow-wrap:anywhere]">
+                      <CopyableCodeLine value={rule.payload || '*'} truncate={false} />
+                    </div>
+                    <div className="px-4 py-3 text-primary font-medium [overflow-wrap:anywhere]">{rule.proxy}</div>
+                  </div>
+                )
+              }}
+            />
+          ) : (
+            <div className="empty-state py-10 h-full">
               <RulesIcon className="size-7 text-muted-foreground" />
               <p>
                 {!running && !profileId
@@ -176,33 +162,6 @@ export function RulesPage({
           )}
         </div>
       </div>
-
-      {/* Pagination */}
-      {filteredIndexes.length > 100 && (
-        <div className="flex items-center justify-between gap-3 shrink-0">
-          <span className="text-xs text-muted-foreground">
-            {t('pagination', { page: currentPage + 1, total: lastPage + 1 })}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={currentPage === 0}
-              onClick={() => setPage(currentPage - 1)}
-            >
-              {t('previous')}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={currentPage === lastPage}
-              onClick={() => setPage(currentPage + 1)}
-            >
-              {t('next')}
-            </Button>
-          </div>
-        </div>
-      )}
 
       <SplitTunnelingDialog
         open={splitTunnelOpen}
