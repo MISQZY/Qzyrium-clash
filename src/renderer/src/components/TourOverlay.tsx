@@ -6,6 +6,7 @@ import { useNavigation } from '../stores/useAppStore'
 import { useTranslations } from '../i18n'
 import { Button } from './ui/button'
 import { TourMascot, type MascotPose } from './TourMascot'
+import { revealDisclosureContents } from '../lib/disclosure'
 
 const STEP_POSES: Record<typeof TOUR_STEPS[number]['id'], MascotPose> = {
   welcome: 'smirk', navigation: 'navigate', profiles: 'file', proxies: 'cool',
@@ -62,11 +63,7 @@ function TourStep({ index, next, back, stop }: { index: number; next: () => void
         found = element
         observer.disconnect()
         observer.observe(element)
-        let disclosure = element.closest('details')
-        while (disclosure) {
-          disclosure.open = true
-          disclosure = disclosure.parentElement?.closest('details') ?? null
-        }
+        revealDisclosureContents(element)
         element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
       }
       const bounds = element?.getBoundingClientRect()

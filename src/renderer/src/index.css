@@ -310,6 +310,24 @@ h6 {
   max-height: var(--dialog-available-height);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .settings-disclosure::details-content {
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    interpolate-size: allow-keywords;
+  }
+
+  .settings-disclosure:not([data-instant-reveal])::details-content {
+    transition: block-size 200ms var(--ease-ui), opacity 150ms ease, content-visibility 200ms allow-discrete;
+  }
+
+  .settings-disclosure[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
 /* Radix Presence waits for this animation before unmounting the two transition layers. */
 @keyframes dialog-exit {
   from, to { visibility: visible; }

@@ -7,6 +7,7 @@ import { SaveBar } from '../components/settings/SaveBar'
 import { useSettingsDraft } from '../hooks/useSettingsDraft'
 import { type SettingsSection } from '@shared/settings-config'
 import { SETTINGS_SECTIONS } from '../lib/settings-sections'
+import { revealDisclosureContents } from '../lib/disclosure'
 import { useTranslations } from '../i18n'
 import { useState, useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
@@ -210,11 +211,7 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
     {section === 'settings' && <SettingsNetworkLinks draft={draft} settings={settings} sysProxy={sysProxy} busy={busy} onSaveSettings={onSaveSettings} onNavigate={onNavigate} />}
     <form data-unsaved-changes={dirty} onInvalidCapture={(event) => {
       // Reveal invalid fields before the browser attempts to focus them.
-      let disclosure = (event.target as HTMLElement).closest('details')
-      while (disclosure) {
-        disclosure.open = true
-        disclosure = disclosure.parentElement?.closest('details') ?? null
-      }
+      revealDisclosureContents(event.target as HTMLElement)
     }} id={`settings-${section}`} onSubmit={save} className="relative flex flex-col gap-4">
       {section !== 'settings' && <NetworkSettingsPanel section={section} draft={draft} settings={settings} sysProxy={sysProxy}
         busy={busy} onToggleSysProxy={onToggleSysProxy} isElevated={isElevated} restartingAdmin={restartingAdmin}
