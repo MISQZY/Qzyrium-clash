@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 
-export function Page({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
-  return <section className="page-scroll">
+export function Page({ ref, title, actions, children }: { ref?: Ref<HTMLElement>; title: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return <section ref={ref} className="page-scroll">
     <header className="page-heading">
       <div className="min-w-0"><h1 className="text-xl font-semibold tracking-tight">{title}</h1></div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}

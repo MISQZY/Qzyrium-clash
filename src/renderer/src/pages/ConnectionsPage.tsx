@@ -11,7 +11,7 @@ import { ConnectionDetailsDialog } from '../components/ConnectionDetailsDialog'
 import { QuickRuleDialog } from '../components/connections/QuickRuleDialog'
 
 import { useTranslations } from '../i18n'
-import { memo, useCallback, useEffect, useRef, useState, useMemo } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
 
 import type { ConnectionItem, ConnectionsSnapshot } from '@shared/mihomo'
 import type { ProcessGroup } from '../lib/connections'
@@ -43,6 +43,9 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
 
   const [viewMode, setViewMode] = useState<'process' | 'flat'>('process')
   const [selectedProcessKey, setSelectedProcessKey] = useState<string | null>(null)
+  const pageRef = useRef<HTMLElement>(null)
+  const processListRef = useRef<HTMLDivElement>(null)
+  const processListScrollTop = useRef<number | null>(null)
 
   const [query, setQuery] = useState('')
   const [protocolFilter, setProtocolFilter] = useState<ConnectionProtocol>('all')
@@ -89,6 +92,40 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
       )
     }
   }, [selectedBaseGroup, query, protocolFilter, sortBy, t])
+  const activeProcessKey = activeProcessGroup?.key
+
+  const openProcess = useCallback((key: string) => {
+    processListScrollTop.current = pageRef.current?.scrollTop ?? 0
+    setSelectedProcessKey(key)
+  }, [])
+
+  useLayoutEffect(() => {
+    const page = pageRef.current
+    if (!page) return
+    if (activeProcessKey) {
+      page.scrollTop = 0
+      return
+    }
+    const scrollTop = processListScrollTop.current
+    processListScrollTop.current = null
+    if (viewMode !== 'process' || scrollTop === null) return
+
+    page.scrollTop = scrollTop
+    const list = processListRef.current
+    if (!list || page.scrollTop >= scrollTop - 1) return
+
+    // A virtual list can restore the offset once its measured height is available.
+    const observer = new ResizeObserver(() => {
+      page.scrollTop = scrollTop
+      if (page.scrollTop >= scrollTop - 1) observer.disconnect()
+    })
+    observer.observe(list)
+    const timeout = window.setTimeout(() => observer.disconnect(), 250)
+    return () => {
+      window.clearTimeout(timeout)
+      observer.disconnect()
+    }
+  }, [activeProcessKey, viewMode])
 
   // Keep selectedConnection fresh with real-time speed/data if it updates
   const activeDetail = useMemo(() => {
@@ -138,18 +175,19 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
     (group: ProcessGroup) => (
       <ProcessGroupCard
         group={group}
-        onSelect={setSelectedProcessKey}
+        onSelect={openProcess}
         onClose={actions.closeProcessConnections}
         onQuickRule={setRuleTargetGroup}
         closing={actions.closing}
       />
     ),
-    [actions.closeProcessConnections, actions.closing]
+    [actions.closeProcessConnections, actions.closing, openProcess]
   )
 
   return (
     <Page
-      title={selectedProcessKey && activeProcessGroup ? activeProcessGroup.name : t('connections')}
+      ref={pageRef}
+      title={activeProcessGroup ? <span className="connection-process-enter">{activeProcessGroup.name}</span> : t('connections')}
       actions={
         <ConnectionToolbar
           selectedProcessKey={activeProcessGroup ? selectedProcessKey : null}
@@ -187,7 +225,9 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
         /* Level 2: Drilldown into selected process */
         <div className="flex-auto flex flex-col gap-3">
           {/* Hero Process Banner */}
-          <ProcessGroupHero group={activeProcessGroup} actions={actions} onQuickRule={setRuleTargetGroup} />
+          <div className="connection-process-enter">
+            <ProcessGroupHero group={activeProcessGroup} actions={actions} onQuickRule={setRuleTargetGroup} />
+          </div>
 
           {/* List of connections for this process */}
           {activeProcessGroup.connections.length > 0 ? (
@@ -198,7 +238,7 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
         </div>
       ) : viewMode === 'process' ? (
         /* Level 1: Process Cards List */
-        <div className="flex-auto flex flex-col gap-2">
+        <div ref={processListRef} className="flex-auto flex flex-col gap-2">
           {processGroups.length > 0 ? (
             <VirtualList
               data={processGroups}
