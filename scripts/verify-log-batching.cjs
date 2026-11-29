@@ -34,6 +34,38 @@ const record = (id, source = 'app') => ({ time: '2026-01-01T00:00:00Z', payload:
   const sensitive = present({ ...record('sensitive'), payload: '\u001b[31mhttps://example.com/private?token=secret\u001b[0m' })
   assert.equal(sensitive.message.includes('secret'), false, 'cached display and search text retain redaction')
   assert.equal(sensitive.searchText, sensitive.message.toLocaleLowerCase())
+
+  for (const [payload, expected, spacedPayload = payload] of [
+    ['[TCP] 127.0.0.1:5000(Browser App, uid=42) --> example.com:443 match RuleSet(Work Sites) using VPN[ EU-2]', {
+      source: '127.0.0.1:5000(Browser App, uid=42)', destination: 'example.com:443', rule: 'RuleSet(Work Sites)',
+      proxy: 'VPN', node: '[ EU-2]'
+    }, '[TCP] 127.0.0.1:5000(Browser App, uid=42) --> example.com:443 match RuleSet(Work Sites) using VPN [ EU-2]'],
+    ['[TCP] 127.0.0.1:5000 --> example.com:443 using VPN [EU-2]', {
+      source: '127.0.0.1:5000', destination: 'example.com:443', proxy: 'VPN ', node: '[EU-2]'
+    }],
+    ['[UDP] [::1]:5000 --> [2001:db8::1]:53 using DIRECT', {
+      source: '[::1]:5000', destination: '[2001:db8::1]:53', proxy: 'DIRECT'
+    }],
+    ['[TCP] mihomo --> example.com:443 doesn\'t match any rule using DIRECT', {
+      source: 'mihomo', destination: 'example.com:443', proxy: 'DIRECT'
+    }],
+    ['[TCP] dial Work Proxy (match Match/) 127.0.0.1:5000(Browser App) --> example.com:443 error: timeout', {
+      source: '127.0.0.1:5000(Browser App)', destination: 'example.com:443', rule: 'Match/'
+    }],
+    ['[TCP] dial DIRECT [::1]:5000 --> example.com:443 error: timeout', {
+      source: '[::1]:5000', destination: 'example.com:443'
+    }]
+  ]) {
+    const item = present({ ...record('connection', 'mihomo'), payload })
+    assert.deepEqual(Object.fromEntries(item.parts.filter(part => part.kind).map(part => [part.kind, part.text])),
+      { ...expected, arrow: '\u2192' })
+    assert.equal(item.parts.map(part => part.text).join(''), spacedPayload.replace('-->', '\u2192'))
+    assert.equal(item.message, payload)
+    assert.equal(item.searchText, payload.toLocaleLowerCase())
+    assert.equal(present({ ...record('app'), payload }).parts, undefined)
+  }
+  assert.equal(present(record('[TCP] dial setup failed', 'mihomo')).parts, undefined)
+
   const batches = []
   const batcher = new LogBatcher(batch => batches.push(batch))
   for (let n = 0; n < 20000; n++) batcher.push(record(n))
