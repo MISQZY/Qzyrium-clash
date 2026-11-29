@@ -116,14 +116,14 @@ async function verifyRestart() {
   probes[2].reject(new Error('connection refused'))
   await flush()
   assert.equal(manager.getState(), 'starting')
-  timers.filter(timer => timer.delay === 200).at(-1).callback()
+  timers.filter(timer => timer.delay <= 200).at(-1).callback()
   await flush()
   registryReady = false
   probes[3].resolve({ data: { version: 'controller ready, configuration still loading' } })
   await flush()
   assert.equal(manager.getState(), 'starting', 'an available controller with an empty registry is not ready')
   registryReady = true
-  timers.filter(timer => timer.delay === 200).at(-1).callback()
+  timers.filter(timer => timer.delay <= 200).at(-1).callback()
   await flush()
   probes[4].resolve({ data: { version: 'ready after configuration' } })
   await delayedStart
@@ -137,7 +137,7 @@ async function verifyRestart() {
   probes[5].reject(new Error('offline'))
   await flush()
   now = 15001
-  timers.filter(timer => timer.delay === 200).at(-1).callback()
+  timers.filter(timer => timer.delay <= 200).at(-1).callback()
   await flush()
   children.at(-1).emit('exit', 1, null)
   await timeoutAssertion

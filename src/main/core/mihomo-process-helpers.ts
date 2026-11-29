@@ -37,6 +37,7 @@ export async function waitForControllerReady(options: {
   const { port, secret, isCurrent, isPrematurelyExited, getExitCode, onReady, onTimeout } = options
   const deadline = Date.now() + 15_000
   const headers = secret ? { Authorization: `Bearer ${secret}` } : undefined
+  let attempt = 0
 
   while (isCurrent() && Date.now() < deadline) {
     if (isPrematurelyExited()) {
@@ -62,7 +63,10 @@ export async function waitForControllerReady(options: {
         }
       }
     } catch { /* The controller may still be loading its configuration. */ }
-    if (isCurrent()) await new Promise<void>((resolve) => setTimeout(resolve, 200))
+    if (isCurrent()) {
+      const intervalMs = attempt++ < 8 ? 50 : 150
+      await new Promise<void>((resolve) => setTimeout(resolve, intervalMs))
+    }
   }
 
   if (isPrematurelyExited()) {

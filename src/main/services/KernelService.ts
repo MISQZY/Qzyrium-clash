@@ -316,9 +316,12 @@ export class KernelService implements BaseService {
       if (settings.kernel.tun.enable) await origin
     }
 
-    await installGeoResources(paths)
-
-    const activeProfile = await this.configBuilder.build(settings, false, binaryPath, persistRules).catch(error => { throw this.reportFailure(error, 'configuration') })
+    const [, activeProfile] = await Promise.all([
+      installGeoResources(paths),
+      this.configBuilder.build(settings, false, binaryPath, persistRules).catch(error => {
+        throw this.reportFailure(error, 'configuration')
+      })
+    ])
     this.subscriptionTraffic.beginSession(activeProfile)
 
     this.apiClient.reconfigure(
