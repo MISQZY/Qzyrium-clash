@@ -20,7 +20,9 @@ export function ConnectionRouteSection({ connection }: ConnectionRouteSectionPro
   return (
     <ConnectionSection icon={Layers} title={t('route')}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <CopyableCodeLine label={t('rule')} value={connection.rule} />
+        {connection.rule && (
+          <CopyableCodeLine label={t('rule')} value={connection.rule} />
+        )}
 
         {connection.rulePayload && (
           <CopyableCodeLine label={t('rulePayload')} value={connection.rulePayload} />

@@ -60,9 +60,16 @@ export const ConnectionCard = memo(function ConnectionCard({ item, actions }: Co
               >
                 {item.metadata.network}
               </Badge>
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
-                {item.rule}
-              </Badge>
+              {item.metadata.type && (
+                <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 uppercase text-muted-foreground">
+                  {item.metadata.type}
+                </Badge>
+              )}
+              {item.rule && (
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
+                  {item.rule}
+                </Badge>
+              )}
             </div>
 
             {/* Bottom line: Code-style destination chip with embedded copy button */}
@@ -97,7 +104,6 @@ export const ConnectionCard = memo(function ConnectionCard({ item, actions }: Co
                 </button>
               </div>
 
-              <span className="text-border text-xs hidden sm:inline">•</span>
               <span className="text-[11px] text-muted-foreground hidden sm:inline">
                 <EmojiText text={formatChain(item.chains)} />
               </span>
