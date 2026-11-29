@@ -10,8 +10,8 @@ import { applyPendingBackup } from './utils/backup'
 import { applyBootRenderingSwitches, readBootSettings, registerAppProtocolClients, resolveBootUserData } from './utils/boot-setup'
 import { clearRestartState, readRestartState } from './utils/restart-state'
 import { isProcessElevated, restartAsAdmin } from './utils/elevation'
-import { checkElevateTask, createElevateTaskSync, tryRunElevateTask } from './utils/elevate-task'
-import { readElevationState, recordElevationAttempt, rememberElevation } from './utils/elevation-state'
+import { checkElevateTask } from './utils/elevate-task'
+import { acquireSingleInstanceLock, handleWindowsAdminElevation, waitForAdminRelaunchExit } from './utils/startup-elevation'
 import { networkWatchdog } from './utils/network-watchdog'
 
 app.setName('Qzyrium-clash')
@@ -33,79 +33,11 @@ let services: ServiceManager | null = null
 let servicesReady = false
 let shuttingDown = false
 
-function extractAdminRestartPid(): number | null {
-  for (const arg of process.argv) {
-    if (arg.startsWith('--admin-restart=')) {
-      const val = parseInt(arg.slice('--admin-restart='.length), 10)
-      if (!isNaN(val) && val > 0) return val
-    }
-  }
-  return null
-}
-
-function sleepSync(ms: number): void {
-  try {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(1, ms))
-  } catch {
-    const start = Date.now()
-    while (Date.now() - start < ms) { /* fallback */ }
-  }
-}
-
-const adminRestartPid = extractAdminRestartPid()
-if (adminRestartPid) {
-  console.info(`Detected admin relaunch from process ${adminRestartPid}. Waiting for old instance to exit...`)
-  const startTime = Date.now()
-  while (Date.now() - startTime < 4000) {
-    try {
-      process.kill(adminRestartPid, 0)
-      sleepSync(100)
-    } catch {
-      break
-    }
-  }
-}
-
-// Restore administrator privileges via Windows Task Scheduler.
-const useAdminLaunch =
-  process.platform === 'win32' &&
-  app.isPackaged &&
-  !process.argv.includes('--noadmin') &&
-  !process.argv.includes('noadmin') &&
-  !process.argv.includes('--no-admin-task')
-let needsAdminLaunch = false
-if (useAdminLaunch) {
-  if (isProcessElevated()) {
-    rememberElevation()
-    try {
-      createElevateTaskSync()
-    } catch {
-      // Ignore background task creation errors
-    }
-  } else if (!adminRestartPid) {
-    needsAdminLaunch = readElevationState()
-    try {
-      if (typeof recordElevationAttempt === 'function') recordElevationAttempt()
-      if (tryRunElevateTask(process.argv.slice(1))) {
-        app.exit(0)
-        process.exit(0)
-      }
-    } catch {
-      // First unprivileged launch before task is created, continue normal execution
-    }
-  }
-}
+const adminRestartPid = waitForAdminRelaunchExit()
+const needsAdminLaunch = handleWindowsAdminElevation(adminRestartPid)
 
 // Enforce single instance lock with retry support for admin restarts and updater relaunches
-const isUpdated = process.argv.includes('--updated')
-let gotTheLock = app.requestSingleInstanceLock()
-if (!gotTheLock && (adminRestartPid || isUpdated)) {
-  const retryStart = Date.now()
-  while (!gotTheLock && Date.now() - retryStart < 5000) {
-    sleepSync(200)
-    gotTheLock = app.requestSingleInstanceLock()
-  }
-}
+const gotTheLock = acquireSingleInstanceLock(adminRestartPid)
 
 if (!gotTheLock) {
   console.warn('\n[Qzyrium-clash] Another instance is already running.')
