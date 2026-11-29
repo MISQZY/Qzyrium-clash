@@ -4,44 +4,19 @@ import { watchWindowShortcuts } from './utils/window-shortcuts'
 import { registerIpcHandlers } from './ipc/registerHandlers'
 import { ServiceManager } from './services/ServiceManager'
 import { logger } from './utils/logger'
-import { readFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { IPC_CHANNELS } from '@shared/ipc'
-import { normalizeSettings } from '@shared/settings-config'
-import type { AppConfig } from '@shared/app-config'
 import { applyPendingBackup } from './utils/backup'
+import { applyBootRenderingSwitches, readBootSettings, registerAppProtocolClients, resolveBootUserData } from './utils/boot-setup'
 import { clearRestartState, readRestartState } from './utils/restart-state'
 import { isProcessElevated, restartAsAdmin } from './utils/elevation'
 import { checkElevateTask, createElevateTaskSync, tryRunElevateTask } from './utils/elevate-task'
 import { readElevationState, recordElevationAttempt, rememberElevation } from './utils/elevation-state'
-import { renderingSwitches } from '@shared/rendering-policy'
 import { networkWatchdog } from './utils/network-watchdog'
 
 app.setName('Qzyrium-clash')
 electronApp.setAppUserModelId('com.qzyrium.vpn')
-
-const customUserData =
-  process.env?.QZYRIUM_USER_DATA ||
-  process.argv.find((arg) => arg.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length)
-
-if (customUserData) {
-  try {
-    const resolvedUserData = path.isAbsolute(customUserData)
-      ? customUserData
-      : path.resolve(app.getAppPath() || process.cwd(), customUserData)
-    app.setPath('userData', resolvedUserData)
-  } catch { /* Use default path */ }
-} else {
-  // Ensure seamless userData directory compatibility with legacy qzyrium-vpn path
-  try {
-    const appData = app.getPath('appData')
-    const legacyDir = path.join(appData, 'qzyrium-vpn')
-    const currentDir = app.getPath('userData')
-    if (!existsSync(currentDir) && existsSync(legacyDir)) {
-      app.setPath('userData', legacyDir)
-    }
-  } catch { /* Use default path */ }
-}
+resolveBootUserData()
 
 function extractProtocolUrl(args: string[]): string | undefined {
   return args.find((arg) => /^(clash|qzyrium|mihomo):\/\//i.test(arg.trim()))
@@ -52,33 +27,7 @@ const initialProtocolUrl = extractProtocolUrl(process.argv)
 if (initialProtocolUrl) pendingProtocolUrls.push(initialProtocolUrl)
 
 // Memory optimization and acceleration switches must be applied before app.ready.
-let lowMemoryMode = false
-let isolateGpu = false
-let bootSettings: AppConfig | undefined
-try {
-  for (const name of ['settings.json', 'settings.json.bak']) {
-    try {
-      bootSettings = normalizeSettings(JSON.parse(readFileSync(path.join(app.getPath('userData'), name), 'utf8')))
-      break
-    } catch { /* Match SettingService recovery before Chromium starts. */ }
-  }
-  lowMemoryMode = bootSettings?.general.lowMemoryMode === true
-  isolateGpu = bootSettings?.general.isolateGpu === true || (typeof process !== 'undefined' && process.argv?.includes('--isolate-gpu'))
-  // Memory saving must retain GPU composition for interactive Windows resize.
-  if (bootSettings?.general.disableGpu === true) {
-    app.disableHardwareAcceleration()
-  }
-} catch {
-  // First launch and settings recovery use accelerated rendering by default.
-  if (typeof process !== 'undefined' && process.argv?.includes('--isolate-gpu')) {
-    isolateGpu = true
-  }
-}
-
-for (const [name, value] of renderingSwitches(process.platform, lowMemoryMode, isolateGpu)) {
-  app.commandLine.appendSwitch(name, value)
-}
-app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp')
+const bootSettings = applyBootRenderingSwitches()
 
 let services: ServiceManager | null = null
 let servicesReady = false
@@ -175,15 +124,9 @@ if (!gotTheLock) {
     }
   })
 
-  if (bootSettings?.general) {
-    logger.configureSettings(bootSettings.general)
-  } else {
-    for (const name of ['settings.json', 'settings.json.bak']) {
-      try {
-        logger.configureSettings(normalizeSettings(JSON.parse(readFileSync(path.join(app.getPath('userData'), name), 'utf8'))).general)
-        break
-      } catch { /* Use a valid backup or the default log policy. */ }
-    }
+  const initialGeneralSettings = (bootSettings ?? readBootSettings())?.general
+  if (initialGeneralSettings) {
+    logger.configureSettings(initialGeneralSettings)
   }
   logger.initialize()
   app.on('child-process-gone', (_event, details) => {
@@ -206,22 +149,7 @@ if (!gotTheLock) {
     electronApp.setAppUserModelId('com.qzyrium.vpn')
 
     // Register protocol clients for one-click subscription import
-    const schemes = ['clash', 'qzyrium', 'mihomo']
-    schemes.forEach((scheme) => {
-      try {
-        if (process.defaultApp) {
-          if (process.argv.length >= 2) {
-            app.setAsDefaultProtocolClient(scheme, process.execPath, [path.resolve(process.argv[1])])
-          }
-        } else {
-          if (!app.isDefaultProtocolClient(scheme)) {
-            app.setAsDefaultProtocolClient(scheme)
-          }
-        }
-      } catch (err) {
-        logger.warn(`Failed to register protocol client for ${scheme}: ${String(err)}`)
-      }
-    })
+    registerAppProtocolClients()
 
     // Default open or close DevTools by F12 in dev and ignore CommandOrControl + R in production
     app.on('browser-window-created', (_, window) => {
