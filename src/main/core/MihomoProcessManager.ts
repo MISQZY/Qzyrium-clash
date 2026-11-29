@@ -1,6 +1,6 @@
-import { ChildProcess, spawn, execFile } from 'child_process'
-import { promisify } from 'node:util'
-import { existsSync, readFileSync } from 'fs'
+import { ChildProcess, spawn } from 'child_process'
+import { existsSync } from 'fs'
+import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import yaml from 'yaml'
 import { EventEmitter } from 'events'
@@ -15,8 +15,6 @@ import type { KernelFailure, KernelFailureReason } from '@shared/kernel-failure'
 import { ensureLinuxCoreCapabilities } from '../utils/linux-core-capabilities'
 import { prepareExecutableForExecution } from '../utils/executable-security'
 import { terminateChildProcess, waitForControllerReady } from './mihomo-process-helpers'
-
-const runFile = promisify(execFile)
 
 export class MihomoProcessManager extends EventEmitter {
   private childProcess: ChildProcess | null = null
@@ -149,10 +147,11 @@ export class MihomoProcessManager extends EventEmitter {
     try {
       const linux = process.platform === 'linux'
       const paths = getAppPaths()
-      const tun = linux ? (yaml.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>)?.tun : undefined
+      const tun = linux ? (yaml.parse(await fsPromises.readFile(configPath, 'utf8')) as Record<string, unknown>)?.tun : undefined
       if (linux && tun && (tun as Record<string, unknown>).enable) {
         binary = await ensureLinuxCoreCapabilities(binary)
       }
+      if (sequence !== this.startSequence || this.explicitStop || this.getState() !== 'starting') return
       const command = linux ? process.execPath : prepareExecutableForExecution(binary, 'core')
       const launchArgs = linux ? [path.join(paths.geoFilesDir, 'linux-core-supervisor.cjs'), binary, JSON.stringify(tun ?? null), ...args] : args
       const spawned = spawn(command, launchArgs, {
@@ -232,6 +231,7 @@ export class MihomoProcessManager extends EventEmitter {
           }
         }
       }
+      if (sequence !== this.startSequence || this.explicitStop || this.getState() !== 'starting') return
       try {
         await this.waitForReady(spawned, controllerPort, secret, sequence, () => exitedPrematurely, () => exitCode)
       } finally {
@@ -276,6 +276,11 @@ export class MihomoProcessManager extends EventEmitter {
       if (this.startSequence !== sequence || this.explicitStop) return
       throw error
     }
+  }
+
+  cancelPendingStart(): void {
+    this.startSequence++
+    this.explicitStop = true
   }
 
   async stop(): Promise<void> {
