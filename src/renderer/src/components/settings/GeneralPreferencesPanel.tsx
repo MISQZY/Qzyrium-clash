@@ -36,13 +36,15 @@ export function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft;
   const [themeBusy, setThemeBusy] = useState(false)
   const [themeError, setThemeError] = useState(false)
   const [invalidFileNotice, setInvalidFileNotice] = useState<'theme' | null>(null)
-  const [conflictingTheme, setConflictingTheme] = useState<string | null>(null)
+  const [conflictingTheme, setConflictingTheme] = useState('')
+  const [themeConflictOpen, setThemeConflictOpen] = useState(false)
   const resolveImport = useRef<((choice: ThemeImportChoice) => void) | null>(null)
+  const pendingThemeDeletion = useRef<string | null>(null)
   useEffect(() => () => { resolveImport.current?.('cancel') }, [])
   const finishImportChoice = (choice: ThemeImportChoice): void => {
     resolveImport.current?.(choice)
     resolveImport.current = null
-    setConflictingTheme(null)
+    setThemeConflictOpen(false)
   }
   const handleUploadTheme = async (): Promise<void> => {
     setUploadingTheme(true)
@@ -52,6 +54,7 @@ export function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft;
       const result = await uploadTheme(theme => new Promise<ThemeImportChoice>(resolve => {
         resolveImport.current = resolve
         setConflictingTheme(theme.name ?? theme.id)
+        setThemeConflictOpen(true)
       }))
       if (result === 'invalid') setInvalidFileNotice('theme')
     } catch {
@@ -185,7 +188,11 @@ export function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft;
                               <Trash2 className="size-3.5" />
                             </Button>
                           </AlertDialogTrigger>
-                          <AlertDialogContent>
+                          <AlertDialogContent onCloseAutoFocus={() => {
+                            if (pendingThemeDeletion.current !== theme.id) return
+                            pendingThemeDeletion.current = null
+                            void handleDeleteTheme(theme.id)
+                          }}>
                             <AlertDialogTitle>
                               {t('deleteConfirm', { name: theme.name ?? theme.id })}
                             </AlertDialogTitle>
@@ -194,7 +201,7 @@ export function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft;
                               <AlertDialogAction
                                 variant="destructive"
                                 disabled={themeBusy}
-                                onClick={() => void handleDeleteTheme(theme.id)}
+                                onClick={() => { pendingThemeDeletion.current = theme.id }}
                               >
                                 {t('deleteCustom')}
                               </AlertDialogAction>
@@ -262,10 +269,10 @@ export function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft;
 
         </SettingsGroup>
       </>
-    <AlertDialog open={conflictingTheme !== null} onOpenChange={open => { if (!open) finishImportChoice('cancel') }}>
+    <AlertDialog open={themeConflictOpen} onOpenChange={open => { if (!open) finishImportChoice('cancel') }}>
       <AlertDialogContent>
         <AlertDialogTitle>{t('themeImportConflictTitle')}</AlertDialogTitle>
-        <AlertDialogDescription>{t('themeImportConflictDescription', { name: conflictingTheme ?? '' })}</AlertDialogDescription>
+        <AlertDialogDescription>{t('themeImportConflictDescription', { name: conflictingTheme })}</AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => finishImportChoice('cancel')}>{t('cancel')}</AlertDialogCancel>
           <AlertDialogAction variant="outline" onClick={() => finishImportChoice('copy')}>{t('themeImportCopy')}</AlertDialogAction>

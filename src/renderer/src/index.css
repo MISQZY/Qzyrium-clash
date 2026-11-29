@@ -298,14 +298,47 @@ h6 {
 :root {
   --app-titlebar-height: calc(env(titlebar-area-height, 36px) + 1px);
   --dialog-available-height: calc(100dvh - var(--app-titlebar-height) - 32px);
+  --dialog-motion-duration: 180ms;
+  --dialog-blur-duration: 260ms;
   --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Portaled dialogs stay inside the workspace, including at Chromium zoom. */
-.app-dialog-overlay { top: var(--app-titlebar-height); }
+.app-dialog-overlay { top: var(--app-titlebar-height); backdrop-filter: blur(5px); }
 .app-dialog-content {
   top: calc(50% + var(--app-titlebar-height) / 2);
   max-height: var(--dialog-available-height);
+}
+
+/* Radix Presence waits for this animation before unmounting the two transition layers. */
+@keyframes dialog-exit {
+  from, to { visibility: visible; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-dialog-overlay {
+    transition: opacity var(--dialog-blur-duration) ease-in-out, backdrop-filter var(--dialog-blur-duration) ease-in-out;
+  }
+  .app-dialog-overlay[data-state=open] { transition-delay: var(--dialog-motion-duration); }
+  .app-dialog-content {
+    scale: 1;
+    transition: opacity var(--dialog-motion-duration) ease, scale var(--dialog-motion-duration) var(--ease-ui);
+  }
+  .app-dialog-overlay[data-state=closed],
+  .app-dialog-content[data-state=closed] {
+    opacity: 0;
+    animation: dialog-exit calc(var(--dialog-blur-duration) + var(--dialog-motion-duration));
+  }
+  .app-dialog-overlay[data-state=closed] { backdrop-filter: blur(0px); }
+  .app-dialog-content[data-state=closed] {
+    scale: 0.97;
+    transition-delay: var(--dialog-blur-duration);
+    interactivity: inert;
+  }
+  @starting-style {
+    .app-dialog-overlay[data-state=open] { opacity: 0; backdrop-filter: blur(0px); }
+    .app-dialog-content[data-state=open] { opacity: 0; scale: 0.97; }
+  }
 }
 
 /* MergeView owns vertical scrolling for both panes; its editor children grow together. */
@@ -1218,24 +1251,6 @@ input, textarea, pre { user-select: text; }
   }
 }
 
-@keyframes dialog-overlay-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes dialog-content-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes dropdown-menu-in {
   from {
     opacity: 0;
@@ -1272,14 +1287,6 @@ input, textarea, pre { user-select: text; }
   animation: alert-fade-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-fade-in {
-  animation: dialog-overlay-fade-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-dialog-in {
-  animation: dialog-content-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 .animate-dropdown-in {
   animation: dropdown-menu-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -1297,8 +1304,6 @@ input, textarea, pre { user-select: text; }
   .animate-toast-bottom,
   .animate-toast-top,
   .animate-alert-in,
-  .animate-fade-in,
-  .animate-dialog-in,
   .animate-dropdown-in,
   .sidebar-tooltip,
   [role="alert"] {

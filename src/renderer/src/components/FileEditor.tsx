@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react'
+import type { ComponentProps, ReactNode, Ref } from 'react'
 import type { EditorView } from '@codemirror/view'
 import { LoaderCircle } from 'lucide-react'
 import { DialogContent } from './ui/dialog'
@@ -7,8 +7,11 @@ import { useTranslations } from '../i18n'
 import YamlEditor from './YamlEditor'
 import { CodeMirrorDiffEditor, type CodeMirrorDiffEditorProps } from './CodeMirrorDiffEditor'
 
-export function FileEditorDialogContent({ children }: { children: ReactNode }) {
-  return <DialogContent className="w-[96vw] max-w-6xl h-[92dvh] min-h-0 flex flex-col p-4 sm:p-5 gap-3 overflow-hidden">
+export function FileEditorDialogContent({ children, onCloseAutoFocus }: {
+  children: ReactNode
+  onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus']
+}) {
+  return <DialogContent className="w-[96vw] max-w-6xl h-[92dvh] min-h-0 flex flex-col p-4 sm:p-5 gap-3 overflow-hidden" onCloseAutoFocus={onCloseAutoFocus}>
     {children}
   </DialogContent>
 }

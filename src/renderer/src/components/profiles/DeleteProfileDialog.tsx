@@ -4,6 +4,7 @@ import { ProfileItem } from '@shared/profile'
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../ui/alert-dialog'
 import { profileName as displayName } from '../../lib/profile-name'
+import { useDialogClose } from '../../hooks/useDialogClose'
 
 export function DeleteProfileDialog({ profile, onCancel, onConfirm }: {
   profile: ProfileItem | null; onCancel: () => void; onConfirm: () => void
@@ -11,9 +12,10 @@ export function DeleteProfileDialog({ profile, onCancel, onConfirm }: {
   const t = useTranslations('profiles')
   const locale = useLocale()
   const customLocalization = useCustomLocalization()
+  const dialog = useDialogClose(onCancel, Boolean(profile))
   return (
-    <AlertDialog open={!!profile} onOpenChange={(open) => !open && onCancel()}>
-      <AlertDialogContent>
+    <AlertDialog open={dialog.open} onOpenChange={dialog.onOpenChange}>
+      <AlertDialogContent onCloseAutoFocus={dialog.onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{t('areYouSureYouWantToDeleteThisProfile')}</AlertDialogTitle>
           <AlertDialogDescription>

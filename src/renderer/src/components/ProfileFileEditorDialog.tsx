@@ -5,6 +5,7 @@ import type { ProfileItem } from '@shared/profile'
 import { ProfileEditorHeader } from './ProfileEditorHeader'
 import { Dialog } from './ui/dialog'
 import { useProfileFileEditor } from '../hooks/useProfileFileEditor'
+import { useDialogClose } from '../hooks/useDialogClose'
 import { ProfileFileEditorFooter } from './profiles/ProfileFileEditorFooter'
 
 interface ProfileFileEditorDialogProps {
@@ -20,6 +21,7 @@ export const ProfileFileEditorDialog: React.FC<ProfileFileEditorDialogProps> = (
   profile,
   onSaved
 }) => {
+  const dialog = useDialogClose(() => onOpenChange(false), open)
   const {
     originalContent,
     contentRef,
@@ -37,13 +39,13 @@ export const ProfileFileEditorDialog: React.FC<ProfileFileEditorDialogProps> = (
     handleCreateEditor,
     handleSave,
     t
-  } = useProfileFileEditor({ open, onOpenChange, profile, onSaved })
+  } = useProfileFileEditor({ open, onOpenChange: dialog.onOpenChange, profile, onSaved })
 
   if (!profile) return null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <FileEditorDialogContent>
+    <Dialog open={dialog.open} onOpenChange={dialog.onOpenChange}>
+      <FileEditorDialogContent onCloseAutoFocus={dialog.onCloseAutoFocus}>
         {/* Header */}
         <ProfileEditorHeader profile={profile} icon={FileCode} description={t('editProfileFile')} />
 
@@ -79,7 +81,7 @@ export const ProfileFileEditorDialog: React.FC<ProfileFileEditorDialogProps> = (
           onSideBySideChange={setSideBySide}
           saving={saving}
           loading={loading}
-          onCancel={() => onOpenChange(false)}
+          onCancel={() => dialog.onOpenChange(false)}
           onSave={handleSave}
         />
       </FileEditorDialogContent>

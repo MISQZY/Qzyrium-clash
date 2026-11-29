@@ -226,10 +226,7 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
         setSelectedConnection={setSelectedConnection}
         closing={closing}
         close={close}
-        onQuickRule={(item) => {
-          setSelectedConnection(null)
-          setRuleTargetConnection(item)
-        }}
+        onQuickRule={setRuleTargetConnection}
       />
 
       {/* Quick Rule Creator Modal */}

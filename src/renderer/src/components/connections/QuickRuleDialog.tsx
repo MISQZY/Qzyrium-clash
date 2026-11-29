@@ -13,6 +13,7 @@ import { useTranslations } from '../../i18n'
 import { useProfiles, useProxies } from '../../stores/useAppStore'
 import { getProcessDisplayName, getSubDomains, isIPv6 } from '../../lib/connections'
 import type { ProcessGroup } from '../../lib/connections'
+import { useDialogClose } from '../../hooks/useDialogClose'
 
 export interface QuickRuleDialogProps {
   connection?: ConnectionItem | null
@@ -28,6 +29,7 @@ interface RuleOption {
 }
 
 export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, onCreated }: QuickRuleDialogProps) {
+  const dialog = useDialogClose(() => onOpenChange(false), open)
   const t = useTranslations('connections')
   const common = useTranslations('common')
   const { activeProfile } = useProfiles()
@@ -103,7 +105,7 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
       await window.api.profiles.saveCustomRules(activeProfile.id,
         position === 'bottom' ? [...updatedExisting, newRule] : [newRule, ...updatedExisting])
       onCreated?.()
-      onOpenChange(false)
+      dialog.onOpenChange(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -123,8 +125,8 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
   }
 
   return (
-    <Dialog open={open} onOpenChange={(value) => { if (!saving) onOpenChange(value) }}>
-      <DialogContent className="max-w-lg p-0 gap-0 flex flex-col max-h-[85dvh] overflow-hidden">
+    <Dialog open={dialog.open} onOpenChange={(value) => { if (!saving) dialog.onOpenChange(value) }}>
+      <DialogContent className="max-w-lg p-0 gap-0 flex flex-col max-h-[85dvh] overflow-hidden" onCloseAutoFocus={dialog.onCloseAutoFocus}>
         <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
           <div className="flex items-center gap-2.5 min-w-0">
             {processName ? (
@@ -200,7 +202,7 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
         </div>
 
         <DialogFooter className="p-4 border-t border-border/60 bg-muted/15 flex-row justify-between sm:justify-between shrink-0">
-          <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={saving}>{common('close')}</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => dialog.onOpenChange(false)} disabled={saving}>{common('close')}</Button>
           <Button type="button" size="sm" onClick={handleSave} disabled={saving || !activeProfile || !valid} className="gap-1.5">
             {saving && <LoaderCircle className="size-3.5 animate-spin" />}{t('createRule')}
           </Button>

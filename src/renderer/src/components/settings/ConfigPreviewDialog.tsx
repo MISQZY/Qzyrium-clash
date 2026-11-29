@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import type { AppConfig } from '@shared/app-config'
 import type { ConfigPreview } from '@shared/effective-core'
 import { useTranslations } from '../../i18n'
+import { useDialogClose } from '../../hooks/useDialogClose'
 import { Dialog, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog'
 import { FileEditorComparisonControls, FileEditorContent, FileEditorDialogContent } from '../FileEditor'
 
 export default function ConfigPreviewDialog({ kernel, onClose }: { kernel: AppConfig['kernel']; onClose: () => void }) {
   const t = useTranslations('networksettings')
+  const dialog = useDialogClose(onClose)
   const [preview, setPreview] = useState<ConfigPreview | null>(null)
   const [error, setError] = useState(false)
   const [diff, setDiff] = useState(false)
@@ -18,8 +20,8 @@ export default function ConfigPreviewDialog({ kernel, onClose }: { kernel: AppCo
       .then(result => { if (active) setPreview(result) }).catch(() => { if (active) setError(true) })
     return () => { active = false }
   }, [kernel])
-  return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-    <FileEditorDialogContent>
+  return <Dialog open={dialog.open} onOpenChange={dialog.onOpenChange}>
+    <FileEditorDialogContent onCloseAutoFocus={dialog.onCloseAutoFocus}>
       <DialogHeader className="shrink-0 border-b border-border/60 pb-2 pr-6">
         <DialogTitle>{t('configPreviewTitle')}</DialogTitle>
         <DialogDescription>{t('configPreviewHint')}</DialogDescription>

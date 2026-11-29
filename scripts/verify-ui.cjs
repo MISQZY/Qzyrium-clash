@@ -195,8 +195,11 @@ if (process.type === 'renderer') {
       const load = async () => {
         if (process.env.UI_RENDERER_URL) await win.loadURL(process.env.UI_RENDERER_URL)
         else await win.loadFile(path.resolve(__dirname, '../out/renderer/index.html'))
-        // Hidden windows can pause compositor transitions. Assert the final sidebar layout directly.
+        // Hidden windows can pause compositor animations. Assert the final layout directly.
         await win.webContents.insertCSS('.app-sidebar { transition: none !important; }')
+        if (!win.isVisible()) {
+          await win.webContents.insertCSS('.app-dialog-overlay, .app-dialog-content { animation: none !important; transition: none !important; }')
+        }
       }
       await load()
       await waitFor(`document.querySelector('h1')?.textContent === 'Home' && document.querySelector('.overview-power[aria-pressed="true"]') !== null`)

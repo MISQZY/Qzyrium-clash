@@ -20,7 +20,6 @@ export function useProfileActions(onRefreshAll: () => void) {
   const confirmDelete = async () => {
     if (!window.api || !profileToDelete) return
     const id = profileToDelete.id
-    setProfileToDelete(null)
     setError('')
     try {
       await window.api.profiles.delete(id)

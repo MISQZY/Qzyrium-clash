@@ -43,7 +43,7 @@ export function WhatsNewDialog() {
     }
   }, [tourIndex])
 
-  if (!payload || !open || tourIndex !== null) return null
+  if (!payload || tourIndex !== null) return null
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

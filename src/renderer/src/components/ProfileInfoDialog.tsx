@@ -23,6 +23,7 @@ import { SaveButton } from './ui/SaveButton'
 import { Input } from './ui/input'
 import { Switch } from './ui/switch'
 import { CompactSwitchRow } from './CompactSwitchRow'
+import { useDialogClose } from '../hooks/useDialogClose'
 
 interface ProfileInfoDialogProps {
   open: boolean
@@ -38,6 +39,7 @@ export const ProfileInfoDialog: React.FC<ProfileInfoDialogProps> = ({
   onSaved
 }) => {
   const t = useTranslations('profiles')
+  const dialog = useDialogClose(() => onOpenChange(false), open)
   const locale = useLocale()
   const customLocalization = useCustomLocalization()
   const id = useId()
@@ -101,7 +103,7 @@ export const ProfileInfoDialog: React.FC<ProfileInfoDialogProps> = ({
         }).catch(() => {})
       }
       onSaved()
-      onOpenChange(false)
+      dialog.onOpenChange(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -114,8 +116,8 @@ export const ProfileInfoDialog: React.FC<ProfileInfoDialogProps> = ({
   const isRemote = profile.type === 'remote'
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => { if (!saving) onOpenChange(nextOpen) }}>
-      <DialogContent className="flex w-[calc(100%-32px)] max-w-xl flex-col gap-0 overflow-hidden p-0">
+    <Dialog open={dialog.open} onOpenChange={(nextOpen) => { if (!saving) dialog.onOpenChange(nextOpen) }}>
+      <DialogContent className="flex w-[calc(100%-32px)] max-w-xl flex-col gap-0 overflow-hidden p-0" onCloseAutoFocus={dialog.onCloseAutoFocus}>
         <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
             <div className="flex min-w-0 items-center gap-3">
@@ -265,7 +267,7 @@ export const ProfileInfoDialog: React.FC<ProfileInfoDialogProps> = ({
           </div>
 
           <DialogFooter className="shrink-0 gap-2 border-t border-border/60 bg-muted/15 px-5 py-3.5">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>{t('cancel')}</Button>
+            <Button type="button" variant="outline" onClick={() => dialog.onOpenChange(false)} disabled={saving}>{t('cancel')}</Button>
             <SaveButton
               type="submit"
               saving={saving}

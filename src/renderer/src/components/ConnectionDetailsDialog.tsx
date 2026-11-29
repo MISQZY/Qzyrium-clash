@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import { useTranslations } from '../i18n'
+import { useDialogClose } from '../hooks/useDialogClose'
 import { ArrowDown, ArrowUp, ShieldPlus } from 'lucide-react'
 import { DisconnectIcon } from '../lib/icons'
 import type { ConnectionItem } from '@shared/mihomo'
@@ -23,15 +25,22 @@ export function ConnectionDetailsDialog({ activeDetail, setSelectedConnection, c
   onQuickRule?: (item: ConnectionItem) => void
 }) {
   const t = useTranslations('connections')
+  const quickRuleTarget = useRef<ConnectionItem | null>(null)
+  const dialog = useDialogClose(() => {
+    const target = quickRuleTarget.current
+    quickRuleTarget.current = null
+    setSelectedConnection(null)
+    if (target) onQuickRule?.(target)
+  }, Boolean(activeDetail))
 
   const procName = activeDetail
     ? getProcessDisplayName(activeDetail.metadata.processPath, activeDetail.metadata.process, t('system'))
     : ''
 
   return (
-    <Dialog open={Boolean(activeDetail)} onOpenChange={(open) => !open && setSelectedConnection(null)}>
+    <Dialog open={dialog.open} onOpenChange={dialog.onOpenChange}>
       {activeDetail && (
-        <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden">
+        <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden" onCloseAutoFocus={dialog.onCloseAutoFocus}>
           <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
             <div className="flex items-center justify-between gap-3 pr-6">
               <div className="flex items-center gap-3 min-w-0">
@@ -115,7 +124,10 @@ export function ConnectionDetailsDialog({ activeDetail, setSelectedConnection, c
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => onQuickRule(activeDetail)}
+                onClick={() => {
+                  quickRuleTarget.current = activeDetail
+                  dialog.onOpenChange(false)
+                }}
                 className="gap-1.5 text-xs"
               >
                 <ShieldPlus className="size-3.5 text-primary" />

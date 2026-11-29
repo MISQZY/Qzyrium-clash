@@ -4,6 +4,7 @@ import { RuleYamlPanel } from './rules/RuleYamlPanel'
 import { RuleListPanel } from './rules/RuleListPanel'
 import { RuleCreatePanel } from './rules/RuleCreatePanel'
 import { useRuleEditor, type RuleEditorProps } from '../hooks/useRuleEditor'
+import { useDialogClose } from '../hooks/useDialogClose'
 import React from 'react'
 
 import { AlertCircle, LoaderCircle } from 'lucide-react'
@@ -20,14 +21,15 @@ export const ProfileEditorDialog: React.FC<ProfileEditorDialogProps> = ({
   profile,
   onSaved
 }) => {
-  const editor = useRuleEditor({ open, profile, onSaved, onOpenChange })
+  const dialog = useDialogClose(() => onOpenChange(false), open)
+  const editor = useRuleEditor({ open, profile, onSaved, onOpenChange: dialog.onOpenChange })
   const { activeMode, loading, error } = editor
 
   if (!profile) return null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[96vw] max-w-6xl h-[92dvh] flex flex-col p-4 sm:p-5 gap-3 overflow-hidden">
+    <Dialog open={dialog.open} onOpenChange={dialog.onOpenChange}>
+      <DialogContent className="w-[96vw] max-w-6xl h-[92dvh] flex flex-col p-4 sm:p-5 gap-3 overflow-hidden" onCloseAutoFocus={dialog.onCloseAutoFocus}>
         {/* Header */}
         <RuleEditorHeader profile={profile} editor={editor} />
 
@@ -63,7 +65,7 @@ export const ProfileEditorDialog: React.FC<ProfileEditorDialogProps> = ({
         </div>
 
         {/* Footer */}
-        <RuleEditorFooter profileId={profile.id} onOpenChange={onOpenChange} editor={editor} />
+        <RuleEditorFooter profileId={profile.id} onOpenChange={dialog.onOpenChange} editor={editor} />
       </DialogContent>
     </Dialog>
   )

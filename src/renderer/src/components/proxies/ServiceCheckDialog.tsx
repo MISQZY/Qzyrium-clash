@@ -14,6 +14,7 @@ import { EmojiText } from '../EmojiText'
 import { countryFlag } from '../../lib/emoji'
 import { ScrollArea } from '../ui/scroll-area'
 import { ServiceCheckRow } from './ServiceCheckRow'
+import { useDialogClose } from '../../hooks/useDialogClose'
 
 export function ServiceCheckDialog({
   nodeName,
@@ -25,6 +26,7 @@ export function ServiceCheckDialog({
   onClose: () => void
 }) {
   const t = useTranslations('proxies')
+  const dialog = useDialogClose(onClose)
   const [testing, setTesting] = useState(false)
   const [results, setResults] = useState<ServiceCheckResult[]>([])
   const [error, setError] = useState(false)
@@ -74,10 +76,11 @@ export function ServiceCheckDialog({
   )
 
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose() }}>
+    <Dialog open={dialog.open} onOpenChange={dialog.onOpenChange}>
       <DialogContent
         className="max-w-lg flex flex-col max-h-[var(--dialog-available-height)] p-5 gap-3 overflow-hidden"
         onOpenAutoFocus={event => { event.preventDefault(); titleRef.current?.focus() }}
+        onCloseAutoFocus={dialog.onCloseAutoFocus}
       >
         <DialogHeader className="shrink-0">
           <div className="flex items-center gap-2 pr-6">

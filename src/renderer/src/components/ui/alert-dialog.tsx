@@ -15,7 +15,7 @@ const AlertDialogOverlay = React.forwardRef<
   <AlertDialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'app-dialog-overlay fixed inset-0 z-50 bg-black/70 backdrop-blur-xs transition-opacity animate-fade-in',
+      'app-dialog-overlay fixed inset-0 z-50 bg-black/70',
       className
     )}
     {...props}
@@ -32,7 +32,7 @@ const AlertDialogContent = React.forwardRef<
     <AlertDialogPrimitive.Content
       ref={ref}
       className={cn(
-        'app-dialog-content fixed left-[50%] z-50 grid w-[calc(100%-32px)] max-w-md overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-card p-6 shadow-xl rounded-xl animate-dialog-in',
+        'app-dialog-content fixed left-[50%] z-50 grid w-[calc(100%-32px)] max-w-md overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-card p-6 shadow-xl rounded-xl',
         className
       )}
       {...props}
