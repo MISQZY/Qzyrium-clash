@@ -11,6 +11,7 @@ function load(file, dependencies) {
   const requireModule = (name) => {
     if (name in dependencies) return dependencies[name]
     if (name.startsWith('@shared/')) return load(path.resolve('src/shared', name.slice(8) + '.ts'), dependencies)
+    if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name + '.ts'), dependencies)
     return require(name)
   }
   vm.runInThisContext(`(function(exports, require) { ${code}\n})`, { filename: file })(exports, requireModule)
