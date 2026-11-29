@@ -48,24 +48,45 @@ export function createConnectionComparator(
   }
 }
 
+function normalizeProcessKey(rawPath: string): string {
+  const trimmed = rawPath.trim()
+  if (/^[a-zA-Z]:[\\/]/.test(trimmed) || trimmed.includes('\\')) {
+    return trimmed.replace(/\//g, '\\').toLowerCase()
+  }
+  return trimmed
+}
+
 /** Groups keep source order within each process; only the group list is sorted. */
 export function groupConnections(items: readonly ConnectionItem[], sort: ConnectionSort, systemLabel: string): ProcessGroup[] {
   const groups = new Map<string, ProcessGroup>()
+  const nameToGroup = new Map<string, ProcessGroup>()
   for (const item of items) {
-    const rawPath = item.metadata.processPath || item.metadata.process || ''
+    const processPath = item.metadata.processPath?.trim() || ''
+    const rawPath = processPath || item.metadata.process || ''
     const name = resolveConnectionProcessName(item, systemLabel)
-    const key = rawPath || item.metadata.process || name || 'system'
+    const key = processPath
+      ? normalizeProcessKey(processPath)
+      : (item.metadata.process ? `name:${item.metadata.process.trim().toLowerCase()}` : name || 'system')
+    const nameKey = item.metadata.process || processPath ? name.toLowerCase() : ''
     const start = Date.parse(item.start) || 0
-    const existing = groups.get(key)
-    if (existing) {
+    const existing = groups.get(key) ?? (nameKey ? nameToGroup.get(nameKey) : undefined)
+    if (existing && (processPath === '' || existing.key === key || !/[\\/]/.test(existing.path))) {
       existing.connections.push(item)
       existing.activeCount++
       existing.totalUpload += item.upload
       existing.totalDownload += item.download
       if (start > existing.latestStart) existing.latestStart = start
+      if (processPath && !/[\\/]/.test(existing.path)) {
+        existing.path = processPath
+        groups.delete(existing.key)
+        existing.key = key
+        groups.set(key, existing)
+      }
     } else {
-      groups.set(key, { key, name, path: rawPath, connections: [item], activeCount: 1,
-        totalUpload: item.upload, totalDownload: item.download, latestStart: start })
+      const group: ProcessGroup = { key, name, path: rawPath, connections: [item], activeCount: 1,
+        totalUpload: item.upload, totalDownload: item.download, latestStart: start }
+      groups.set(key, group)
+      if (nameKey && !nameToGroup.has(nameKey)) nameToGroup.set(nameKey, group)
     }
   }
   return [...groups.values()].sort(createProcessGroupComparator(sort))

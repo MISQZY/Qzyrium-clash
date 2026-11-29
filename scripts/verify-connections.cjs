@@ -42,5 +42,14 @@ assert.equal(groupConnections([override], 'process', 'System')[0].name, 'reporte
 assert.deepEqual(filterConnections([override], 'filename', 'all'), [override], 'search keeps path-derived process identity')
 assert.equal(groupConnections([f], 'process', 'Localized system')[0].name, 'Localized system')
 assert.deepEqual(groupConnections([], 'traffic', 'System'), [])
+const winMixed = [
+  connection('w1', '', 5, 5, 1, { process: 'browser.exe' }),
+  connection('w2', 'C:\\Apps\\Browser.exe', 10, 20, 2),
+  connection('w3', 'c:/apps/browser.exe', 15, 25, 3)
+]
+const mergedWin = groupConnections(winMixed, 'traffic', 'System')
+assert.equal(mergedWin.length, 1, 'normalizes Windows path case/slashes and merges processPath-less entries')
+assert.equal(mergedWin[0].path, 'C:\\Apps\\Browser.exe')
+assert.equal(mergedWin[0].activeCount, 3)
 assert.equal(JSON.stringify(items), before, 'selectors never mutate input arrays, metadata or connections')
 console.log('PASS: connection search/protocol, process identity/group totals/order, stable sorting and immutable stream snapshots')
