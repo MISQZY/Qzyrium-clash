@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, createContext, lazy, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { selectedLocalization } from '@shared/custom-localization'
 import type { AppConfig } from '@shared/app-config'
 import type { ProfileItem } from '@shared/profile'
@@ -6,7 +6,8 @@ import type { GlobeLocations } from '@shared/geo'
 import { useLocale, useTranslations } from '../../i18n'
 import { useConnections, useProxies, useRules } from '../../stores/useAppStore'
 import { connectionRoutes, type GlobeRoute } from '../../lib/globe'
-import { ConnectionGlobe } from '../ConnectionGlobe'
+
+const ConnectionGlobe = lazy(() => import('../ConnectionGlobe').then(module => ({ default: module.ConnectionGlobe })))
 
 const EMPTY_LOCATIONS: GlobeLocations = { origin: null, routes: [] }
 const RoutesContext = createContext<{ routes: GlobeRoute[]; pendingNodes?: string[]; statusMessage: string; locating: boolean } | null>(null)
@@ -124,7 +125,11 @@ function useDashboardRoutes() {
 
 export function DashboardGlobe({ running }: { running: boolean }) {
   const { routes, pendingNodes } = useDashboardRoutes()
-  return <ConnectionGlobe running={running} routes={routes} pendingNodes={pendingNodes} />
+  return (
+    <Suspense fallback={null}>
+      <ConnectionGlobe running={running} routes={routes} pendingNodes={pendingNodes} />
+    </Suspense>
+  )
 }
 
 export function DashboardMapNotes({ running }: { running: boolean }) {
