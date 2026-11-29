@@ -62,6 +62,10 @@ const dependencies = {
   '../utils/logger': { logger: { info() {}, warn() {}, error() {} } },
   '@shared/ipc': { IPC_CHANNELS: { EVENT_WINDOW_VISIBILITY: 'visibility', EVENT_IMPORT_PROFILE: 'import' } },
   '@shared/appearance': { bootAppearance },
+  '@shared/tray-popup': require('./fixtures/typescript.cjs').loadTypeScript('src/shared/tray-popup.ts'),
+  '../utils/tray-popup-position': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/tray-popup-position.ts', {
+    '@shared/tray-popup': require('./fixtures/typescript.cjs').loadTypeScript('src/shared/tray-popup.ts')
+  }),
   '../utils/window-scale': windowScale,
   '../utils/memory': { trimProcessMemory: async () => {} },
   '../utils/profile-import-queue': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/profile-import-queue.ts'),

@@ -140,6 +140,10 @@ async function verify() {
   const { WindowService } = load('src/main/services/WindowService.ts', {
     electron: {}, child_process: {}, '../utils/paths': {}, '../utils/logger': {},
     '@shared/ipc': {}, '@shared/appearance': {}, '../utils/window-scale': {},
+    '@shared/tray-popup': require('./fixtures/typescript.cjs').loadTypeScript('src/shared/tray-popup.ts'),
+    '../utils/tray-popup-position': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/tray-popup-position.ts', {
+      '@shared/tray-popup': require('./fixtures/typescript.cjs').loadTypeScript('src/shared/tray-popup.ts')
+    }),
     '../utils/memory': { trimProcessMemory: async () => {} },
     '../utils/profile-import-queue': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/profile-import-queue.ts'),
     '../utils/log-batcher': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/log-batcher.ts'),
