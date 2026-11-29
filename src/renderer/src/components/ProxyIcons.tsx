@@ -10,11 +10,11 @@ export const GroupIcon: React.FC<{ icon?: string; name: string }> = ({ icon, nam
 
   if (icon && !hasError) {
     return (
-      <div className="flex items-center justify-center size-8 rounded-lg bg-muted/60 shrink-0 border border-border/70 overflow-hidden p-1">
+      <div className="flex items-center justify-center size-10 shrink-0">
         <img
           src={icon}
           alt={name}
-          className="size-full object-contain"
+          className="size-10 rounded-xl object-contain"
           onError={() => setHasError(true)}
           loading="lazy"
         />
@@ -23,8 +23,8 @@ export const GroupIcon: React.FC<{ icon?: string; name: string }> = ({ icon, nam
   }
 
   return (
-    <div className="flex items-center justify-center size-8 rounded-lg bg-muted/60 text-muted-foreground shrink-0 border border-border/70">
-      <ProxiesIcon className="size-4" />
+    <div className="flex items-center justify-center size-10 text-primary shrink-0">
+      <ProxiesIcon className="size-6 shrink-0" />
     </div>
   )
 }
