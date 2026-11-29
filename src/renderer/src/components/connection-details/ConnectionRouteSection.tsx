@@ -26,17 +26,6 @@ export function ConnectionRouteSection({ connection }: ConnectionRouteSectionPro
           <CopyableCodeLine label={t('rulePayload')} value={connection.rulePayload} />
         )}
 
-        <div className="sm:col-span-2">
-          <CopyableCodeLine
-            label={t('ruleDefinition')}
-            value={
-              connection.rulePayload
-                ? `${connection.rule}(${connection.rulePayload})`
-                : connection.rule
-            }
-          />
-        </div>
-
         <div className="sm:col-span-2 flex flex-col gap-1 w-full min-w-0">
           <span className="text-[11px] font-medium text-muted-foreground">{t('chains')}</span>
           <div
