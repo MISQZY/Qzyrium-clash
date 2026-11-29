@@ -210,8 +210,8 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
       </div>
 
       {/* Terminal View Container */}
-      <div data-log-scroller ref={scrollRef} onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop }} className="page-scroll-fill min-w-0 rounded-xl bg-card border border-border p-4 font-mono text-xs overflow-y-auto [overflow-anchor:none] select-text shadow-inner">
-        <div ref={contentRef} className={filteredLogs.length ? undefined : 'h-full'}>
+      <div data-log-scroller ref={scrollRef} onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop }} className="page-scroll-fill min-w-0 rounded-xl bg-card border border-border font-mono text-xs overflow-y-auto [overflow-anchor:none] select-text shadow-inner">
+        <div ref={contentRef} className={filteredLogs.length ? 'px-4 py-1' : 'h-full px-4 py-2'}>
         {filteredLogs.length > 0 ? (
           <VirtualList data={filteredLogs} itemKey={item => item.id} scrollParentSelector="[data-log-scroller]" gap={0}
             renderItem={item => <LogRow item={item} formatter={timeFormatter} />} />
