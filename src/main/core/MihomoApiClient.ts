@@ -12,19 +12,101 @@ import { logger } from '../utils/logger'
 import { checkProxyServices } from './checkProxyServices'
 import type { ServiceCheckTarget } from '@shared/service-check'
 
+class ReconnectingStream {
+  private ws: WebSocket | null = null
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private active = false
+
+  constructor(
+    private label: string,
+    private buildUrl: () => string,
+    private onMessage: (raw: WebSocket.RawData) => void
+  ) {}
+
+  start(): void {
+    this.active = true
+    if (this.ws) return
+
+    const socket = new WebSocket(this.buildUrl())
+    this.ws = socket
+
+    socket.on('message', (data: WebSocket.RawData) => {
+      if (this.ws !== socket || !this.active) return
+      this.onMessage(data)
+    })
+
+    socket.on('error', (err) => {
+      logger.debug(`${this.label} WS error: ${err.message}`)
+    })
+
+    socket.on('close', () => {
+      if (this.ws !== socket) return
+      this.ws = null
+      if (this.active) {
+        if (this.timer) clearTimeout(this.timer)
+        this.timer = setTimeout(() => {
+          this.timer = null
+          if (this.active) this.start()
+        }, 2000)
+        this.timer.unref?.()
+      }
+    })
+  }
+
+  stop(): void {
+    this.active = false
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
+    if (this.ws) {
+      this.ws.terminate()
+      this.ws = null
+    }
+  }
+}
+
 export class MihomoApiClient extends EventEmitter {
   private axiosInstance: AxiosInstance | null = null
   private host: string
   private port: number
   private secret: string
-
-  private trafficWs: WebSocket | null = null
-  private logsWs: WebSocket | null = null
-  private trafficTimer: ReturnType<typeof setTimeout> | null = null
-  private logsTimer: ReturnType<typeof setTimeout> | null = null
-  private shouldStreamTraffic = false
-  private shouldStreamLogs = false
   private currentLogLevel = 'info'
+
+  private trafficStream = new ReconnectingStream(
+    'Traffic',
+    () => `ws://${this.host}:${this.port}/traffic${this.secret ? `?${new URLSearchParams({ token: this.secret })}` : ''}`,
+    (data) => {
+      try {
+        const stats: TrafficStats = JSON.parse(data.toString())
+        this.emit('traffic', stats)
+      } catch {
+        // ignore parse errors
+      }
+    }
+  )
+
+  private logsStream = new ReconnectingStream(
+    'Logs',
+    () => {
+      const params = new URLSearchParams({ level: this.currentLogLevel })
+      if (this.secret) params.set('token', this.secret)
+      return `ws://${this.host}:${this.port}/logs?${params}`
+    },
+    (data) => {
+      try {
+        const parsed = JSON.parse(data.toString())
+        const entry: LogEntry = {
+          type: parsed.type || 'info',
+          payload: parsed.payload || '',
+          time: new Date().toISOString()
+        }
+        this.emit('log', entry)
+      } catch {
+        // ignore parse errors
+      }
+    }
+  )
 
   constructor(host = '127.0.0.1', port = 9090, secret = '') {
     super()
@@ -45,7 +127,7 @@ export class MihomoApiClient extends EventEmitter {
       timeout: 10000,
       proxy: false,
       headers: {
-        Authorization: secret ? `Bearer ${secret}` : undefined,
+        ...(secret ? { Authorization: `Bearer ${secret}` } : {}),
         'Content-Type': 'application/json'
       }
     })
@@ -108,7 +190,7 @@ export class MihomoApiClient extends EventEmitter {
   }
 
   async updateProvider(kind: ProviderKind, name: string): Promise<void> {
-    await this.client.put(`/providers/${kind}/${encodeURIComponent(name)}`)
+    await this.client.put(`/providers/${kind}/${encodeURIComponent(name)}`, undefined, { timeout: 60_000 })
   }
 
   async selectProxy(groupName: string, proxyName: string): Promise<void> {
@@ -160,104 +242,20 @@ export class MihomoApiClient extends EventEmitter {
   // --- WebSocket Streaming ---
 
   startTrafficStream(): void {
-    this.shouldStreamTraffic = true
-    if (this.trafficWs) return
-
-    const wsUrl = `ws://${this.host}:${this.port}/traffic${this.secret ? `?${new URLSearchParams({ token: this.secret })}` : ''}`
-    const socket = new WebSocket(wsUrl)
-    this.trafficWs = socket
-
-    this.trafficWs.on('message', (data: WebSocket.RawData) => {
-      if (this.trafficWs !== socket || !this.shouldStreamTraffic) return
-      try {
-        const stats: TrafficStats = JSON.parse(data.toString())
-        this.emit('traffic', stats)
-      } catch {
-        // ignore parse errors
-      }
-    })
-
-    this.trafficWs.on('error', (err) => {
-      logger.debug(`Traffic WS error: ${err.message}`)
-    })
-
-    this.trafficWs.on('close', () => {
-      if (this.trafficWs !== socket) return
-      this.trafficWs = null
-      if (this.shouldStreamTraffic) {
-        if (this.trafficTimer) clearTimeout(this.trafficTimer)
-        this.trafficTimer = setTimeout(() => {
-          this.trafficTimer = null
-          if (this.shouldStreamTraffic) this.startTrafficStream()
-        }, 2000)
-      }
-    })
+    this.trafficStream.start()
   }
 
   stopTrafficStream(): void {
-    this.shouldStreamTraffic = false
-    if (this.trafficTimer) {
-      clearTimeout(this.trafficTimer)
-      this.trafficTimer = null
-    }
-    if (this.trafficWs) {
-      this.trafficWs.terminate()
-      this.trafficWs = null
-    }
+    this.trafficStream.stop()
   }
 
   startLogStream(level = 'info'): void {
-    this.shouldStreamLogs = true
     this.currentLogLevel = level
-    if (this.logsWs) return
-
-    const params = new URLSearchParams({ level })
-    if (this.secret) params.set('token', this.secret)
-    const socket = new WebSocket(`ws://${this.host}:${this.port}/logs?${params}`)
-    this.logsWs = socket
-
-    this.logsWs.on('message', (data: WebSocket.RawData) => {
-      if (this.logsWs !== socket || !this.shouldStreamLogs) return
-      try {
-        const parsed = JSON.parse(data.toString())
-        const entry: LogEntry = {
-          type: parsed.type || 'info',
-          payload: parsed.payload || '',
-          time: new Date().toISOString()
-        }
-        this.emit('log', entry)
-      } catch {
-        // ignore parse errors
-      }
-    })
-
-    this.logsWs.on('error', (err) => {
-      logger.debug(`Logs WS error: ${err.message}`)
-    })
-
-    this.logsWs.on('close', () => {
-      if (this.logsWs !== socket) return
-      this.logsWs = null
-      if (this.shouldStreamLogs) {
-        if (this.logsTimer) clearTimeout(this.logsTimer)
-        this.logsTimer = setTimeout(() => {
-          this.logsTimer = null
-          if (this.shouldStreamLogs) this.startLogStream(this.currentLogLevel)
-        }, 2000)
-      }
-    })
+    this.logsStream.start()
   }
 
   stopLogStream(): void {
-    this.shouldStreamLogs = false
-    if (this.logsTimer) {
-      clearTimeout(this.logsTimer)
-      this.logsTimer = null
-    }
-    if (this.logsWs) {
-      this.logsWs.terminate()
-      this.logsWs = null
-    }
+    this.logsStream.stop()
   }
 
   stopAllStreams(): void {
