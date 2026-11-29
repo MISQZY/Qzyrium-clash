@@ -121,7 +121,7 @@ export function GlobeRouteOverlay({ routes, projected, viewport, activeId, expan
             onPointerLeave={() => onClearPreview()}
             onClick={(event) => { event.stopPropagation(); onToggleEndpoint(endpoint.routeIds) }}>
             <title>{routes.filter((route) => endpoint.routeIds.includes(route.id)).map((route) => route.node).join('\n')}</title>
-            {isActive && <circle cx={endpoint.point.x} cy={endpoint.point.y} r={isPinned ? 10 : 8}
+            {isActive && <circle cx={endpoint.point.x} cy={endpoint.point.y} r={isPinned ? 7.5 : 6.5}
               className="globe-route-pulse" style={{ stroke: markerColor }} />}
             <circle cx={endpoint.point.x} cy={endpoint.point.y}
               r={isActive ? 5 : endpoint.routeIds.length > 1 ? 4.5 : 3.5}

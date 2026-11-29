@@ -63,6 +63,17 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate(`!!document.querySelector('.globe-route-glow')`), false, 'route highlight is cleared after rotating')
     await evaluate(`document.querySelector('.globe-route-summary').click()`)
     await waitFor(`document.querySelector('.globe-route-glow')`)
+    await waitFor(`document.querySelector('.globe-route-pulse')`)
+    assert.ok(await evaluate(`(() => {
+      const ring = document.querySelector('.globe-route-pulse');
+      const marker = ring.nextElementSibling;
+      const status = document.querySelector('.sidebar-vpn-dot');
+      const motion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      return getComputedStyle(marker).animationName === 'none'
+        && getComputedStyle(ring).animationName === (motion ? 'none' : 'vpn-ripple')
+        && (motion ? getComputedStyle(ring).opacity === '0'
+          : getComputedStyle(ring).animationDuration === getComputedStyle(status, '::after').animationDuration);
+    })()`), 'selected route pulses on the ring at the sidebar cadence and respects reduced motion')
     win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...dragStart })
     win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...dragStart })
     await delay(50)

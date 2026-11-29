@@ -631,12 +631,12 @@ if (process.type === 'renderer') {
       const sidebarStatus = await evaluate(`(() => {
         const badge = document.querySelector('.sidebar-vpn-badge'), dot = document.querySelector('.sidebar-vpn-dot');
         return { left: badge.getBoundingClientRect().left, modesLeft: document.querySelector('.sidebar-routing').getBoundingClientRect().left,
-          dotWidth: dot.getBoundingClientRect().width, animation: getComputedStyle(dot).animationName,
+          dotWidth: dot.getBoundingClientRect().width, animation: getComputedStyle(dot, '::after').animationName,
           border: getComputedStyle(badge).borderTopWidth, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches };
       })()`)
       assert.ok(sidebarStatus.left < sidebarStatus.modesLeft, 'VPN status stays left of routing modes')
       assert.ok(sidebarStatus.dotWidth >= 9, 'VPN status dot stays visible')
-      assert.equal(sidebarStatus.animation, sidebarStatus.reducedMotion ? 'none' : 'sidebar-vpn-pulse', 'VPN status animation respects system motion preferences')
+      assert.equal(sidebarStatus.animation, sidebarStatus.reducedMotion ? 'none' : 'vpn-ripple', 'VPN status animation respects system motion preferences')
       assert.equal(sidebarStatus.border, '0px')
       result.checks.push('Session clock survives navigation/focus; sidebar state stays left of modes and respects reduced motion')
       await navigate('Proxy groups')
