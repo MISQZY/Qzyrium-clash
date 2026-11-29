@@ -1,6 +1,7 @@
 import { NativeSelect } from './ui/native-select'
 import React, { useId, useState } from 'react'
-import { Globe, FileCode, RefreshCw, ChevronDown } from 'lucide-react'
+import { RefreshCw, ChevronDown } from 'lucide-react'
+import { ProfilesIcon } from '../lib/icons'
 import type { ProfileItem } from '@shared/profile'
 import { useLocale, useTranslations, useCustomLocalization } from '../i18n'
 import { EmojiText } from './EmojiText'
@@ -118,8 +119,12 @@ export const ProfileInfoDialog: React.FC<ProfileInfoDialogProps> = ({
         <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
           <DialogHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 text-left">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50 text-primary">
-                <ProfileLogo url={profile.profileLogo} className="size-7 rounded-xs object-contain" fallback={isRemote ? <Globe className="size-5 shrink-0" /> : <FileCode className="size-5 shrink-0" />} />
+              <div className="flex size-10 shrink-0 items-center justify-center text-primary">
+                <ProfileLogo
+                  url={profile.profileLogo}
+                  className="size-10 rounded-xl object-contain"
+                  fallback={<ProfilesIcon className="size-6 shrink-0" />}
+                />
               </div>
               <div className="min-w-0 space-y-1">
                 <DialogTitle className="text-base">{t('profileSettings')}</DialogTitle>

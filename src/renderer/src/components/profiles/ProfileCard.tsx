@@ -1,8 +1,8 @@
 import { useLocale, useTranslations, useCustomLocalization } from '../../i18n'
 
-import { RefreshCw, Trash2, Globe, FileCode, EllipsisVertical, Pencil, Check, Layers, LayoutList, Megaphone } from 'lucide-react'
+import { RefreshCw, Trash2, FileCode, EllipsisVertical, Pencil, Check, Layers, LayoutList, Megaphone } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
-import { RulesIcon } from '../../lib/icons'
+import { ProfilesIcon, RulesIcon } from '../../lib/icons'
 import { ProfileItem, canToggleProfileDisplayMode, subscriptionUpdateInterval } from '@shared/profile'
 import { cn } from '../../lib/utils'
 
@@ -74,22 +74,15 @@ export function ProfileCard({
         <div className="flex items-start justify-between gap-2.5 shrink-0">
           <div className="flex flex-1 min-w-0 items-center gap-2.5">
             <div
-              className={`size-10 shrink-0 rounded-xl flex items-center justify-center overflow-hidden transition-colors ${
-                p.type === 'remote'
-                  ? 'bg-primary/15 text-primary border border-primary/30'
-                  : 'bg-warning/15 text-warning border border-warning/30'
-              }`}
+              className={cn(
+                'size-10 shrink-0 flex items-center justify-center',
+                p.type === 'remote' ? 'text-primary' : 'text-warning'
+              )}
             >
               <ProfileLogo
                 url={p.profileLogo}
-                className="size-6 object-contain rounded-xs"
-                fallback={
-                  p.type === 'remote' ? (
-                    <Globe className="size-4 shrink-0" />
-                  ) : (
-                    <FileCode className="size-4 shrink-0" />
-                  )
-                }
+                className="size-10 rounded-xl object-contain"
+                fallback={<ProfilesIcon className="size-6 shrink-0" />}
               />
             </div>
             <div className="min-w-0 flex-1">
