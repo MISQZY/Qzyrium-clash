@@ -163,7 +163,7 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
   return (
     <Dialog open={open} onOpenChange={(value) => { if (!saving) onOpenChange(value) }}>
       <DialogContent className="max-w-2xl p-0 gap-0 overflow-hidden flex flex-col max-h-[88dvh]">
-        <DialogHeader className="px-4 py-3 pr-12 border-b border-border/60 shrink-0 text-left">
+        <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
           <div className="flex items-center gap-2.5">
             <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <Sliders className="size-4" />

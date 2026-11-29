@@ -131,7 +131,7 @@ export function ProvidersDialog({
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg p-0 gap-0 overflow-hidden rounded-xl border border-border shadow-2xl flex flex-col max-h-[85vh]">
-          <DialogHeader className="p-5 pb-4 border-b border-border/60 bg-muted/20 shrink-0">
+          <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
             <div className="flex items-center gap-3 pr-8 min-w-0">
               <div className="size-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/20">
                 {isProxies ? <Database className="size-4.5" /> : <Layers className="size-4.5" />}

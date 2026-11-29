@@ -117,7 +117,7 @@ export const ProfileInfoDialog: React.FC<ProfileInfoDialogProps> = ({
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!saving) onOpenChange(nextOpen) }}>
       <DialogContent className="flex w-[calc(100%-32px)] max-w-xl flex-col gap-0 overflow-hidden p-0">
         <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
-          <DialogHeader className="shrink-0 border-b border-border/60 px-5 py-4 pr-12 text-left">
+          <DialogHeader className="px-5 py-3.5 pr-12 border-b border-border/60 bg-muted/15 shrink-0 text-left">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center text-primary">
                 <ProfileLogo
