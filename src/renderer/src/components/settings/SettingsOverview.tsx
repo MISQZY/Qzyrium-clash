@@ -106,8 +106,8 @@ export const SettingsOverview = memo(function SettingsOverview({ draft, disabled
         <Card>
           <CardContent className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3 h-full">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="size-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/20">
-                <img src={druseSvg} alt="Qzyrium" className="size-5 shrink-0 object-contain" />
+              <div className="size-9 text-primary flex items-center justify-center shrink-0">
+                <img src={druseSvg} alt="Qzyrium" className="size-7 shrink-0 object-contain" />
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="text-sm font-semibold text-foreground truncate">{t('appVersionTitle')}</span>
@@ -159,8 +159,8 @@ export const SettingsOverview = memo(function SettingsOverview({ draft, disabled
         <Card>
           <CardContent className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3 h-full">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="size-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/20">
-                <CoreIcon className="size-4.5" />
+              <div className="size-9 text-primary flex items-center justify-center shrink-0">
+                <CoreIcon className="size-6 shrink-0" />
               </div>
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">

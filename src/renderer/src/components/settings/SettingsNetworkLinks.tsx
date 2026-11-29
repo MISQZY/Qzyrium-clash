@@ -55,7 +55,7 @@ export const SettingsNetworkLinks = memo(function SettingsNetworkLinks({ draft, 
               return (
                 <div key={target} className="py-3 flex items-center justify-between gap-3 first:pt-1 last:pb-1">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="size-8 rounded-md bg-muted/60 text-muted-foreground flex items-center justify-center shrink-0"><Icon className="size-4" /></div>
+                    <div className="size-8 text-primary flex items-center justify-center shrink-0"><Icon className="size-5 shrink-0" /></div>
                     <div className="flex flex-col min-w-0"><span className="text-xs font-medium text-foreground">{label}</span><span className="text-[11px] text-muted-foreground truncate">{description}</span></div>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
