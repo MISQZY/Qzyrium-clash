@@ -3,6 +3,7 @@ import type { ServiceCheckTarget } from '@shared/service-check'
 import { powerMonitor } from 'electron'
 import { installGeoResources } from '../core/installGeoResources'
 import { KernelGlobeResolver } from '../core/KernelGlobeResolver'
+import { KernelProxyGateway } from '../core/KernelProxyGateway'
 import { KernelRestartScheduler } from '../core/KernelRestartScheduler'
 import { cleanAbandonedServiceCheckDirs } from '../core/ServiceCheckProxy'
 import type { ActiveConfigBuilder } from '../core/ActiveConfigBuilder'
@@ -96,6 +97,16 @@ export class KernelService implements BaseService {
       flushSystemDns()
       if (isCurrent() && this.getStatus() === 'running') this.apiClient.startTrafficStream()
     }
+  })
+  private proxyGateway = new KernelProxyGateway({
+    getApiClient: () => this.apiClient,
+    getSettingService: () => this.settingService,
+    getProfileService: () => this.profileService,
+    isProcessRunning: () => this.isProcessRunning(),
+    startIdleCore: () => this.startIdleCore(),
+    enqueueLifecycle: task => this.enqueueLifecycle(task),
+    invalidateGlobe: () => this.invalidateGlobe(),
+    broadcast: (channel, data) => this.broadcaster?.(channel, data)
   })
   private configBuilder: ActiveConfigBuilder
   private broadcaster: ((channel: string, data: unknown) => void) | null = null
@@ -484,134 +495,17 @@ export class KernelService implements BaseService {
   }
 
   // Proxied Mihomo API calls
-  async getProviders(kind: ProviderKind): Promise<ProviderSummary[]> {
-    if (!this.isProcessRunning()) return []
-    return this.apiClient.getProviders(kind)
-  }
-
-  async updateProvider(kind: ProviderKind, name: string): Promise<void> {
-    return this.enqueueLifecycle(async () => {
-      if (!this.isProcessRunning()) throw new Error('Start the VPN core before updating providers')
-      const providers = await this.apiClient.getProviders(kind)
-      const provider = providers.find(item => item.name === name)
-      if (!provider || provider.vehicleType.toLowerCase() !== 'http') throw new Error('Provider cannot be updated remotely')
-      await this.apiClient.updateProvider(kind, name)
-      this.invalidateGlobe()
-      this.broadcaster?.(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, null)
-    })
-  }
-
-  async getConfigs(): Promise<Record<string, unknown>> {
-    return this.apiClient.getConfigs()
-  }
-
-  async getMixedPort(): Promise<number> {
-    const configs = await this.getConfigs()
-    const port = configs['mixed-port']
-    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Mihomo mixed listener is unavailable')
-    return port
-  }
-
-  async getEffectiveCore(patch: Partial<AppConfig> = {}): Promise<EffectiveCoreValues> {
-    const settings = mergeSettings(this.settingService.getSettings(), patch)
-    const profile = this.profileService.getActiveProfile()
-    const content = profile ? await this.profileService.getProfileContent(profile.id) : null
-    if (profile && content === null) throw new Error('Profile file is missing')
-    return resolveEffectiveCore(content === null ? {} : parseProfileConfig(content), settings)
-  }
-
-  async getConfigPreview(patch: Partial<AppConfig> = {}): Promise<ConfigPreview> {
-    const settings = mergeSettings(this.settingService.getSettings(), patch)
-    const profile = this.profileService.getActiveProfile()
-    const content = profile ? await this.profileService.getProfileContent(profile.id) : null
-    if (profile && content === null) throw new Error('Profile file is missing')
-    return {
-      profileName: profile?.name ?? null, original: content ?? '',
-      effective: MihomoConfigFactory.synthesize(content, settings, profile ? this.profileService.getCustomRules(profile.id) : [])
-    }
-  }
-
-  async patchConfigs(patch: Record<string, unknown>): Promise<void> {
-    await this.apiClient.patchConfigs(patch)
-    this.invalidateGlobe()
-  }
-
-  async getProxies(): Promise<Record<string, ProxyNode>> {
-    if (this.isProcessRunning()) {
-      try {
-        return await this.apiClient.getProxies()
-      } catch (err) {
-        logger.warn(`Failed to load proxies from API: ${String(err)}`)
-      }
-    }
-    const profile = this.profileService.getActiveProfile()
-    if (!profile) return {}
-    try {
-      const content = await this.profileService.getProfileContent(profile.id)
-      if (content === null) return {}
-      return await offlineProxies(yaml.parse(content) as Record<string, unknown>, getAppPaths().mihomoDir, profile.selectedGroupProxies)
-    } catch (err) {
-      logger.warn(`Failed to load offline proxies: ${String(err)}`)
-      return {}
-    }
-  }
-
-  async selectProxy(group: string, proxy: string): Promise<void> {
-    return this.enqueueLifecycle(async () => {
-      const profile = this.profileService.getActiveProfile()
-      if (!profile) throw new Error('No active profile')
-      const proxies = await this.getProxies()
-      if (!(proxies[group] as ProxyGroup | undefined)?.all?.includes(proxy)) throw new Error('Proxy is not available in this group')
-      if (this.isProcessRunning()) {
-        await this.apiClient.selectProxy(group, proxy)
-        if (this.settingService.getSettings().general.autoCloseConnection) await this.apiClient.closeAllConnections()
-      }
-      await this.profileService.setSelectedProxy(profile.id, group, proxy)
-      const effectiveDisplayMode = profile.displayMode ?? profile.serverDisplayMode ?? 'full'
-      if (group === 'GLOBAL' || effectiveDisplayMode === 'single' || (effectiveDisplayMode as string) === 'simple') {
-        for (const [name, g] of Object.entries(proxies)) {
-          if (name !== group && isProxyGroup(g) && (g.type === 'Selector' || (g.type as string) === 'select') && g.all?.includes(proxy)) {
-            if (this.isProcessRunning()) {
-              try { await this.apiClient.selectProxy(name, proxy) } catch {}
-            }
-            await this.profileService.setSelectedProxy(profile.id, name, proxy)
-          }
-        }
-      }
-      this.invalidateGlobe()
-    })
-  }
-
-  async testDelay(name: string, url?: string, timeout?: number): Promise<number> {
-    const general = this.settingService.getSettings().general
-    if (!this.isProcessRunning()) {
-      await this.startIdleCore()
-    }
-    return this.apiClient.testProxyDelay(name, url ?? general.delayTestUrl, timeout ?? general.delayTestTimeout)
-  }
-
-  async getRules(scope?: 'summary'): Promise<MihomoRule[]> {
-    if (this.isProcessRunning()) {
-      try {
-        const rules = await this.apiClient.getRules()
-        return scope === 'summary' ? summarizeRules(rules) : rules
-      } catch (err) {
-        logger.warn(`Failed to fetch rules from Mihomo API, falling back to offline rules: ${String(err)}`)
-      }
-    }
-    const profile = this.profileService.getActiveProfile()
-    if (!profile) return []
-    try {
-      const content = await this.profileService.getProfileContent(profile.id)
-      if (content === null) return []
-      const customRules = this.profileService.getCustomRules(profile.id)
-      const rules = offlineRules(yaml.parse(content) as Record<string, unknown>, customRules)
-      return scope === 'summary' ? summarizeRules(rules) : rules
-    } catch (err) {
-      logger.warn(`Failed to load offline rules: ${String(err)}`)
-      return []
-    }
-  }
+  getProviders(kind: ProviderKind): Promise<ProviderSummary[]> { return this.proxyGateway.getProviders(kind) }
+  updateProvider(kind: ProviderKind, name: string): Promise<void> { return this.proxyGateway.updateProvider(kind, name) }
+  getConfigs(): Promise<Record<string, unknown>> { return this.proxyGateway.getConfigs() }
+  getMixedPort(): Promise<number> { return this.proxyGateway.getMixedPort() }
+  getEffectiveCore(patch: Partial<AppConfig> = {}): Promise<EffectiveCoreValues> { return this.proxyGateway.getEffectiveCore(patch) }
+  getConfigPreview(patch: Partial<AppConfig> = {}): Promise<ConfigPreview> { return this.proxyGateway.getConfigPreview(patch) }
+  patchConfigs(patch: Record<string, unknown>): Promise<void> { return this.proxyGateway.patchConfigs(patch) }
+  getProxies(): Promise<Record<string, ProxyNode>> { return this.proxyGateway.getProxies() }
+  selectProxy(group: string, proxy: string): Promise<void> { return this.proxyGateway.selectProxy(group, proxy) }
+  testDelay(name: string, url?: string, timeout?: number): Promise<number> { return this.proxyGateway.testDelay(name, url, timeout) }
+  getRules(scope?: 'summary'): Promise<MihomoRule[]> { return this.proxyGateway.getRules(scope) }
 
   async getConnections(): Promise<ConnectionsSnapshot> {
     if (this.getStatus() !== 'running') {
