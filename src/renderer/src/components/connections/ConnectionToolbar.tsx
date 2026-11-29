@@ -1,7 +1,9 @@
 import { useTranslations } from '../../i18n'
-import { ArrowLeft, Pause, Play } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { DisconnectIcon } from '../../lib/icons'
+import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
+import { Switch } from '../ui/switch'
 import type { ConnectionActions } from '../../hooks/useConnectionActions'
 
 interface ConnectionToolbarProps {
@@ -39,18 +41,23 @@ export function ConnectionToolbar({
       )}
 
       {onTogglePause && (
-        <Button
-          variant={paused ? 'secondary' : 'outline'}
-          size="sm"
-          onClick={onTogglePause}
-          className={`gap-1.5 text-xs ${paused ? 'border-amber-500/50 text-amber-600 dark:text-amber-400 font-medium' : ''}`}
+        <label
+          htmlFor="connections-pause"
+          className="inline-flex items-center gap-2 h-8 px-1 text-xs cursor-pointer select-none shrink-0"
           title={paused ? t('resumeLiveUpdates') : t('pauseLiveUpdates')}
-          aria-label={paused ? t('resumeLiveUpdates') : t('pauseLiveUpdates')}
-          aria-pressed={paused}
         >
-          {paused ? <Play className="size-3.5 fill-current" /> : <Pause className="size-3.5" />}
-          <span>{paused ? t('resume') : t('pause')}</span>
-        </Button>
+          <Switch
+            id="connections-pause"
+            checked={Boolean(paused)}
+            onCheckedChange={(checked) => {
+              if (checked !== Boolean(paused)) onTogglePause()
+            }}
+            aria-label={t('pauseLiveUpdates')}
+          />
+          <span className={cn('text-[11px] font-medium', paused ? 'text-amber-600 dark:text-amber-400' : 'text-foreground')}>
+            {t('pause')}
+          </span>
+        </label>
       )}
 
       <Button

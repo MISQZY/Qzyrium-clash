@@ -4,13 +4,14 @@ import { DEFAULT_SERVICE_CHECK_TARGETS, type ServiceCheckTarget } from '@shared/
 import { useProxyLatency } from '../hooks/useProxyLatency'
 import { useTranslations } from '../i18n'
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
-import { AlertCircle, ArrowUpDown, CheckCircle2, ChevronsUpDown } from 'lucide-react'
+import { AlertCircle, ArrowUpDown, ChevronsUpDown } from 'lucide-react'
 import { InfoTooltip } from '../components/ui/info-tooltip'
 import { LatencyIcon, ProxiesIcon } from '../lib/icons'
 import { isProxyGroup, type ProxyGroup, type ProxyNode, type MihomoRule } from '@shared/mihomo'
 import type { TunnelMode } from '@shared/types'
 import { Button } from '../components/ui/button'
 import { SelectField } from '../components/ui/select'
+import { Switch } from '../components/ui/switch'
 
 import { Card } from '../components/ui/card'
 import { SearchInput } from '../components/ui/search-input'
@@ -243,23 +244,6 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
               <span>{allExpanded ? t('collapseAll') : t('expandAll')}</span>
             </Button>
 
-            {/* Available Only Toggle Button */}
-            <Button
-              type="button"
-              variant={onlyAvailable ? 'secondary' : 'outline'}
-              size="sm"
-              onClick={() => setOnlyAvailable((prev) => !prev)}
-              className={cn(
-                'text-xs h-8 gap-1.5 transition-colors shrink-0',
-                onlyAvailable && 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
-              )}
-              title={t('onlyAvailable')}
-              aria-pressed={onlyAvailable}
-            >
-              <CheckCircle2 className="size-3.5" />
-              <span>{t('onlyAvailable')}</span>
-            </Button>
-
             {/* Node Sorting Control */}
             <SelectField
               value={sortMode}
@@ -272,6 +256,21 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
                 { value: 'name', label: t('sortName') }
               ]}
             />
+
+            {/* Available Only Toggle */}
+            <label
+              htmlFor="proxies-only-available"
+              className="inline-flex items-center gap-2 h-8 px-1 text-xs cursor-pointer select-none shrink-0"
+              title={t('onlyAvailable')}
+            >
+              <Switch
+                id="proxies-only-available"
+                checked={onlyAvailable}
+                onCheckedChange={setOnlyAvailable}
+                aria-label={t('onlyAvailable')}
+              />
+              <span className="text-[11px] font-medium text-foreground">{t('onlyAvailable')}</span>
+            </label>
           </div>
         </div>
       )}

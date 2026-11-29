@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Globe } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import type { AppConfig } from '@shared/app-config'
 import { dnsFields, resourceFields, snifferFields, type ConfigValues } from '@shared/settings-fields'
 import type { NavTab } from '../lib/navigation'
@@ -11,7 +11,6 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Switch } from '../components/ui/switch'
 import { Textarea } from '../components/ui/textarea'
-import { cn } from '../lib/utils'
 
 interface DohPreset {
   id: string
@@ -163,42 +162,39 @@ export function ProfileConfigPage({
                 const isSelected = nameservers.includes(preset.url)
 
                 return (
-                  <Button
+                  <label
                     key={preset.id}
-                    type="button"
-                    variant={isSelected ? 'secondary' : 'outline'}
-                    size="sm"
-                    onClick={() => {
-                      const nextNameservers = isSelected
-                        ? nameservers.filter((u) => u !== preset.url)
-                        : [...nameservers, preset.url]
-
-                      const defaultNameservers = Array.isArray(value['default-nameserver'])
-                        ? (value['default-nameserver'] as string[])
-                        : []
-                      const nextDefaultNameservers =
-                        !isSelected && !defaultNameservers.includes(preset.bootstrap)
-                          ? [...defaultNameservers, preset.bootstrap]
-                          : defaultNameservers
-
-                      updateValue({
-                        ...value,
-                        enable: true,
-                        nameserver: nextNameservers,
-                        ...(nextDefaultNameservers.length > defaultNameservers.length
-                          ? { 'default-nameserver': nextDefaultNameservers }
-                          : {})
-                      })
-                    }}
-                    className={cn(
-                      'text-xs h-7 gap-1.5 transition-colors cursor-pointer',
-                      isSelected &&
-                        'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
-                    )}
+                    className="inline-flex items-center gap-2 rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 text-xs cursor-pointer select-none transition-colors hover:border-border"
                   >
-                    <Globe className="size-3" />
-                    <span>{preset.name}</span>
-                  </Button>
+                    <Switch
+                      checked={isSelected}
+                      disabled={busy}
+                      aria-label={preset.name}
+                      onCheckedChange={(checked) => {
+                        const nextNameservers = checked
+                          ? (isSelected ? nameservers : [...nameservers, preset.url])
+                          : nameservers.filter((u) => u !== preset.url)
+
+                        const defaultNameservers = Array.isArray(value['default-nameserver'])
+                          ? (value['default-nameserver'] as string[])
+                          : []
+                        const nextDefaultNameservers =
+                          checked && !defaultNameservers.includes(preset.bootstrap)
+                            ? [...defaultNameservers, preset.bootstrap]
+                            : defaultNameservers
+
+                        updateValue({
+                          ...value,
+                          enable: true,
+                          nameserver: nextNameservers,
+                          ...(nextDefaultNameservers.length > defaultNameservers.length
+                            ? { 'default-nameserver': nextDefaultNameservers }
+                            : {})
+                        })
+                      }}
+                    />
+                    <span className="font-medium text-foreground">{preset.name}</span>
+                  </label>
                 )
               })}
             </div>
