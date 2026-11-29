@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, HelpCircle } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
+import { InfoTooltip } from '../ui/info-tooltip'
 import type { TrafficStats } from '@shared/types'
 import type { ConnectionsSnapshot } from '@shared/mihomo'
 import { useLocale, useTranslations } from '../../i18n'
@@ -48,25 +49,22 @@ export function SessionTrafficMetrics({
       <div className="overview-panel-section text-center">
         <div className="flex items-center justify-center gap-1.5 mb-2">
           <h3 className="overview-eyebrow !mb-0 text-center">{t('sessionTraffic')}</h3>
-          <Tooltip.Root>
-            <Tooltip.Trigger asChild>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground transition-colors cursor-help rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label={onlyVpn ? t('trafficExplanationVpn') : t('trafficExplanationAll')}
-              >
-                <HelpCircle className="size-3 shrink-0" />
-              </button>
-            </Tooltip.Trigger>
-            <Tooltip.Portal>
-              <Tooltip.Content side="top" sideOffset={6} className="sidebar-tooltip max-w-56 text-center">
-                <p className="text-[11px] leading-snug">
-                  {onlyVpn ? t('trafficExplanationVpn') : t('trafficExplanationAll')}
-                </p>
-                <Tooltip.Arrow className="fill-popover" />
-              </Tooltip.Content>
-            </Tooltip.Portal>
-          </Tooltip.Root>
+          <InfoTooltip
+            contentClassName="max-w-56 text-center"
+            content={
+              <p className="text-[11px] leading-snug">
+                {onlyVpn ? t('trafficExplanationVpn') : t('trafficExplanationAll')}
+              </p>
+            }
+          >
+            <button
+              type="button"
+              className="inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground transition-colors cursor-help rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              aria-label={onlyVpn ? t('trafficExplanationVpn') : t('trafficExplanationAll')}
+            >
+              <HelpCircle className="size-3 shrink-0" />
+            </button>
+          </InfoTooltip>
         </div>
         <div className="overview-traffic text-center">
           {trafficMetrics.map(({ label, value, vpnValue, totalValue, rate, icon: Icon }) => (

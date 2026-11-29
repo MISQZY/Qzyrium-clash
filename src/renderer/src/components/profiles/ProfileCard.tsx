@@ -1,7 +1,7 @@
 import { useLocale, useTranslations, useCustomLocalization } from '../../i18n'
 
 import { RefreshCw, Trash2, FileCode, EllipsisVertical, Pencil, Check, Layers, LayoutList, Megaphone } from 'lucide-react'
-import { Tooltip } from 'radix-ui'
+import { InfoTooltip } from '../ui/info-tooltip'
 import { ProfilesIcon, RulesIcon } from '../../lib/icons'
 import { ProfileItem, canToggleProfileDisplayMode, subscriptionUpdateInterval } from '@shared/profile'
 import { cn } from '../../lib/utils'
@@ -205,31 +205,20 @@ export function ProfileCard({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {p.announce && (
-              <Tooltip.Provider delayDuration={150}>
-                <Tooltip.Root>
-                  <Tooltip.Trigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      aria-label={p.announce}
-                      className="text-primary border-primary/30 bg-primary/10 hover:bg-primary/15 cursor-help"
-                    >
-                      <Megaphone className="size-3.5 shrink-0" />
-                    </Button>
-                  </Tooltip.Trigger>
-                  <Tooltip.Portal>
-                    <Tooltip.Content
-                      side="top"
-                      sideOffset={6}
-                      className="sidebar-tooltip max-w-72 whitespace-pre-line text-left text-[11px] leading-relaxed"
-                    >
-                      {p.announce}
-                      <Tooltip.Arrow className="fill-popover" />
-                    </Tooltip.Content>
-                  </Tooltip.Portal>
-                </Tooltip.Root>
-              </Tooltip.Provider>
+              <InfoTooltip
+                contentClassName="max-w-72 whitespace-pre-line text-left text-[11px] leading-relaxed"
+                content={p.announce}
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={p.announce}
+                  className="text-primary border-primary/30 bg-primary/10 hover:bg-primary/15 cursor-help"
+                >
+                  <Megaphone className="size-3.5 shrink-0" />
+                </Button>
+              </InfoTooltip>
             )}
             {p.type === 'remote' && (
               <Button

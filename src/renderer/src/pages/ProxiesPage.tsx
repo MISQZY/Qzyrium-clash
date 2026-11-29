@@ -5,7 +5,7 @@ import { useProxyLatency } from '../hooks/useProxyLatency'
 import { useTranslations } from '../i18n'
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { AlertCircle, ArrowUpDown, CheckCircle2, ChevronsUpDown } from 'lucide-react'
-import { Tooltip } from 'radix-ui'
+import { InfoTooltip } from '../components/ui/info-tooltip'
 import { LatencyIcon, ProxiesIcon } from '../lib/icons'
 import { isProxyGroup, type ProxyGroup, type ProxyNode, type MihomoRule } from '@shared/mihomo'
 import type { TunnelMode } from '@shared/types'
@@ -168,25 +168,19 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-semibold tracking-tight">{t('proxies')}</h1>
           {!running && (
-            <Tooltip.Provider delayDuration={150}>
-              <Tooltip.Root>
-                <Tooltip.Trigger asChild>
-                  <button
-                    type="button"
-                    className="inline-flex items-center justify-center text-warning hover:text-warning/80 transition-colors cursor-help rounded-full"
-                    aria-label={t('offlineSelectionHint')}
-                  >
-                    <AlertCircle className="size-4 shrink-0" />
-                  </button>
-                </Tooltip.Trigger>
-                <Tooltip.Portal>
-                  <Tooltip.Content side="bottom" sideOffset={6} className="sidebar-tooltip max-w-64">
-                    <p className="text-[11px] leading-snug">{t('offlineSelectionHint')}</p>
-                    <Tooltip.Arrow className="fill-popover" />
-                  </Tooltip.Content>
-                </Tooltip.Portal>
-              </Tooltip.Root>
-            </Tooltip.Provider>
+            <InfoTooltip
+              side="bottom"
+              contentClassName="max-w-64"
+              content={<p className="text-[11px] leading-snug">{t('offlineSelectionHint')}</p>}
+            >
+              <button
+                type="button"
+                className="inline-flex items-center justify-center text-warning hover:text-warning/80 transition-colors cursor-help rounded-full"
+                aria-label={t('offlineSelectionHint')}
+              >
+                <AlertCircle className="size-4 shrink-0" />
+              </button>
+            </InfoTooltip>
           )}
         </div>
 

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import { Sliders, Plus, Trash2, LoaderCircle, AppWindow, Activity, HelpCircle } from 'lucide-react'
-import { Tooltip } from 'radix-ui'
+import { InfoTooltip } from '../ui/info-tooltip'
 import type { CustomRuleItem } from '@shared/profile'
 import type { ConnectionItem } from '@shared/mihomo'
 import { createRuleId } from '@shared/rule-editor'
@@ -187,25 +187,19 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
               <div className="relative flex-1 min-w-0">
                 <Input aria-label={t('addCustomApp')} value={customApp} onChange={(event) => setCustomApp(event.target.value)}
                   placeholder={t('appNamePlaceholder')} className="font-mono placeholder:font-sans text-xs h-8 pr-8" />
-                <Tooltip.Provider delayDuration={150}>
-                  <Tooltip.Root>
-                    <Tooltip.Trigger asChild>
-                      <button
-                        type="button"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground transition-colors cursor-help rounded-full"
-                        aria-label={t('appInputHint')}
-                      >
-                        <HelpCircle className="size-3.5 shrink-0" />
-                      </button>
-                    </Tooltip.Trigger>
-                    <Tooltip.Portal>
-                      <Tooltip.Content side="bottom" sideOffset={6} className="sidebar-tooltip max-w-64">
-                        <p className="text-[11px] leading-snug">{t('appInputHint')}</p>
-                        <Tooltip.Arrow className="fill-popover" />
-                      </Tooltip.Content>
-                    </Tooltip.Portal>
-                  </Tooltip.Root>
-                </Tooltip.Provider>
+                <InfoTooltip
+                  side="bottom"
+                  contentClassName="max-w-64"
+                  content={<p className="text-[11px] leading-snug">{t('appInputHint')}</p>}
+                >
+                  <button
+                    type="button"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground transition-colors cursor-help rounded-full"
+                    aria-label={t('appInputHint')}
+                  >
+                    <HelpCircle className="size-3.5 shrink-0" />
+                  </button>
+                </InfoTooltip>
               </div>
               <Select value={route} onValueChange={setRoute} disabled={unavailable}>
                 <SelectTrigger aria-label={t('newAppRoute')} className="h-8 text-xs w-36 sm:w-44 min-w-0 shrink-0">
