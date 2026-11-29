@@ -73,11 +73,22 @@ async function runSchtasks(args: string[], allowElevation = false): Promise<stri
   if (!allowElevation || isProcessElevated()) {
     return runCommand(schtasks, args)
   }
-  const powershell = getSystemBinary('WindowsPowerShell\\v1.0\\powershell.exe')
-  const psEscape = (value: string) => `'${value.replace(/'/g, "''")}'`
-  const argList = args.map(psEscape).join(',')
-  const command = `& { $p = Start-Process -FilePath ${psEscape(schtasks)} -ArgumentList @(${argList}) -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode }`
-  return runCommand(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], 30000)
+  const tempDir = (typeof app.getPath === 'function' && app.getPath('temp')) || process.env?.TEMP || os.tmpdir()
+  const vbsPath = path.join(tempDir, `.qzyrium-schtasks-${randomUUID()}.vbs`)
+  const escapedTarget = schtasks.replace(/"/g, '""')
+  const escapedArgs = args
+    .map((arg) => {
+      const esc = arg.replace(/"/g, '""')
+      return /[\s"]/.test(arg) ? `""${esc}""` : esc
+    })
+    .join(' ')
+  const vbsScript = `On Error Resume Next\nSet s = CreateObject("Shell.Application")\ns.ShellExecute "${escapedTarget}", "${escapedArgs}", "", "runas", 0\nIf Err.Number <> 0 Then\n  WScript.Quit Err.Number\nEnd If\n`
+  writeFileSync(vbsPath, vbsScript, { encoding: 'utf8', flag: 'wx' })
+  try {
+    return await runCommand(getSystemBinary('wscript.exe'), ['//nologo', vbsPath], 30000)
+  } finally {
+    try { unlinkSync(vbsPath) } catch { /* ignore */ }
+  }
 }
 
 async function ensureAutostartTask(): Promise<void> {

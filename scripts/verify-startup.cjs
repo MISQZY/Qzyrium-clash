@@ -53,15 +53,15 @@ async function verify() {
     'node:child_process': { execFile: (file, args, options, callback) => {
       assert.equal(options.windowsHide, true)
       assert.ok(options.timeout > 0, 'cleanup cannot hang startup indefinitely')
-      if (require('node:path').basename(file) === 'powershell.exe') {
+      if (require('node:path').basename(file) === 'wscript.exe') {
         assert.equal(elevated, false)
-        const cmd = args.at(-1)
-        assert.ok(cmd.includes('-Verb RunAs'))
-        if (cmd.includes('/create')) {
+        const vbs = tempFiles.get(args[1])
+        assert.ok(vbs.includes('"runas"'))
+        if (vbs.includes('/create')) {
           if (registrationFails) return callback(new Error('registration failed'), '', '')
-          createdTasks.push('elevated-powershell')
+          createdTasks.push('elevated-wscript')
           autostartTaskExists = true
-        } else if (cmd.includes('/delete')) {
+        } else if (vbs.includes('/delete')) {
           deletedTasks.push('Qzyrium-clash-autostart')
           autostartTaskExists = false
         }
@@ -111,7 +111,7 @@ async function verify() {
   elevated = false
   createdTasks.length = 0
   await applyWindowsStartup({ autoStart: true, autoStartAsAdmin: true })
-  assert.deepEqual(createdTasks, ['elevated-powershell'], 'unelevated admin autostart setup elevates schtasks once')
+  assert.deepEqual(createdTasks, ['elevated-wscript'], 'unelevated admin autostart setup elevates schtasks once')
   elevated = true
 
   deletionFails = true
