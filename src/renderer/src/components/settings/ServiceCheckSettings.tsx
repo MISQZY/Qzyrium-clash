@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Globe, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { DEFAULT_SERVICE_CHECK_TARGETS, MAX_SERVICE_CHECK_TARGETS, editableServiceCheckTargets, validateServiceCheckTargets, type ServiceCheckTarget } from '@shared/service-check'
 import { useTranslations } from '../../i18n'
@@ -7,10 +8,18 @@ import { Input } from '../ui/input'
 import { NativeSelect } from '../ui/native-select'
 import { SettingsGroup } from './SettingsGroup'
 
-export function ServiceCheckSettings({ draft, busy }: { draft: SettingsDraft; busy: boolean }) {
+export const ServiceCheckSettings = memo(function ServiceCheckSettings({
+  serviceCheckTargets,
+  updateGeneral,
+  busy
+}: {
+  serviceCheckTargets?: ServiceCheckTarget[]
+  updateGeneral: SettingsDraft['updateGeneral']
+  busy: boolean
+}) {
   const t = useTranslations('networksettings')
-  const targets = editableServiceCheckTargets(draft.form.general.serviceCheckTargets ?? DEFAULT_SERVICE_CHECK_TARGETS)
-  const update = (targets: ServiceCheckTarget[]) => draft.updateGeneral({ serviceCheckTargets: targets })
+  const targets = editableServiceCheckTargets(serviceCheckTargets ?? DEFAULT_SERVICE_CHECK_TARGETS)
+  const update = (nextTargets: ServiceCheckTarget[]) => updateGeneral({ serviceCheckTargets: nextTargets })
   const edit = (id: string, patch: Partial<ServiceCheckTarget>) => update(targets.map(target => target.id === id ? { ...target, ...patch } : target))
   let invalid = false
   try { validateServiceCheckTargets(targets) } catch { invalid = true }
@@ -77,4 +86,4 @@ export function ServiceCheckSettings({ draft, busy }: { draft: SettingsDraft; bu
       </div>
     </fieldset>
   </SettingsGroup>
-}
+})
