@@ -31,6 +31,9 @@ function TourStep({ index, next, back, stop }: { index: number; next: () => void
   const ready = measurement?.index === index
   const rect = ready ? measurement.rect : null
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
+  const [positioned, setPositioned] = useState(false)
+  const [exitingSpotlight, setExitingSpotlight] = useState<DOMRect | null>(null)
+  const prevRectRef = useRef<DOMRect | null>(null)
   const [mascot, setMascot] = useState<TourBox | null>(null)
   const [titlebarBottom, setTitlebarBottom] = useState(37)
   const lastPlacement = useRef<{ index: number; w: number; h: number; left: number; top: number; mascot: TourBox | null } | null>(null)
@@ -65,6 +68,17 @@ function TourStep({ index, next, back, stop }: { index: number; next: () => void
         observer.observe(element)
         revealDisclosureContents(element)
         element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+        const initial = element.getBoundingClientRect()
+        const minSide = 380
+        const minVertical = 310
+        if (
+          initial.left < minSide &&
+          window.innerWidth - initial.right < minSide &&
+          initial.top - titlebarBottom < minVertical &&
+          window.innerHeight - initial.bottom < minVertical
+        ) {
+          element.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' })
+        }
       }
       const bounds = element?.getBoundingClientRect()
       const valid = bounds && bounds.width > 0 && bounds.height > 0 ? bounds : null
@@ -114,7 +128,7 @@ function TourStep({ index, next, back, stop }: { index: number; next: () => void
       window.removeEventListener('resize', wake)
       document.removeEventListener('scroll', wake, true)
     }
-  }, [target, activeTab, step.page, index])
+  }, [target, activeTab, step.page, index, titlebarBottom])
 
   useLayoutEffect(() => {
     const element = card
@@ -132,9 +146,18 @@ function TourStep({ index, next, back, stop }: { index: number; next: () => void
           { left: rect.left + (rect.width - width) / 2, top: rect.bottom + 18 },
           { left: rect.left + (rect.width - width) / 2, top: rect.top - height - 18 }
         ].map(p => ({ left: clamp(p.left, w - width - 12), top: clampTop(p.top) }))
-        // Prefer a placement that does not cover the highlighted control.
-        const best = candidates.find(p => p.left >= rect.right + 10 || p.left + width <= rect.left - 10 || p.top >= rect.bottom + 10 || p.top + height <= rect.top - 10)
-        if (best) { left = best.left; top = best.top }
+        // Prefer a placement that does not cover the highlighted control (or its 5px spotlight).
+        const hasClearance = (gap: number) => (p: { left: number; top: number }) =>
+          p.left >= rect.right + gap || p.left + width <= rect.left - gap || p.top >= rect.bottom + gap || p.top + height <= rect.top - gap
+        const overlapArea = (p: { left: number; top: number }) => {
+          const x = Math.max(0, Math.min(p.left + width, rect.right + 5) - Math.max(p.left, rect.left - 5))
+          const y = Math.max(0, Math.min(p.top + height, rect.bottom + 5) - Math.max(p.top, rect.top - 5))
+          return x * y
+        }
+        const best = candidates.find(hasClearance(10))
+          ?? candidates.find(hasClearance(5))
+          ?? candidates.reduce((a, b) => (overlapArea(b) < overlapArea(a) ? b : a))
+        left = best.left; top = best.top
       }
       const previous = lastPlacement.current
       // Once placed for this step, retain the anchor through harmless layout shifts.
@@ -164,14 +187,58 @@ function TourStep({ index, next, back, stop }: { index: number; next: () => void
     return () => { observer.disconnect(); window.removeEventListener('resize', positionCard) }
   }, [rect, card, titlebarBottom, ready, index])
 
+  useEffect(() => {
+    if (!position || positioned) return
+    const frame = requestAnimationFrame(() => setPositioned(true))
+    return () => cancelAnimationFrame(frame)
+  }, [position, positioned])
+
+  const hadSpotlight = prevRectRef.current !== null
+
+  useEffect(() => {
+    const prev = prevRectRef.current
+    prevRectRef.current = rect
+    if (rect) {
+      setExitingSpotlight(null)
+      return
+    }
+    if (!prev) return
+    setExitingSpotlight(prev)
+    const timer = window.setTimeout(() => setExitingSpotlight(null), 150)
+    return () => window.clearTimeout(timer)
+  }, [rect])
+
   return <Dialog.Root open onOpenChange={open => { if (!open) stop() }}>
     <Dialog.Portal>
       <div className="tour-layer" style={{ top: titlebarBottom }}>
       <Dialog.Overlay className="tour-overlay">
-        {rect ? <div className="tour-spotlight" style={{ top: rect.top - 5, left: rect.left - 5, width: rect.width + 10, height: rect.height + 10 }} /> : <div className="tour-dimmer" />}
+        <div className="tour-dimmer" style={{ opacity: rect ? 0 : 1 }} />
+        {!rect && exitingSpotlight && (
+          <div
+            className="tour-spotlight-exit"
+            style={{
+              top: exitingSpotlight.top - 5,
+              left: exitingSpotlight.left - 5,
+              width: exitingSpotlight.width + 10,
+              height: exitingSpotlight.height + 10
+            }}
+          />
+        )}
+        {rect && (
+          <div
+            className="tour-spotlight"
+            data-spotlight-move={hadSpotlight || undefined}
+            style={{
+              top: rect.top - 5,
+              left: rect.left - 5,
+              width: rect.width + 10,
+              height: rect.height + 10
+            }}
+          />
+        )}
       </Dialog.Overlay>
-      {mascot && <div className="tour-free-mascot" style={mascot} aria-hidden="true"><TourMascot pose={STEP_POSES[step.id]} /></div>}
-      <Dialog.Content ref={setCard} className="tour-card" style={{ ...position, opacity: position ? 1 : 0, maxHeight: `calc(100dvh - ${titlebarBottom + 24}px)` }}
+      {mascot && <div className="tour-free-mascot" data-positioned={positioned || undefined} style={mascot} aria-hidden="true"><TourMascot pose={STEP_POSES[step.id]} /></div>}
+      <Dialog.Content ref={setCard} className="tour-card" data-positioned={positioned || undefined} style={{ ...position, opacity: position ? 1 : 0, maxHeight: `calc(100dvh - ${titlebarBottom + 24}px)` }}
         onPointerDownOutside={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}
         onCloseAutoFocus={event => {
           event.preventDefault()

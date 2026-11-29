@@ -53,6 +53,15 @@ app.whenReady().then(async () => {
       const disjoint = el => { const b = el.getBoundingClientRect(); return r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom; };
       return r.top >= bar.bottom && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && disjoint(document.querySelector('.tour-card')) && (!document.querySelector('.tour-spotlight') || disjoint(document.querySelector('.tour-spotlight')));
     })()`), 'mascot is outside the card and spotlight, in free workspace')
+    const overlapInfo = await evaluate(`(() => {
+      const card = document.querySelector('.tour-card');
+      const spot = document.querySelector('.tour-spotlight');
+      if (!card || !spot || getComputedStyle(spot).opacity === '0') return null;
+      const c = card.getBoundingClientRect(), s = spot.getBoundingClientRect();
+      if (c.right <= s.left || c.left >= s.right || c.bottom <= s.top || c.top >= s.bottom) return null;
+      return { title: card.querySelector('h2')?.textContent, card: { left: c.left, top: c.top, right: c.right, bottom: c.bottom }, spot: { left: s.left, top: s.top, right: s.right, bottom: s.bottom }, vw: innerWidth, vh: innerHeight };
+    })()`)
+    assert.equal(overlapInfo, null, `tour card does not overlap the highlighted target: ${JSON.stringify(overlapInfo)}`)
     assert.ok(await evaluate(`document.querySelector('.tour-card').contains(document.activeElement)`), 'focus remains inside the tutorial')
   }
   try {
