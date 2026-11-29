@@ -1,4 +1,4 @@
-import { NativeSelect } from './ui/native-select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import React, { useId, useState } from 'react'
 import { RefreshCw, ChevronDown } from 'lucide-react'
 import { ProfilesIcon } from '../lib/icons'
@@ -194,20 +194,28 @@ export const ProfileInfoDialog: React.FC<ProfileInfoDialogProps> = ({
                     <div className="space-y-3 border-t border-border/60 p-3.5">
                       <div className="flex flex-wrap items-center justify-between gap-2.5">
                         <label htmlFor={`${id}-schedule`} className="text-xs font-medium">{t('updateFrequency')}</label>
-                        <NativeSelect id={`${id}-schedule`} className="w-full sm:w-auto sm:min-w-40" value={automaticInterval ? 'automatic' : customInterval ? 'custom' : interval} onChange={(event) => {
-                          setAutomaticInterval(event.target.value === 'automatic')
-                          if (event.target.value === 'automatic') return
-                          const custom = event.target.value === 'custom'
-                          setCustomInterval(custom)
-                          if (!custom) setInterval(Number(event.target.value))
-                        }}>
-                          <option value="automatic">{t('providerUpdateInterval')}</option>
-                          <option value={60}>{t('everyHour')}</option>
-                          <option value={360}>{t('every6Hours')}</option>
-                          <option value={720}>{t('every12Hours')}</option>
-                          <option value={1440}>{t('everyDay')}</option>
-                          <option value="custom">{t('customInterval')}</option>
-                        </NativeSelect>
+                        <Select
+                          value={automaticInterval ? 'automatic' : customInterval ? 'custom' : String(interval)}
+                          onValueChange={(value) => {
+                            setAutomaticInterval(value === 'automatic')
+                            if (value === 'automatic') return
+                            const custom = value === 'custom'
+                            setCustomInterval(custom)
+                            if (!custom) setInterval(Number(value))
+                          }}
+                        >
+                          <SelectTrigger id={`${id}-schedule`} aria-label={t('updateFrequency')} className="w-full sm:w-auto sm:min-w-40 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="automatic" className="text-xs">{t('providerUpdateInterval')}</SelectItem>
+                            <SelectItem value="60" className="text-xs">{t('everyHour')}</SelectItem>
+                            <SelectItem value="360" className="text-xs">{t('every6Hours')}</SelectItem>
+                            <SelectItem value="720" className="text-xs">{t('every12Hours')}</SelectItem>
+                            <SelectItem value="1440" className="text-xs">{t('everyDay')}</SelectItem>
+                            <SelectItem value="custom" className="text-xs">{t('customInterval')}</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                       {!automaticInterval && customInterval && <div className="space-y-2">
                         <label htmlFor={`${id}-interval`} className="text-[11px] text-muted-foreground">{t('updateIntervalMinutes')}</label>
