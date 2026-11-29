@@ -1,5 +1,4 @@
 import landMask from '../assets/globe-land.png'
-import { globeProjection } from './cobe-globe'
 
 interface GlobeOptions {
   width: number; height: number; phi: number; theta: number; scale: number
@@ -83,16 +82,23 @@ export default function createGlobe(canvas: HTMLCanvasElement, initial: GlobeOpt
     const color = baseColor.map(value => Math.round(value * 255)).join(',')
     // Keep the oceans transparent over the uniform CSS surface.
     if (!data) return
-    const project = globeProjection({ phi, theta, scale }, { cx, cy, radius })
+    const sp = Math.sin(phi), cp = Math.cos(phi)
+    const st = Math.sin(theta), ct = Math.cos(theta)
+    const spst = sp * st, cpst = cp * st
+    const spct = sp * ct, cpct = cp * ct
+    const twoPi = Math.PI * 2
     const dot = Math.max(0.65, radius / 160)
     // Uniform opacity avoids concentric dark bands across the visible hemisphere.
     context.beginPath()
     context.fillStyle = `rgba(${color},${Math.min(1, 0.58 * mapBrightness / 1.8)})`
     for (let i = 0; i < data.length; i += 3) {
-      const point = project([data[i], data[i + 1], data[i + 2]])
-      if (point.depth < 0) continue
-      context.moveTo(point.x + dot, point.y)
-      context.arc(point.x, point.y, dot, 0, Math.PI * 2)
+      const x = data[i], y = data[i + 1], z = data[i + 2]
+      const depth = -spct * x + st * y + cpct * z
+      if (depth < 0) continue
+      const px = cx + (cp * x + sp * z) * radius
+      const py = cy - (spst * x + ct * y - cpst * z) * radius
+      context.moveTo(px + dot, py)
+      context.arc(px, py, dot, 0, twoPi)
     }
     context.fill()
   }

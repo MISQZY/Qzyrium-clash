@@ -160,16 +160,23 @@ export function projectRoutes(routes: GlobeRoute[], camera: Camera, viewport: Vi
   return [...groups.values()].map((members) => {
     const route = members[0]
     const a = surfacePoint(route.from, samples), b = surfacePoint(route.to, samples)
-    const sum = a.map((value, i) => value + b[i]) as Vector
-    const length = Math.hypot(...sum)
-    const up = [sinPhi * sinTheta, cosTheta, -cosPhi * sinTheta]
+    const sx = a[0] + b[0], sy = a[1] + b[1], sz = a[2] + b[2]
+    const length = Math.hypot(sx, sy, sz)
+    const upx = sinPhi * sinTheta, upy = cosTheta, upz = -cosPhi * sinTheta
     // Endpoints sit exactly on the surface, with a small lift along the arc.
     const rMid = length > 0.001 ? Math.max(1.03, 2.0725 - 0.5 * length) : 1.03
-    const mid: Vector = length > 0.001 ? sum.map((value, i) => (value / length) * rMid + up[i] * 0.015) as Vector : [0, 0.825, 0]
+    const mx = length > 0.001 ? (sx / length) * rMid + upx * 0.015 : 0
+    const my = length > 0.001 ? (sy / length) * rMid + upy * 0.015 : 0.825
+    const mz = length > 0.001 ? (sz / length) * rMid + upz * 0.015 : 0
     let path = '', previousVisible = false
+    const curvePt: Vector = [0, 0, 0]
     for (let i = 0; i <= 32; i++) {
       const t = i / 32, u = 1 - t
-      const p = project(a.map((value, j) => u * u * value + 2 * u * t * mid[j] + t * t * b[j]) as Vector)
+      const uu = u * u, ut2 = 2 * u * t, tt = t * t
+      curvePt[0] = uu * a[0] + ut2 * mx + tt * b[0]
+      curvePt[1] = uu * a[1] + ut2 * my + tt * b[1]
+      curvePt[2] = uu * a[2] + ut2 * mz + tt * b[2]
+      const p = project(curvePt)
       if (p.visible) path += `${previousVisible ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)} `
       previousVisible = p.visible
     }
