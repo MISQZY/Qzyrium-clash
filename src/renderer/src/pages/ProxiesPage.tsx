@@ -4,7 +4,7 @@ import { DEFAULT_SERVICE_CHECK_TARGETS, type ServiceCheckTarget } from '@shared/
 import { useProxyLatency } from '../hooks/useProxyLatency'
 import { useTranslations } from '../i18n'
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
-import { AlertCircle, ArrowUpDown, CheckCircle2, ChevronsUpDown, Search, X } from 'lucide-react'
+import { AlertCircle, ArrowUpDown, CheckCircle2, ChevronsUpDown } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import { LatencyIcon } from '../lib/icons'
 import { isProxyGroup, type ProxyGroup, type ProxyNode, type MihomoRule } from '@shared/mihomo'
@@ -13,7 +13,7 @@ import { Button } from '../components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 
 import { Card } from '../components/ui/card'
-import { Input } from '../components/ui/input'
+import { SearchInput } from '../components/ui/search-input'
 import { ProvidersDialog } from '../components/ProvidersDialog'
 import { cn } from '../lib/utils'
 
@@ -225,27 +225,15 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
       {groupNames.length > 0 && (
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
           {/* Search Input with Clear Button */}
-          <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-            <Input
-              aria-label={t('searchProxyNodes')}
-              title={t('searchProxyNodes')}
-              placeholder={t('searchProxyNodes')}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="pl-9 pr-8 text-xs h-8"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded transition-colors"
-                aria-label={t('clearSearch')}
-              >
-                <X className="size-4" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            aria-label={t('searchProxyNodes')}
+            title={t('searchProxyNodes')}
+            placeholder={t('searchProxyNodes')}
+            value={query}
+            onValueChange={setQuery}
+            clearLabel={t('clearSearch')}
+            className="w-full sm:flex-1 sm:max-w-72"
+          />
 
           {/* Filters & Sorting Controls */}
           <div className="flex items-center gap-2 shrink-0">

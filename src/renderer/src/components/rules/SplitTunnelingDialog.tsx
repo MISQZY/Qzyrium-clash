@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
-import { Sliders, Plus, Trash2, LoaderCircle, AppWindow, Search, Activity, HelpCircle } from 'lucide-react'
+import { Sliders, Plus, Trash2, LoaderCircle, AppWindow, Activity, HelpCircle } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import type { CustomRuleItem } from '@shared/profile'
 import type { ConnectionItem } from '@shared/mihomo'
@@ -7,6 +7,7 @@ import { createRuleId } from '@shared/rule-editor'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../ui/dialog'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
+import { SearchInput } from '../ui/search-input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { ScrollArea } from '../ui/scroll-area'
 import { ProcessIcon } from '../ProcessIcon'
@@ -228,11 +229,13 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
           <div className="flex flex-col flex-1 min-h-0 gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
               <h3 className="text-xs font-semibold">{t('configuredApps')} <span className="ml-1 text-muted-foreground tabular-nums">{appRules.length}</span></h3>
-              <div className="relative w-48">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
-                <Input aria-label={t('searchApps')} placeholder={t('searchApps')} value={query}
-                  onChange={(event) => setQuery(event.target.value)} className="h-8 pl-8 text-xs" />
-              </div>
+              <SearchInput
+                aria-label={t('searchApps')}
+                placeholder={t('searchApps')}
+                value={query}
+                onValueChange={setQuery}
+                className="w-48"
+              />
             </div>
             <ScrollArea className="flex-1 min-h-32 h-[240px] rounded-xl border border-border/70">
               {loading ? (

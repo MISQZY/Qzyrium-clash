@@ -1,8 +1,8 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { type ConnectionProtocol, type ConnectionSort } from '../../lib/connection-selectors'
 import { useTranslations } from '../../i18n'
-import { Search, Layers, ListFilter } from 'lucide-react'
-import { Input } from '../ui/input'
+import { Layers, ListFilter } from 'lucide-react'
+import { SearchInput } from '../ui/search-input'
 import { cn } from '../../lib/utils'
 
 interface ConnectionFiltersProps {
@@ -95,17 +95,14 @@ export function ConnectionFilters({
 
       {/* Bottom row: Search input and filters (protocol chips + sort dropdown) */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-        <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-          <Input
-            aria-label={t('searchConnections')}
-            title={t('searchHostProcessOrRoutingRule')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="pl-9 h-8 text-xs"
-            placeholder={t('searchHostProcessOrRoutingRule')}
-          />
-        </div>
+        <SearchInput
+          aria-label={t('searchConnections')}
+          title={t('searchHostProcessOrRoutingRule')}
+          value={query}
+          onValueChange={setQuery}
+          placeholder={t('searchHostProcessOrRoutingRule')}
+          className="w-full sm:flex-1 sm:max-w-72"
+        />
 
         <div className="flex items-center gap-2 shrink-0">
           {/* Protocol filter selector */}

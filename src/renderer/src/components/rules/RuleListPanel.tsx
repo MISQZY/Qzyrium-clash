@@ -1,8 +1,8 @@
-import { ListTree, Search, X } from 'lucide-react'
+import { ListTree } from 'lucide-react'
 import { VirtualList } from '../VirtualList'
 
 import { Badge } from '../ui/badge'
-import { Input } from '../ui/input'
+import { SearchInput } from '../ui/search-input'
 
 import type { RuleEditorState } from '../../hooks/useRuleEditor'
 import { useTranslations } from '../../i18n'
@@ -47,27 +47,15 @@ export function RuleListPanel({ editor }: RuleListPanelProps) {
                   )}
                 </div>
 
-                <div className="relative w-48 sm:w-64">
-                  <Search className="size-3.5 absolute left-2.5 top-2.5 text-muted-foreground pointer-events-none" />
-                  <Input
-                    type="text"
-                    placeholder={t('searchRulesPlaceholder')}
-                    title={t('searchRulesPlaceholder')}
-                    aria-label={t('searchRulesPlaceholder')}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="h-8 pl-8 text-xs font-mono"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-2 top-2 text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  )}
-                </div>
+                <SearchInput
+                  placeholder={t('searchRulesPlaceholder')}
+                  title={t('searchRulesPlaceholder')}
+                  aria-label={t('searchRulesPlaceholder')}
+                  value={searchQuery}
+                  onValueChange={setSearchQuery}
+                  className="w-48 sm:w-64"
+                  inputClassName="font-mono"
+                />
               </div>
 
               {/* Rules Scrollable Container */}

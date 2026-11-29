@@ -1,11 +1,11 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { useTranslations } from '../i18n'
 import React, { useMemo, useState } from 'react'
-import { RefreshCw, Search, Sliders } from 'lucide-react'
+import { RefreshCw, Sliders } from 'lucide-react'
 import { RulesIcon } from '../lib/icons'
 import type { MihomoRule } from '@shared/mihomo'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
+import { SearchInput } from '../components/ui/search-input'
 import { ProvidersDialog } from '../components/ProvidersDialog'
 import { CopyableCodeLine } from '../components/CopyableCodeLine'
 import { SplitTunnelingDialog } from '../components/rules/SplitTunnelingDialog'
@@ -88,20 +88,17 @@ export function RulesPage({
 
       {/* Search and Type Filter */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
-        <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-          <Input
-            aria-label={t('searchRules')}
-            title={t('searchDomainsNetworksOrOutboundGroups')}
-            placeholder={t('searchDomainsNetworksOrOutboundGroups')}
-            className="pl-9 h-8 text-xs"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setPage(0)
-            }}
-          />
-        </div>
+        <SearchInput
+          aria-label={t('searchRules')}
+          title={t('searchDomainsNetworksOrOutboundGroups')}
+          placeholder={t('searchDomainsNetworksOrOutboundGroups')}
+          value={query}
+          onValueChange={(value) => {
+            setQuery(value)
+            setPage(0)
+          }}
+          className="w-full sm:flex-1 sm:max-w-72"
+        />
 
         <div className="flex items-center gap-2 shrink-0">
           <Select

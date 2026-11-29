@@ -59,6 +59,7 @@
   "silent": "Silent",
   "warn": "Warning",
   "close": "Close",
+  "clear": "Clear",
   "minimize": "Minimize",
   "maximize": "Maximize",
   "saveError": "Settings could not be saved. See the message above.",

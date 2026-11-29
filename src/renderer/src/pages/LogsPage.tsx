@@ -1,9 +1,9 @@
 import { useTranslations, useLocale } from '../i18n'
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
-import { Trash2, Copy, Check, Search } from 'lucide-react'
+import { Trash2, Copy, Check } from 'lucide-react'
 import { LogEntry } from '@shared/types'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
+import { SearchInput } from '../components/ui/search-input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
 import { VirtualList } from '../components/VirtualList'
@@ -175,18 +175,14 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
 
       {/* Search and Filters Toolbar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
-        <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t('searchLogs')}
-            aria-label={t('searchLogs')}
-            title={t('searchLogs')}
-            className="pl-9 h-8 text-xs"
-          />
-        </div>
+        <SearchInput
+          value={search}
+          onValueChange={setSearch}
+          placeholder={t('searchLogs')}
+          aria-label={t('searchLogs')}
+          title={t('searchLogs')}
+          className="w-full sm:flex-1 sm:max-w-72"
+        />
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Level Filter Selector */}
