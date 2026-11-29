@@ -1,20 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  Bot,
-  CircleCheck,
-  CircleHelp,
-  CircleX,
-  Film,
-  Globe,
-  Loader2,
-  MessageSquare,
-  Music,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  Youtube
-} from 'lucide-react'
+import { CircleHelp, Globe, Loader2, ShieldCheck } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import {
   type ServiceCheckTarget,
@@ -28,6 +13,7 @@ import { cn } from '../../lib/utils'
 import { EmojiText } from '../EmojiText'
 import { countryFlag } from '../../lib/emoji'
 import { ScrollArea } from '../ui/scroll-area'
+import { ServiceCheckRow } from './ServiceCheckRow'
 
 export function ServiceCheckDialog({
   nodeName,
@@ -77,181 +63,15 @@ export function ServiceCheckDialog({
 
   const ipInfo = results.find(r => r.ipInfo)?.ipInfo
 
-  const getServiceIcon = (preset?: string, id?: string) => {
-    const key = (preset || id || '').toLowerCase()
-    if (key.includes('netflix')) return <Film className="size-4 text-red-500" />
-    if (key.includes('youtube')) return <Youtube className="size-4 text-red-500" />
-    if (key.includes('chatgpt')) return <Bot className="size-4 text-emerald-500" />
-    if (key.includes('gemini')) return <Sparkles className="size-4 text-blue-400" />
-    if (key.includes('claude')) return <Bot className="size-4 text-amber-500" />
-    if (key.includes('google-search') || key === 'google') return <Search className="size-4 text-primary" />
-    if (key.includes('tiktok') || key.includes('spotify')) return <Music className="size-4 text-pink-500" />
-    if (key.includes('disney')) return <Film className="size-4 text-blue-500" />
-    if (key.includes('telegram')) return <MessageSquare className="size-4 text-sky-400" />
-    return <Globe className="size-4 text-muted-foreground" />
-  }
-
-  const renderStatusBadge = (target: ServiceCheckTarget, result?: ServiceCheckResult) => {
-    if (testing) {
-      return (
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Loader2 className="size-3 shrink-0 animate-spin" />
-          {t('testing')}
-        </span>
-      )
-    }
-    if (!result) return <span className="text-xs text-muted-foreground">—</span>
-
-    // Netflix specific
-    if (target.preset === 'netflix') {
-      if (result.details === 'full' || (result.status === 'available' && !result.details)) {
-        return (
-          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-500">
-            <CircleCheck className="size-3 shrink-0" />
-            {t('geocheckNetflixFull')}
-          </span>
-        )
-      }
-      if (result.status === 'restricted' || result.details === 'originals') {
-        return (
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-500">
-            <ShieldAlert className="size-3 shrink-0" />
-            {t('geocheckNetflixOriginals')}
-          </span>
-        )
-      }
-      if (result.status === 'blocked') {
-        return (
-          <span className="inline-flex items-center gap-1 rounded-md border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
-            <CircleX className="size-3 shrink-0" />
-            {t('serviceStatus_blocked')}
-          </span>
-        )
-      }
-    }
-
-    // Google Search specific
-    if (target.preset === 'google-search') {
-      if (result.details === 'clean' || (result.status === 'available' && !result.details)) {
-        return (
-          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-500">
-            <CircleCheck className="size-3 shrink-0" />
-            {t('geocheckGoogleClean')}
-          </span>
-        )
-      }
-      if (result.status === 'challenged' || result.details === 'captcha') {
-        return (
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-500">
-            <ShieldAlert className="size-3 shrink-0" />
-            {t('geocheckGoogleCaptcha')}
-          </span>
-        )
-      }
-    }
-
-    // ChatGPT specific
-    if (target.preset === 'chatgpt') {
-      if (result.status === 'available') {
-        return (
-          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-500">
-            <CircleCheck className="size-3 shrink-0" />
-            {t('geocheckChatGptAvailable')}
-          </span>
-        )
-      }
-      if (result.status === 'challenged') {
-        return (
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-500">
-            <ShieldAlert className="size-3 shrink-0" />
-            {t('serviceStatus_challenged')}
-          </span>
-        )
-      }
-      if (result.status === 'blocked') {
-        return (
-          <span className="inline-flex items-center gap-1 rounded-md border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
-            <CircleX className="size-3 shrink-0" />
-            {t('serviceStatus_blocked')}
-          </span>
-        )
-      }
-    }
-
-    // General status verdicts
-    const text =
-      result.status === 'available' && target.kind !== 'http' && target.kind
-        ? t('serviceAvailable')
-        : t(`serviceStatus_${result.status}`)
-    const isSuccess = result.status === 'available'
-    const isWarning = ['rejected', 'challenged', 'restricted'].includes(result.status)
-    const isDestructive = ['unreachable', 'blocked'].includes(result.status)
-
-    const Icon = isSuccess ? CircleCheck : isDestructive ? CircleX : isWarning ? ShieldAlert : CircleHelp
-
-    return (
-      <span
-        className={cn(
-          'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium',
-          isSuccess && 'border-emerald-500/25 bg-emerald-500/10 text-emerald-500',
-          isWarning && 'border-amber-500/25 bg-amber-500/10 text-amber-500',
-          isDestructive && 'border-destructive/25 bg-destructive/10 text-destructive',
-          !isSuccess && !isWarning && !isDestructive && 'border-border/60 bg-muted/40 text-muted-foreground'
-        )}
-      >
-        <Icon className="size-3 shrink-0" />
-        {text}
-      </span>
-    )
-  }
-
-  const renderRow = (target: ServiceCheckTarget, isConfiguredTarget: boolean) => {
-    const result = results.find(item => item.id === target.id)
-    return (
-      <div
-        key={target.id}
-        {...(isConfiguredTarget ? { 'data-service-check-row': true } : { 'data-geocheck-row': true })}
-        className="flex items-center gap-3 rounded-lg border border-border/70 bg-background/50 p-3 text-xs transition-colors hover:bg-muted/30"
-      >
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted/60 text-muted-foreground">
-          {getServiceIcon(target.preset, target.id)}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="font-medium wrap-anywhere">
-            <EmojiText text={target.name} />
-          </span>
-          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-            <span>
-              {t(
-                target.kind === 'regional'
-                  ? 'serviceKindRegional'
-                  : target.kind === 'content'
-                    ? 'serviceKindContent'
-                    : 'serviceKindHttp'
-              )}
-            </span>
-            {result?.region && (
-              <span className="flex items-center gap-1 font-medium text-foreground/80">
-                <EmojiText text={countryFlag(result.region)} />
-                {result.region}
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="flex max-w-[50%] shrink-0 flex-col items-end gap-1 text-right">
-          {renderStatusBadge(target, result)}
-          {result && (
-            <span className="flex flex-wrap justify-end gap-x-2 font-mono text-[11px] text-muted-foreground">
-              {result.httpStatus !== undefined && (
-                <span>{t('serviceHttpStatus', { status: result.httpStatus })}</span>
-              )}
-              {result.delay !== undefined && <span>{t('latency', { delay: result.delay })}</span>}
-            </span>
-          )}
-        </div>
-      </div>
-    )
-  }
+  const renderRow = (target: ServiceCheckTarget, isConfiguredTarget: boolean) => (
+    <ServiceCheckRow
+      key={target.id}
+      target={target}
+      result={results.find(item => item.id === target.id)}
+      testing={testing}
+      isConfiguredTarget={isConfiguredTarget}
+    />
+  )
 
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose() }}>
