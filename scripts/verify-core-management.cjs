@@ -383,11 +383,13 @@ async function verifyCoreServiceInstallation() {
     }
     return { data: archive }
   }
-  const { CoreService } = load('src/main/services/CoreService.ts', {
-    '../core/core-release-fetch': { fetchCoreReleaseResource: async (url, options) => {
-      assert.ok(!url.includes('mirror'), 'Release metadata and checksums bypass the user mirror')
-      return (await request(url, options.proxyPort ? { proxy: { port: options.proxyPort } } : {})).data
-    } },
+  const fetchCoreReleaseResourceMock = { fetchCoreReleaseResource: async (url, options) => {
+    assert.ok(!url.includes('mirror'), 'Release metadata and checksums bypass the user mirror')
+    return (await request(url, options.proxyPort ? { proxy: { port: options.proxyPort } } : {})).data
+  } }
+  const coreDeps = {
+    '../core/core-release-fetch': fetchCoreReleaseResourceMock,
+    './core-release-fetch': fetchCoreReleaseResourceMock,
     '../utils/executable-security': {
       prepareExecutableForExecution: file => file,
       registerVerifiedCore: bytes => authenticated.push(Buffer.from(bytes))
@@ -421,6 +423,11 @@ async function verifyCoreServiceInstallation() {
       }
     },
     axios: { get: request }
+  }
+  const { CoreService } = load('src/main/services/CoreService.ts', {
+    ...coreDeps,
+    '../core/CoreMetadataStore': load('src/main/core/CoreMetadataStore.ts', coreDeps),
+    '../core/CoreDownloadClient': load('src/main/core/CoreDownloadClient.ts', coreDeps)
   })
   // Model the KernelService transaction boundary; its rollback behavior is tested above.
   const settingService = {

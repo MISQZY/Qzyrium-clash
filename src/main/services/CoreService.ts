@@ -1,12 +1,9 @@
-import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import fsPromises from 'node:fs/promises'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import zlib from 'node:zlib'
 import AdmZip from 'adm-zip'
-import axios, { type AxiosRequestConfig } from 'axios'
 import {
   type CoreChannel,
   type CoreUpdateStatus,
@@ -15,10 +12,8 @@ import {
   extractBuildIdentifier,
   matchMihomoAsset,
   parseChecksumFromBody,
-  parseChecksumsTxt,
-  MIHOMO_REPOSITORY
+  parseChecksumsTxt
 } from '@shared/core-version'
-import { DEFAULT_GEODATA_FILES } from '@shared/geodata'
 import { IPC_CHANNELS } from '@shared/ipc'
 import { logger } from '../utils/logger'
 import { getAppPaths, resolveCoreBinaryPath } from '../utils/paths'
@@ -28,42 +23,32 @@ import type { SettingService } from './SettingService'
 import type { NetworkModeController } from './NetworkModeController'
 import { writeFileAtomicAsync } from '../utils/atomicWrite'
 import { grantLinuxCoreCapabilities } from '../utils/linux-core-capabilities'
-import { prepareExecutableForExecution, registerVerifiedCore } from '../utils/executable-security'
-import { fetchCoreReleaseResource } from '../core/core-release-fetch'
-
-const runFile = promisify(execFile)
-
-interface CoreChannelMetadata {
-  version: string
-  build?: string
-  sha256?: string
-  installedAt: string
-}
-
-interface CoresMetadata {
-  activeChannel: CoreChannel
-  stable?: CoreChannelMetadata
-  alpha?: CoreChannelMetadata
-}
-
-interface InstallationJournal {
-  previousChannel: CoreChannel
-  hadBinary: boolean
-  metadata: CoresMetadata
-  committed: boolean
-}
+import { registerVerifiedCore } from '../utils/executable-security'
+import { CoreDownloadClient } from '../core/CoreDownloadClient'
+import {
+  type CoresMetadata,
+  type InstallationJournal,
+  getCoreInstallationPaths,
+  inspectCoreBinary,
+  readCoresMetadata,
+  recoverCoreInstallation,
+  writeCoresMetadata
+} from '../core/CoreMetadataStore'
 
 export class CoreService implements BaseService {
   private status: CoreUpdateStatus = { state: 'idle' }
   private checking = new Map<CoreChannel, Promise<CoreUpdateStatus>>()
   private operation: Promise<unknown> = Promise.resolve()
+  private downloader: CoreDownloadClient
 
   constructor(
     private settingService: SettingService,
     private kernelService: KernelService,
     private broadcast: (channel: string, payload: unknown) => void = () => {},
     private network?: Pick<NetworkModeController, 'runExclusive'>
-  ) {}
+  ) {
+    this.downloader = new CoreDownloadClient(settingService, kernelService)
+  }
 
   async initialize(): Promise<void> {
     const paths = getAppPaths()
@@ -71,43 +56,20 @@ export class CoreService implements BaseService {
       fs.mkdirSync(paths.coresDir, { recursive: true })
     }
     // Recovery must finish before KernelService initializes and starts the selected core.
-    for (const channel of ['stable', 'alpha'] as const) await this.recoverInstallation(channel)
+    for (const channel of ['stable', 'alpha'] as const) {
+      await this.recoverInstallation(channel)
+    }
+  }
+
+  private recoverInstallation(channel: CoreChannel): Promise<void> {
+    return recoverCoreInstallation(channel, async (previousChannel) => {
+      const settings = this.settingService.getSettings()
+      await this.settingService.updateSettings({ kernel: { ...settings.kernel, channel: previousChannel } })
+    })
   }
 
   private installationPaths(channel: CoreChannel) {
-    const directory = path.join(getAppPaths().coresDir, channel)
-    return {
-      binary: path.join(directory, process.platform === 'win32' ? 'mihomo.exe' : 'mihomo'),
-      backup: path.join(directory, 'mihomo.backup'),
-      journal: path.join(directory, 'installation.json')
-    }
-  }
-
-  private async recoverInstallation(channel: CoreChannel): Promise<void> {
-    const paths = this.installationPaths(channel)
-    if (!fs.existsSync(paths.journal)) return
-    const journal = JSON.parse(fs.readFileSync(paths.journal, 'utf8')) as InstallationJournal
-    if (!['stable', 'alpha'].includes(journal.previousChannel) || typeof journal.hadBinary !== 'boolean' ||
-      typeof journal.committed !== 'boolean' || !journal.metadata || typeof journal.metadata !== 'object') {
-      throw new Error(`Invalid ${channel} core installation journal`)
-    }
-    if (!journal.committed) {
-      if (fs.existsSync(paths.backup)) {
-        if (fs.existsSync(paths.binary)) await fsPromises.unlink(paths.binary)
-        await fsPromises.rename(paths.backup, paths.binary)
-      } else if (!journal.hadBinary) {
-        if (fs.existsSync(paths.binary)) await fsPromises.unlink(paths.binary)
-      } else if (!fs.existsSync(paths.binary)) {
-        throw new Error(`Cannot recover the previous ${channel} core: binary and backup are missing`)
-      }
-      const settings = this.settingService.getSettings()
-      await this.settingService.updateSettings({ kernel: { ...settings.kernel, channel: journal.previousChannel } })
-      this.writeMetadata(journal.metadata)
-      logger.warn(`Recovered interrupted ${channel} core installation`)
-    } else if (fs.existsSync(paths.backup)) {
-      await fsPromises.unlink(paths.backup)
-    }
-    await fsPromises.unlink(paths.journal)
+    return getCoreInstallationPaths(channel)
   }
 
   private switchBinary(...args: Parameters<KernelService['switchCoreBinary']>): Promise<void> {
@@ -128,50 +90,16 @@ export class CoreService implements BaseService {
     this.broadcast(IPC_CHANNELS.EVENT_CORE_UPDATE_STATUS, status)
   }
 
-  private getMetadataPath(): string {
-    return path.join(getAppPaths().coresDir, 'metadata.json')
-  }
-
   private readMetadata(): CoresMetadata {
-    const file = this.getMetadataPath()
-    try {
-      if (fs.existsSync(file)) {
-        return JSON.parse(fs.readFileSync(file, 'utf8')) as CoresMetadata
-      }
-    } catch (err) {
-      logger.warn(`Failed to parse cores metadata: ${String(err)}`)
-    }
-    return {
-      activeChannel: this.settingService.getSettings().kernel.channel ?? 'stable'
-    }
+    return readCoresMetadata(this.settingService.getSettings().kernel.channel ?? 'stable')
   }
 
   private writeMetadata(metadata: CoresMetadata): void {
-    const file = this.getMetadataPath()
-    try {
-      fs.writeFileSync(file, JSON.stringify(metadata, null, 2), 'utf8')
-    } catch (err) {
-      logger.error('Failed to write cores metadata', err)
-    }
+    writeCoresMetadata(metadata)
   }
 
   async inspectBinary(binaryPath: string): Promise<{ version: string; build?: string; raw: string }> {
-    try {
-      if (!fs.existsSync(binaryPath)) return { version: 'unknown', raw: '' }
-      const executable = prepareExecutableForExecution(binaryPath, 'core')
-      const { stdout } = await runFile(executable, ['-v'], {
-        windowsHide: true, timeout: 5000,
-        ...(executable !== binaryPath ? { cwd: path.dirname(executable) } : {})
-      })
-      const raw = stdout.trim()
-      const match = /Mihomo\s+(?:Meta\s+)?([^\s]+)(?:.*?((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+[^\r\n]+))?/i.exec(raw)
-      const version = match?.[1] || raw.split('\n')[0].trim()
-      const build = match?.[2] ? extractBuildIdentifier(raw) : undefined
-      return { version, build: build ?? extractBuildIdentifier(version), raw }
-    } catch (err) {
-      logger.warn(`Failed to inspect binary at ${binaryPath}: ${String(err)}`)
-      return { version: 'unknown', raw: '' }
-    }
+    return inspectCoreBinary(binaryPath)
   }
 
   async getInfo(): Promise<CoreVersionInfo> {
@@ -214,89 +142,20 @@ export class CoreService implements BaseService {
     }
   }
 
-  private resolveUrl(rawUrl: string): string {
-    const mirror = this.settingService.getSettings().kernel.coreDownloadMirror?.trim().replace(/\/+$/, '')
-    if (!mirror) return rawUrl
-    return `${mirror}/${rawUrl}`
+  private fetchGithub<T>(endpoint: string): Promise<T> {
+    return this.downloader.fetchGithub<T>(endpoint)
   }
 
-  private async requestWithProxyFallback<T>(url: string, options: AxiosRequestConfig = {}): Promise<T> {
-    const targetUrl = this.resolveUrl(url)
-    try {
-      const response = await axios.get<T>(targetUrl, options)
-      return response.data
-    } catch (directErr) {
-      if (this.kernelService.getStatus() === 'running') {
-        try {
-          const port = await this.kernelService.getMixedPort()
-          const response = await axios.get<T>(url, {
-            ...options,
-            proxy: { host: '127.0.0.1', port, protocol: 'http' }
-          })
-          return response.data
-        } catch {}
-      }
-      throw directErr
-    }
+  private fetchText(url: string, timeout = 10_000): Promise<string> {
+    return this.downloader.fetchText(url, timeout)
   }
 
-  private async fetchGithub<T>(endpoint: string): Promise<T> {
-    const { owner, repo } = MIHOMO_REPOSITORY
-    const url = `https://api.github.com/repos/${owner}/${repo}${endpoint}`
-    return this.fetchReleaseResource<T>(url, 'json', 15_000)
-  }
-
-  private async fetchText(url: string, timeout = 10_000): Promise<string> {
-    return this.fetchReleaseResource<string>(url, 'text', timeout)
-  }
-
-  private async fetchReleaseResource<T>(url: string, responseType: 'json' | 'text', timeout: number): Promise<T> {
-    let proxyPort: number | undefined
-    if (this.kernelService.getStatus() === 'running') {
-      try { proxyPort = await this.kernelService.getMixedPort() } catch { /* Direct access may still work. */ }
-    }
-    // This transport owns one deadline and verifies GitHub TLS itself, including
-    // its CONNECT fallback through the local core.
-    return fetchCoreReleaseResource<T>(url, { responseType, timeout, proxyPort })
-  }
-
-  private async downloadBinary(url: string, timeout = 60_000): Promise<ArrayBuffer> {
-    return this.requestWithProxyFallback<ArrayBuffer>(url, {
-      responseType: 'arraybuffer',
-      timeout,
-      headers: { 'User-Agent': 'QzyriumVPN' }
-    })
+  private downloadBinary(url: string, timeout = 60_000): Promise<ArrayBuffer> {
+    return this.downloader.downloadBinary(url, timeout)
   }
 
   async updateGeoData(): Promise<{ success: boolean; updated: string[]; error?: string }> {
-    const paths = getAppPaths()
-    const geoDir = paths.mihomoDir
-    if (!fs.existsSync(geoDir)) {
-      fs.mkdirSync(geoDir, { recursive: true })
-    }
-
-    const files = DEFAULT_GEODATA_FILES
-
-    const updated: string[] = []
-    try {
-      for (const item of files) {
-        const dest = path.join(geoDir, item.name)
-        const temp = `${dest}.download`
-        const buffer = await this.downloadBinary(item.url, 60_000)
-        if (buffer.byteLength < 65536) {
-          throw new Error(`Downloaded file ${item.name} is too small (${buffer.byteLength} bytes)`)
-        }
-        await fsPromises.writeFile(temp, Buffer.from(buffer))
-        await fsPromises.rename(temp, dest)
-        updated.push(item.name)
-        logger.info(`Successfully updated geo database: ${item.name} (${buffer.byteLength} bytes)`)
-      }
-      return { success: true, updated }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      logger.error('Failed to update geo databases', err)
-      return { success: false, updated, error: message }
-    }
+    return this.downloader.updateGeoData()
   }
 
   async checkUpdate(channel?: CoreChannel): Promise<CoreUpdateStatus> {
@@ -454,33 +313,14 @@ export class CoreService implements BaseService {
     this.setStatus({ state: 'downloading', percent: 0, version: remoteVersion, build: remoteBuild })
     logger.info(`Downloading Mihomo core for channel ${channel} from ${downloadUrl}...`)
 
-    const targetDownloadUrl = this.resolveUrl(downloadUrl)
-    let response: { data: ArrayBuffer }
-    const downloadOptions = {
-      responseType: 'arraybuffer' as const,
-      timeout: 120_000,
-      onDownloadProgress: (progress: { loaded: number; total?: number }) => {
-        if (progress.total) {
-          const percent = Math.min(100, Math.max(0, Math.round((progress.loaded / progress.total) * 100)))
-          this.setStatus({ state: 'downloading', percent, version: remoteVersion, build: remoteBuild })
-        }
+    const archiveData = await this.downloader.downloadBinary(downloadUrl, 120_000, (progress) => {
+      if (progress.total) {
+        const percent = Math.min(100, Math.max(0, Math.round((progress.loaded / progress.total) * 100)))
+        this.setStatus({ state: 'downloading', percent, version: remoteVersion, build: remoteBuild })
       }
-    }
-    try {
-      response = await axios.get<ArrayBuffer>(targetDownloadUrl, downloadOptions)
-    } catch (downloadErr) {
-      if (this.kernelService.getStatus() === 'running') {
-        const port = await this.kernelService.getMixedPort()
-        response = await axios.get<ArrayBuffer>(downloadUrl, {
-          ...downloadOptions,
-          proxy: { host: '127.0.0.1', port, protocol: 'http' }
-        })
-      } else {
-        throw downloadErr
-      }
-    }
+    })
 
-    const archiveBuffer = Buffer.from(response.data)
+    const archiveBuffer = Buffer.from(archiveData)
 
     // Verify SHA-256 of downloaded archive
     const actualSha256 = createHash('sha256').update(archiveBuffer).digest('hex')
