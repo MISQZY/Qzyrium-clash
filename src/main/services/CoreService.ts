@@ -31,6 +31,8 @@ export class CoreService implements BaseService {
   private status: CoreUpdateStatus = { state: 'idle' }
   private checking = new Map<CoreChannel, Promise<CoreUpdateStatus>>()
   private operation: Promise<unknown> = Promise.resolve()
+  private binaryInfoCache = new Map<string, { mtimeMs: number; size: number; info: { version: string; build?: string; raw: string } }>()
+  private pendingInfo: Promise<CoreVersionInfo> | null = null
   private downloader: CoreDownloadClient
 
   constructor(
@@ -68,6 +70,8 @@ export class CoreService implements BaseService {
 
   async dispose(): Promise<void> {
     this.status = { state: 'idle' }
+    this.binaryInfoCache.clear()
+    this.pendingInfo = null
   }
 
   getStatus(): CoreUpdateStatus {
@@ -88,10 +92,32 @@ export class CoreService implements BaseService {
   }
 
   async inspectBinary(binaryPath: string): Promise<{ version: string; build?: string; raw: string }> {
-    return inspectCoreBinary(binaryPath)
+    try {
+      const stat = await fs.promises.stat(binaryPath)
+      const cached = this.binaryInfoCache.get(binaryPath)
+      if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+        return cached.info
+      }
+      const info = await inspectCoreBinary(binaryPath)
+      if (info.version !== 'unknown') {
+        this.binaryInfoCache.set(binaryPath, { mtimeMs: stat.mtimeMs, size: stat.size, info })
+      }
+      return info
+    } catch {
+      this.binaryInfoCache.delete(binaryPath)
+      return { version: 'unknown', raw: '' }
+    }
   }
 
-  async getInfo(): Promise<CoreVersionInfo> {
+  getInfo(): Promise<CoreVersionInfo> {
+    if (this.pendingInfo) return this.pendingInfo
+    this.pendingInfo = this.computeInfo().finally(() => {
+      this.pendingInfo = null
+    })
+    return this.pendingInfo
+  }
+
+  private async computeInfo(): Promise<CoreVersionInfo> {
     const paths = getAppPaths()
     const ext = process.platform === 'win32' ? '.exe' : ''
     const currentChannel = this.settingService.getSettings().kernel.channel ?? 'stable'
@@ -103,11 +129,12 @@ export class CoreService implements BaseService {
     const hasAlpha = fs.existsSync(alphaPath)
     const hasCustomStable = fs.existsSync(stableCustomPath)
 
-    const bundledInfo = await this.inspectBinary(paths.coreBinaryPath)
-    const stableInfo = hasCustomStable
-      ? await this.inspectBinary(stableCustomPath)
-      : bundledInfo
-    const alphaInfo = hasAlpha ? await this.inspectBinary(alphaPath) : undefined
+    const [bundledInfo, customStableInfo, alphaInfo] = await Promise.all([
+      this.inspectBinary(paths.coreBinaryPath),
+      hasCustomStable ? this.inspectBinary(stableCustomPath) : Promise.resolve(undefined),
+      hasAlpha ? this.inspectBinary(alphaPath) : Promise.resolve(undefined)
+    ])
+    const stableInfo = customStableInfo ?? bundledInfo
 
     const activePath = resolveCoreBinaryPath(currentChannel)
     const activeInfo = currentChannel === 'alpha'
