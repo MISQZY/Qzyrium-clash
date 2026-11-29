@@ -153,7 +153,7 @@ export const ProfilesPage: React.FC<ProfilesPageProps> = ({
           ))}
         </div>
       ) : (
-        <Card className={cn("text-center flex flex-col items-center justify-center", viewMode === 'cards' ? 'profiles-cards-container p-8' : 'p-12')}>
+        <Card className={cn("text-center flex flex-col items-center justify-center p-8 border-dashed", viewMode === 'cards' ? 'profiles-cards-container' : 'page-scroll-fill min-h-40')}>
           <Globe className="size-8 text-muted-foreground/40 mb-2" />
           <span className="text-sm font-medium text-foreground">{t('noSubscriptionsLoaded')}</span>
           <span className="text-xs text-muted-foreground mt-1">
