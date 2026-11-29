@@ -102,18 +102,9 @@ export class MihomoProcessManager extends EventEmitter {
     this.explicitStop = false
     this.setState('starting')
 
-    if (channelOrBinary) {
-      if (channelOrBinary === 'stable' || channelOrBinary === 'alpha') {
-        this.customBinaryPath = null
-        await this.resolveBinaryPath(channelOrBinary)
-      } else {
-        this.setBinaryPath(channelOrBinary)
-      }
-    }
-
-    if (sequence !== this.startSequence || this.explicitStop || this.getState() !== 'starting') return
-
     const channel = (channelOrBinary === 'stable' || channelOrBinary === 'alpha') ? channelOrBinary : undefined
+    if (channel) this.customBinaryPath = null
+    else if (channelOrBinary) this.setBinaryPath(channelOrBinary)
     let binary = await this.resolveBinaryPath(channel)
     if (sequence !== this.startSequence || this.explicitStop || this.getState() !== 'starting') return
     if (!binary) {
@@ -143,11 +134,13 @@ export class MihomoProcessManager extends EventEmitter {
 
     let exitedPrematurely = false
     let exitCode: number | null = null
+    let spawnError: Error | undefined
 
     try {
       const linux = process.platform === 'linux'
       const paths = getAppPaths()
       const tun = linux ? (yaml.parse(await fsPromises.readFile(configPath, 'utf8')) as Record<string, unknown>)?.tun : undefined
+      if (sequence !== this.startSequence || this.explicitStop || this.getState() !== 'starting') return
       if (linux && tun && (tun as Record<string, unknown>).enable) {
         binary = await ensureLinuxCoreCapabilities(binary)
       }
@@ -201,6 +194,7 @@ export class MihomoProcessManager extends EventEmitter {
 
       spawned.on('error', (err) => {
         if (this.childProcess !== spawned) return
+        spawnError = err
         logger.error('Failed to spawn Mihomo process', err)
         this.reportFailure(err)
         if (!spawned.pid) this.childProcess = null
@@ -231,21 +225,22 @@ export class MihomoProcessManager extends EventEmitter {
           }
         }
       }
-      if (sequence !== this.startSequence || this.explicitStop || this.getState() !== 'starting') return
       try {
+        if (sequence !== this.startSequence || this.explicitStop) return
+        if (spawnError) throw spawnError
         await this.waitForReady(spawned, controllerPort, secret, sequence, () => exitedPrematurely, () => exitCode)
+        if (spawnError) throw spawnError
       } finally {
         spawned.removeListener('exit', onPrematureExit)
       }
     } catch (err) {
-      if (sequence === this.startSequence && !this.explicitStop) {
-        this.reportFailure(err)
-        const cleanup = this.stop()
-        try { await cleanup }
-        catch (stopError) { logger.error('Failed to clean up unsuccessful Mihomo startup', stopError) }
-        this.setState('error')
-      }
-      throw err
+      if (sequence !== this.startSequence || this.explicitStop) return
+      const failure = spawnError ?? err
+      this.reportFailure(failure)
+      try { await this.stop() }
+      catch (stopError) { logger.error('Failed to clean up unsuccessful Mihomo startup', stopError) }
+      this.setState('error')
+      throw failure
     }
   }
 

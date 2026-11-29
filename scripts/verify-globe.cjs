@@ -259,6 +259,10 @@ async function main() {
   ruleKernel.getStatus = () => 'running'
   ruleKernel.isProcessRunning = () => true
   ruleKernel.apiClient = { getRules: async () => fullRules }
+  const { KernelProxyGateway } = load('src/main/core/KernelProxyGateway.ts', {})
+  ruleKernel.proxyGateway = new KernelProxyGateway({
+    isProcessRunning: () => ruleKernel.isProcessRunning(), getApiClient: () => ruleKernel.apiClient
+  })
   assert.deepEqual(await ruleKernel.getRules('summary'), summary, 'main process reduces rules before IPC serialization')
   assert.equal(await ruleKernel.getRules(), fullRules, 'rules page still receives every original rule')
   const kernel = Object.create(KernelService.prototype)
@@ -359,19 +363,16 @@ async function main() {
     './GeoIpService': {}, '../utils/local-geoip': {}, '../utils/globe-routes': helpers
   }
   const { KernelService: LifecycleKernel } = load('src/main/services/KernelService.ts', lifecycleDependencies)
-  const lifecycle = Object.create(LifecycleKernel.prototype)
-  lifecycle.trafficAccounting = new (load('src/main/core/TrafficAccounting.ts', {}).TrafficAccounting)()
-  lifecycle.subscriptionTraffic = new (load('src/main/core/SubscriptionTrafficAccounting.ts', {}).SubscriptionTrafficAccounting)()
-  lifecycle.lifecycle = Promise.resolve()
-  lifecycle.globeResolver = { invalidate() {} }
-  lifecycle.settingService = { getSettings: () => ({ kernel: { tun: { enable: true } } }) }
-  lifecycle.geoIp = { captureOrigin: () => originRead }
-  lifecycle.profileService = { getActiveProfile: () => ({ id: 'fixture' }), getProfileContent: async () => { await profileRead; return raw }, getCustomRules: () => customRules,
+  const settings = { getSettings: () => ({ general: {}, kernel: { tun: { enable: true } } }) }
+  const profiles = { getActiveProfile: () => ({ id: 'fixture' }), getProfileContent: async () => { await profileRead; return raw }, getCustomRules: () => customRules,
     setRuleValidation: async (_id, rules) => { assert.deepEqual(rules, customRules) } }
   const { ActiveConfigBuilder } = load('src/main/core/ActiveConfigBuilder.ts', lifecycleDependencies)
-  lifecycle.configBuilder = new ActiveConfigBuilder(lifecycle.profileService)
-  lifecycle.apiClient = { reconfigure() {}, stopAllStreams() {} }
-  lifecycle.processManager = { getState: () => state, start: async () => { assert.ok(originFinished, 'TUN waits for physical origin capture'); starts++; state = 'running' }, stop: async () => { stops++; state = 'stopped' } }
+  const lifecycle = new LifecycleKernel(settings, profiles, {
+    configBuilder: new ActiveConfigBuilder(profiles),
+    geoIp: { captureOrigin: () => originRead },
+    apiClient: { on() {}, reconfigure() {}, stopAllStreams() {} },
+    processManager: { on() {}, getState: () => state, start: async () => { assert.ok(originFinished, 'TUN waits for physical origin capture'); starts++; state = 'running' }, stop: async () => { stops++; state = 'stopped' } }
+  })
   const pendingStart = lifecycle.start(), duplicateStart = lifecycle.start(), pendingStop = lifecycle.stop()
   await flush()
   assert.equal(starts, 0, 'capture and configuration IO finish before spawning')

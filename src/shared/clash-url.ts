@@ -3,11 +3,18 @@ export interface ParsedSubscriptionUrl {
   name?: string
 }
 
+export const SUBSCRIPTION_IMPORT_SCHEMES = ['clash', 'clash-meta', 'clashmeta', 'qzyrium', 'mihomo'] as const
+const importScheme = new RegExp(`^(?:${SUBSCRIPTION_IMPORT_SCHEMES.join('|')}):\\/\\/`, 'i')
+
+export function isSubscriptionImportLink(input: string): boolean {
+  return importScheme.test(input.trim())
+}
+
 export function parseSubscriptionImportUrl(input: string): ParsedSubscriptionUrl {
   const trimmed = input.trim()
   if (!trimmed) return { url: '' }
 
-  if (/^(?:clash(?:-?meta)?|qzyrium|mihomo):\/\//i.test(trimmed)) {
+  if (isSubscriptionImportLink(trimmed)) {
     try {
       const qIndex = trimmed.indexOf('?')
       if (qIndex !== -1) {

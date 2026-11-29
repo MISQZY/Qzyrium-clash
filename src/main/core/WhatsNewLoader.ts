@@ -8,7 +8,7 @@ import { getAppPaths } from '../utils/paths'
 
 interface GithubRelease { tag_name: string; draft: boolean; prerelease: boolean; body?: string }
 interface GithubCompare { commits: { commit: { message: string } }[] }
-const BUMP_COMMIT = /^chore:\s*bump(?:\s+version)?\s+to\s+\d/i
+const BUMP_COMMIT = /^chore(?:\(release\))?:\s*bump(?:\s+version)?\s+to\s+\d/i
 
 export interface WhatsNewHost {
   ensureProxy: (allowIdle: boolean) => Promise<void>
@@ -103,13 +103,14 @@ export class WhatsNewLoader {
 
   async fetchCurrentNotes(): Promise<WhatsNewPayload | null> {
     const currentVersion = app.getVersion()
+    const hadProxy = this.host.hasProxyApplied()
     try {
       const releases = await this.fetchStableReleases(30, 5, true, 6_000, currentVersion, false)
       const targetReleaseIndex = releases.findIndex((r) => compareVersions(r.tag_name, currentVersion) === 0)
-      const release = targetReleaseIndex !== -1 ? releases[targetReleaseIndex] : releases[0]
-      if (!release) return null
+      if (targetReleaseIndex === -1) return null
+      const release = releases[targetReleaseIndex]
 
-      const previousRelease = targetReleaseIndex !== -1 ? releases[targetReleaseIndex + 1] : releases[1]
+      const previousRelease = releases[targetReleaseIndex + 1]
       const notes = previousRelease?.tag_name
         ? await this.fetchCompareNotes(previousRelease.tag_name, release.tag_name, 1, true, 6_000, release.body)
         : (release.body?.trim() ? [release.body.trim()] : [])
@@ -125,6 +126,10 @@ export class WhatsNewLoader {
     } catch (error) {
       logger.error('Unable to fetch current release notes', error)
       return null
+    } finally {
+      if (!hadProxy && this.host.hasProxyApplied()) {
+        await this.host.clearProxyIfIdle()
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, Plus, Sparkles } from 'lucide-react'
-import { parseSubscriptionImportUrl } from '@shared/clash-url'
+import { isSubscriptionImportLink, parseSubscriptionImportUrl } from '@shared/clash-url'
 import { Button } from './ui/button'
 import { useTranslations } from '../i18n'
 import { useProfiles } from '../stores/useAppStore'
@@ -15,7 +15,7 @@ function isProbableSubscriptionUrl(text: string): boolean {
   if (!trimmed || trimmed.length < 10 || trimmed.length > 2048) return false
 
   // Custom protocol subscription scheme
-  if (/^(clash|qzyrium|mihomo):\/\//i.test(trimmed)) {
+  if (isSubscriptionImportLink(trimmed)) {
     return true
   }
 

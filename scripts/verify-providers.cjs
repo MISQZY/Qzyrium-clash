@@ -19,16 +19,18 @@ async function verify() {
   assert.deepEqual(await api.getProviders('proxies'), [{ name: 'nodes', vehicleType: 'HTTP', updatedAt: '2026-11-14T12:00:00Z', itemCount: 1 }])
   assert.equal((await api.getProviders('rules'))[0].itemCount, 42)
   await api.updateProvider('rules', 'Source / #1?')
-  assert.deepEqual(requests.at(-1), ['/providers/rules/Source%20%2F%20%231%3F'])
+  assert.deepEqual(requests.at(-1), ['/providers/rules/Source%20%2F%20%231%3F', undefined, { timeout: 60_000 }])
   await api.reloadConfig('/work/config.yaml')
   assert.deepEqual(requests.at(-1), ['/configs?force=true', { path: '/work/config.yaml' }])
 
   const { KernelService } = load('src/main/services/KernelService.ts', { electron: { powerMonitor: new EventEmitter() } })
   let state = 'stopped', updates = 0
-  const kernel = Object.assign(Object.create(KernelService.prototype), {
-    lifecycle: Promise.resolve(), processManager: { getState: () => state }, invalidateGlobe() {},
-    apiClient: { getProviders: async () => [{ name: 'remote', vehicleType: 'HTTP' }, { name: 'local', vehicleType: 'File' }],
-      updateProvider: async () => { updates++ } }
+  const kernel = new KernelService({}, {}, {
+    processManager: Object.assign(new EventEmitter(), { getState: () => state }),
+    apiClient: Object.assign(new EventEmitter(), {
+      getProviders: async () => [{ name: 'remote', vehicleType: 'HTTP' }, { name: 'local', vehicleType: 'File' }],
+      updateProvider: async () => { updates++ }
+    })
   })
   assert.deepEqual(await kernel.getProviders('proxies'), [])
   const deadline = setTimeout(() => { console.error('Provider lifecycle did not settle'); process.exit(1) }, 5000)

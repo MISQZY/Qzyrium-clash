@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { AppConfig } from '@shared/app-config'
 import { renderingSwitches } from '@shared/rendering-policy'
 import { normalizeSettings } from '@shared/settings-config'
+import { SUBSCRIPTION_IMPORT_SCHEMES } from '@shared/clash-url'
 import { logger } from './logger'
 
 export function resolveBootUserData(): void {
@@ -68,8 +69,7 @@ export function applyBootRenderingSwitches(): AppConfig | undefined {
 }
 
 export function registerAppProtocolClients(): void {
-  const schemes = ['clash', 'qzyrium', 'mihomo']
-  for (const scheme of schemes) {
+  for (const scheme of SUBSCRIPTION_IMPORT_SCHEMES) {
     try {
       if (process.defaultApp) {
         if (process.argv.length >= 2) {

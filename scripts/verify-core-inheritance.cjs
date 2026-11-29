@@ -35,9 +35,10 @@ async function verify() {
   const requests = []
   const { KernelService } = load('src/main/services/KernelService.ts', { electron: { powerMonitor: new (require('node:events').EventEmitter)() } })
   let reads = 0
-  const kernel = Object.assign(Object.create(KernelService.prototype), {
-    settingService: { getSettings: () => config },
-    profileService: { getActiveProfile: () => ({ id: 'fixture', name: 'Fixture' }), getProfileContent: async () => { reads++; return yaml.stringify(profile) }, getCustomRules: () => [{ id: 'custom', type: 'DOMAIN', payload: 'example.com', proxy: 'DIRECT', position: 'top' }] }
+  const profileService = { getActiveProfile: () => ({ id: 'fixture', name: 'Fixture' }), getProfileContent: async () => { reads++; return yaml.stringify(profile) }, getCustomRules: () => [{ id: 'custom', type: 'DOMAIN', payload: 'example.com', proxy: 'DIRECT', position: 'top' }] }
+  const { EventEmitter } = require('node:events')
+  const kernel = new KernelService({ getSettings: () => config }, profileService, {
+    processManager: new EventEmitter(), apiClient: new EventEmitter()
   })
   assert.deepEqual(await kernel.getEffectiveCore(), resolveEffectiveCore(profile, config))
   assert.equal((await kernel.getEffectiveCore({ kernel: { ...config.kernel, inheritMixedPort: false } })).ports['mixed-port'].source, 'override')
@@ -50,7 +51,7 @@ async function verify() {
   assert.equal(yaml.parse(preview.effective)['mixed-port'], 8100)
   assert.equal(yaml.parse(preview.effective).rules[0], 'DOMAIN,example.com,DIRECT')
   assert.deepEqual(yaml.parse(preview.effective).tun, { ...profile.tun, enable: false }, 'comparison retains the profile TUN block and shows its disabled state')
-  kernel.profileService.getActiveProfile = () => null
+  profileService.getActiveProfile = () => null
   assert.equal((await kernel.getConfigPreview()).original, '', 'no profile still previews the default config')
   const { SubscriptionClient } = load('src/main/core/SubscriptionClient.ts', { axios: { get: async (_url, options) => {
     requests.push(options); return { status: 200, data: 'rules: []', headers: {} }

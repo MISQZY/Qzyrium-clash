@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { getAppPaths } from './paths'
 
 const runFile = promisify(execFile)
 
@@ -44,20 +45,23 @@ export async function ensureLinuxCoreCapabilities(binary: string): Promise<strin
 
   let targetBinary = binary
   if (process.env.APPIMAGE || process.env.APPDIR || binary.includes('.mount_')) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { getAppPaths } = require('./paths')
-      const targetDir = path.join(getAppPaths().coresDir, 'bundled')
-      mkdirSync(targetDir, { recursive: true })
-      targetBinary = path.join(targetDir, path.basename(binary))
-      if (!existsSync(targetBinary) || (existsSync(binary) && (statSync(binary).size !== statSync(targetBinary).size || statSync(binary).mtimeMs > statSync(targetBinary).mtimeMs))) {
-        copyFileSync(binary, targetBinary)
-        chmodSync(targetBinary, 0o755)
+    const { coreBinaryPath, coresDir } = getAppPaths()
+    if (path.resolve(binary) === path.resolve(coreBinaryPath)) {
+      try {
+        const targetDir = path.join(coresDir, 'bundled')
+        mkdirSync(targetDir, { recursive: true })
+        targetBinary = path.join(targetDir, path.basename(binary))
+        const source = statSync(binary)
+        const existing = existsSync(targetBinary) ? statSync(targetBinary) : undefined
+        if (!existing || source.size !== existing.size || source.mtimeMs > existing.mtimeMs) {
+          copyFileSync(binary, targetBinary)
+          chmodSync(targetBinary, 0o755)
+        }
+      } catch (error) {
+        throw new Error('Cannot prepare a writable copy of the bundled Mihomo core', { cause: error })
       }
-    } catch {
-      targetBinary = binary
+      if (await hasLinuxCoreCapabilities(targetBinary)) return targetBinary
     }
-    if (await hasLinuxCoreCapabilities(targetBinary)) return targetBinary
   }
 
   await grantLinuxCoreCapabilities(targetBinary)

@@ -5,6 +5,8 @@ import type { BaseService } from './BaseService'
 export class ServiceManager {
   private readonly application: ApplicationServices
   private initialized: BaseService[] = []
+  private initialization?: Promise<void>
+  private stopping = false
   constructor(create: () => ApplicationServices = createApplicationServices) {
     this.application = create()
   }
@@ -21,12 +23,15 @@ export class ServiceManager {
   get coreService() { return this.application.coreService }
   get networkModeController() { return this.application.networkModeController }
 
-  async initialize(): Promise<void> {
+  initialize(): Promise<void> {
+    return this.initialization ??= this.initializeStages()
+  }
+
+  private async initializeStages(): Promise<void> {
     logger.info('Initializing application service container...')
     const required = new Set<BaseService>([this.settingService, this.profileService, this.windowService, this.sysProxyService, this.coreService])
     const failures: string[] = []
-    const stages = (this.application as { serviceStages?: BaseService[][] }).serviceStages ??
-      this.application.services.map(service => [service])
+    const stages = this.application.serviceStages ?? this.application.services.map(service => [service])
 
     const initService = async (service: BaseService) => {
       try {
@@ -44,10 +49,13 @@ export class ServiceManager {
 
     try {
       for (const stage of stages) {
-        await Promise.all(stage.map(initService))
+        if (this.stopping) return
+        const results = await Promise.allSettled(stage.map(initService))
+        const failure = results.find(result => result.status === 'rejected')
+        if (failure) throw failure.reason
       }
     } catch (err) {
-      await this.dispose()
+      await this.disposeInitialized()
       throw err
     }
     if (failures.length) logger.warn(`Application initialized with unavailable services: ${failures.join(', ')}`)
@@ -55,6 +63,12 @@ export class ServiceManager {
   }
 
   async dispose(): Promise<void> {
+    this.stopping = true
+    await this.initialization?.catch(() => {})
+    await this.disposeInitialized()
+  }
+
+  private async disposeInitialized(): Promise<void> {
     logger.info('Disposing application services...')
     const initialized = this.initialized
     this.initialized = []

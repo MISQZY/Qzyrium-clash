@@ -18,10 +18,10 @@ function load(file, dependencies) {
   return exports
 }
 
-function fixture({ packaged = true, portable = false, lastVersion, version = '0.3.0', fetch, autoCheck = true, checkErrors = [] } = {}) {
+function fixture({ packaged = true, portable = false, lastVersion, version = '0.3.0', fetch, autoCheck = true, checkErrors = [], proxyFallback } = {}) {
   const updater = new EventEmitter()
   let checks = 0, downloads = 0, installs = 0, recoveries = 0, prepared = false, saved = lastVersion
-  const requests = [], statuses = [], errors = []
+  const requests = [], statuses = [], errors = [], proxyChanges = []
   updater.setFeedURL = (feed) => assert.equal(feed.repo, 'Qzyrium-clash')
   updater.checkForUpdates = async () => {
     checks++
@@ -34,9 +34,11 @@ function fixture({ packaged = true, portable = false, lastVersion, version = '0.
   updater.downloadUpdate = async () => { downloads++; await Promise.resolve() }
   updater.quitAndInstall = () => { assert.ok(prepared, 'VPN cleanup must complete before installer starts'); installs++ }
   const dependencies = {
-    electron: { app: { isPackaged: packaged, getVersion: () => version }, net: { fetch: async (url) => {
+    electron: { app: { isPackaged: packaged, getVersion: () => version },
+      session: { defaultSession: { setProxy: async config => { proxyChanges.push(config) } } },
+      net: { fetch: async (url) => {
       requests.push(url)
-      return { ok: true, json: async () => fetch ? fetch(url) : [] }
+      return { ok: true, json: async () => fetch ? fetch(url, proxyChanges.at(-1)) : [] }
     } } },
     'electron-updater': { autoUpdater: updater },
     'node:fs': { readFileSync: () => JSON.stringify({ lastSeenVersion: saved }) },
@@ -47,8 +49,8 @@ function fixture({ packaged = true, portable = false, lastVersion, version = '0.
   const previousPortable = process.env.PORTABLE_EXECUTABLE_DIR
   if (portable) process.env.PORTABLE_EXECUTABLE_DIR = 'mock-portable'
   const { UpdateService } = load('src/main/services/UpdateService.ts', dependencies)
-  const service = new UpdateService((_, status) => statuses.push(status), async () => { await Promise.resolve(); prepared = true }, () => autoCheck, async () => { recoveries++ })
-  return { service, updater, requests, statuses, errors, initialize: async () => {
+  const service = new UpdateService((_, status) => statuses.push(status), async () => { await Promise.resolve(); prepared = true }, () => autoCheck, async () => { recoveries++ }, proxyFallback)
+  return { service, updater, requests, statuses, errors, proxyChanges, initialize: async () => {
     try { await service.initialize() } finally {
       if (previousPortable === undefined) delete process.env.PORTABLE_EXECUTABLE_DIR
       else process.env.PORTABLE_EXECUTABLE_DIR = previousPortable
@@ -142,7 +144,7 @@ async function verify() {
       { tag_name: 'v0.2.0' }, { tag_name: 'v0.5.0' }, { tag_name: 'v0.3.0' },
       { tag_name: 'v0.4.0-beta.1', prerelease: true }, { tag_name: 'v0.1.0' }
     ]
-    return { commits: ['chore: bump version to 0.3.0', 'Merge branch main', 'Fix VPN\nDetails', 'Add feature'].map(message => ({ commit: { message } })) }
+    return { commits: ['chore: bump version to 0.3.0', 'chore(release): bump version to 0.3.0', 'Merge branch main', 'Fix VPN\nDetails', 'Add feature'].map(message => ({ commit: { message } })) }
   } })
   await upgraded.initialize()
   const notes = await upgraded.service.getWhatsNew()
@@ -181,6 +183,22 @@ async function verify() {
   const cachedRetryNotes = await retryable.service.getWhatsNew(true)
   assert.equal(cachedRetryNotes, retryNotes, 'caches successful on-demand notes')
   await retryable.service.dispose()
+  const unpublished = fixture({ fetch: () => [{ tag_name: 'v0.4.0' }, { tag_name: 'v0.2.0' }] })
+  await unpublished.initialize()
+  assert.equal(await unpublished.service.getWhatsNew(true), null, 'an unpublished build does not show another version’s notes')
+  const proxiedNotes = fixture({
+    autoCheck: false,
+    fetch: (_url, proxy) => {
+      if (!proxy?.proxyRules) throw new Error('direct request failed')
+      return [{ tag_name: 'v0.3.0', body: 'Current changes' }]
+    },
+    proxyFallback: { isCoreRunning: () => true, getMixedPort: async () => 7895 }
+  })
+  await proxiedNotes.initialize()
+  assert.deepEqual((await proxiedNotes.service.getWhatsNew(true)).entries[0].notes, ['Current changes'])
+  assert.deepEqual(proxiedNotes.proxyChanges, [
+    { proxyRules: 'http=127.0.0.1:7895;https=127.0.0.1:7895' }, { mode: 'system' }
+  ], 'opening release notes restores the system proxy after fallback')
   const yaml = require('yaml').parse(fs.readFileSync('electron-builder.yml', 'utf8'))
   assert.equal(yaml.publish.repo, 'Qzyrium-clash')
   console.log('PASS: updater concurrency, download progress, cleanup before install, retry, portable/dev, first launch, upgrades, skipped versions, network failure and release configuration')

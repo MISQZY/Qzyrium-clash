@@ -43,6 +43,9 @@ const deps = {
   } },
   '@electron-toolkit/utils': { electronApp: { setAppUserModelId() {} } },
   './utils/logger': { logger: { configureSettings() {}, initialize() {} } },
+  './utils/boot-setup': { resolveBootUserData() {}, applyBootRenderingSwitches: () => ({ general: {} }) },
+  './utils/startup-elevation': { waitForAdminRelaunchExit: () => null, handleWindowsAdminElevation: () => false, acquireSingleInstanceLock: () => true },
+  '@shared/clash-url': loadTypeScript('src/shared/clash-url.ts'),
   '@shared/settings-config': { normalizeSettings: () => ({ general: {} }) },
   '@shared/rendering-policy': { renderingSwitches: () => [] },
   'node:fs': { existsSync: () => false, readFileSync: () => '{}' }, 'node:path': path
@@ -59,8 +62,8 @@ openUrl(event, 'https://example.com/ignored')
 assert.deepEqual(startup.pendingProtocolUrls, ['clash://install-config?url=early'])
 const imports = []
 startup.ready({ queueProfileImport: url => imports.push(url) })
-for (const scheme of ['clash', 'mihomo', 'qzyrium']) openUrl(event, `${scheme}://install-config?url=ready`)
-assert.equal(imports.length, 3, 'running instance imports all supported URL schemes')
+for (const scheme of ['clash', 'clash-meta', 'clashmeta', 'mihomo', 'qzyrium']) openUrl(event, `${scheme}://install-config?url=ready`)
+assert.equal(imports.length, 5, 'running instance imports all supported URL schemes')
 assert.equal(startup.pendingProtocolUrls.length, 1, 'ready links do not accumulate in the startup queue')
-assert.equal(prevented, 5)
+assert.equal(prevented, 7)
 console.log('PASS: import queue waits for subscription, survives renderer replacement and serializes links until dialog completion')

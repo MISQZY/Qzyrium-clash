@@ -141,14 +141,15 @@ export class UpdateService implements BaseService {
   private proxyApplied = false
 
   private async clearProxy(): Promise<void> {
+    if (!this.proxyApplied) return
     this.proxyApplied = false
     try {
       const updaterSession = (autoUpdater as unknown as { netSession?: { setProxy?: (opts: { mode: string }) => Promise<void> } }).netSession
       if (updaterSession?.setProxy) {
-        await updaterSession.setProxy({ mode: 'direct' })
+        await updaterSession.setProxy({ mode: 'system' })
       }
       if (typeof session !== 'undefined' && session?.defaultSession?.setProxy) {
-        await session.defaultSession.setProxy({ mode: 'direct' })
+        await session.defaultSession.setProxy({ mode: 'system' })
       }
     } catch (err) {
       logger.warn(`Could not clear update proxy rules: ${String(err)}`)

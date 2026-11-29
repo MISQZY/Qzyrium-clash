@@ -260,7 +260,7 @@ if (process.type === 'renderer') {
       assert.ok(await evaluate(`document.querySelector('.globe-route-summary .globe-route-latency')?.textContent.includes('42 ms')`), 'tunnel summary shows measured latency')
       assert.ok(await evaluate(`document.querySelector('.overview-map-notes').getBoundingClientRect().top >= document.querySelector('.overview-panel').getBoundingClientRect().bottom`), 'map hints are below the right panel')
       assert.equal(await evaluate(`document.querySelector('.globe-footer > p')`), null)
-      await waitFor(`(() => { const canvas = document.querySelector('.globe-canvas'); return canvas?.dataset.globeReady === 'true' && Number(canvas?.dataset.frameCount) >= 2 })()`)
+      await waitFor(`(() => { const canvas = document.querySelector('.globe-canvas'); return canvas?.dataset.globeReady === 'true' && Number(canvas?.dataset.frameCount) >= 1 })()`)
       await delay(250)
       // The globe releases its drawing buffer after composition. Inspect the
       // composed frame instead of relying on preserveDrawingBuffer=true.

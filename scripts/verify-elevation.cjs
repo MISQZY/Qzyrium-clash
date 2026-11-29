@@ -50,8 +50,8 @@ validInstallation = false
 calls.length = 0
 assert.equal(exportsObject.createElevateTaskSync(), false)
 assert.ok(!calls.some(call => call.args.includes('/create')), 'invalid installations cannot register tasks')
-assert.equal(exportsObject.tryRunElevateTask(['--inspect=9229', '--admin-restart=123', 'qzyrium://install-config?url=a%20b', 'bad\nargument']), true)
-assert.equal(files.get(path.join('tasks', 'param.txt')), '--admin-restart=123\nqzyrium://install-config?url=a%20b')
+assert.equal(exportsObject.tryRunElevateTask(['--inspect=9229', '--admin-restart=123', 'clash-meta://install-config?url=a%20b', 'bad\nargument']), true)
+assert.equal(files.get(path.join('tasks', 'param.txt')), '--admin-restart=123\nclash://install-config?url=a%20b')
 protectedInstallation = false
 calls.length = 0
 assert.equal(exportsObject.createElevateTaskSync(), false)
@@ -63,6 +63,23 @@ protectedInstallation = true
 const startupCode = ts.transpileModule(fs.readFileSync('src/main/index.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true }
 }).outputText
+const startupElevationCode = ts.transpileModule(fs.readFileSync('src/main/utils/startup-elevation.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true }
+}).outputText
+function runStartup(deps, runtime) {
+  const testConsole = { info() {} }
+  const startupElevation = {}
+  const loadElevation = new Function('exports', 'require', 'process', 'console', startupElevationCode)
+  loadElevation(startupElevation, name => deps[name] ?? deps[`./utils/${name.slice(2)}`], runtime, testConsole)
+  const modules = {
+    ...deps,
+    '@shared/clash-url': require('./fixtures/typescript.cjs').loadTypeScript('src/shared/clash-url.ts'),
+    './utils/boot-setup': { resolveBootUserData() {}, applyBootRenderingSwitches() {}, readBootSettings() {}, registerAppProtocolClients() {} },
+    './utils/startup-elevation': startupElevation
+  }
+  new Function('exports', 'require', 'process', 'console', startupCode)(
+    {}, name => modules[name] ?? {}, runtime, testConsole)
+}
 for (const elevated of [true, false]) {
   for (const restarted of [true, false]) {
     let registrations = 0, launches = 0
@@ -87,11 +104,8 @@ for (const elevated of [true, false]) {
     // any services or Electron windows are created.
     const stop = new Error('startup inspected')
     startupDeps.electron.app.requestSingleInstanceLock = () => { lockCalls++; throw stop }
-    assert.throws(() => new Function('exports', 'require', 'process', 'console', startupCode)(
-      {}, name => startupDeps[name] ?? {},
-      { platform: 'win32', argv: restarted ? ['app', '--admin-restart=123'] : ['app'], kill() { throw new Error('old process exited') } },
-      { info() {} }
-    ), error => error === stop)
+    const mockProcess = { platform: 'win32', argv: restarted ? ['app', '--admin-restart=123'] : ['app'], kill() { throw new Error('old process exited') } }
+    assert.throws(() => runStartup(startupDeps, mockProcess), error => error === stop)
     assert.equal(lockCalls, 1)
     assert.equal(registrations, elevated ? 1 : 0, 'admin restart must register the protected task too')
     assert.equal(launches, !elevated && !restarted ? 1 : 0, 'an unelevated admin restart must not loop through tasks')
@@ -156,11 +170,10 @@ async function verifyRememberedElevation() {
       },
       './utils/restart-state': { readRestartState: () => null, clearRestartState() { throw stop } }
     }
-    new Function('exports', 'require', 'process', 'console', startupCode)(
-      {}, name => deps[name] ?? {},
-      { platform: scenario.platform ?? 'win32', argv: ['app', ...(scenario.arg ? [scenario.arg] : [])], on() {}, kill() { throw new Error('exited') } },
-      { info() {} }
-    )
+    runStartup(deps, {
+      platform: scenario.platform ?? 'win32', argv: ['app', ...(scenario.arg ? [scenario.arg] : [])],
+      on() {}, kill() { throw new Error('exited') }
+    })
     const shouldPrompt = scenario.remembered && !scenario.arg && scenario.packaged !== false && !scenario.platform
     if (shouldPrompt && !scenario.declined) await ready()
     else await assert.rejects(ready, error => error === stop)

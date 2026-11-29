@@ -6,6 +6,7 @@ import { ServiceManager } from './services/ServiceManager'
 import { logger } from './utils/logger'
 import path from 'node:path'
 import { IPC_CHANNELS } from '@shared/ipc'
+import { isSubscriptionImportLink } from '@shared/clash-url'
 import { applyPendingBackup } from './utils/backup'
 import { applyBootRenderingSwitches, readBootSettings, registerAppProtocolClients, resolveBootUserData } from './utils/boot-setup'
 import { clearRestartState, readRestartState } from './utils/restart-state'
@@ -19,7 +20,7 @@ electronApp.setAppUserModelId('com.qzyrium.vpn')
 resolveBootUserData()
 
 function extractProtocolUrl(args: string[]): string | undefined {
-  return args.find((arg) => /^(clash|qzyrium|mihomo):\/\//i.test(arg.trim()))
+  return args.find(isSubscriptionImportLink)
 }
 
 const pendingProtocolUrls: string[] = []
@@ -128,7 +129,10 @@ if (!gotTheLock) {
       await services.initialize()
     } catch (initError) {
       logger.error('Failed to initialize some application services', initError)
+      app.quit()
+      return
     }
+    if (shuttingDown) return
     servicesReady = true
 
     for (const url of pendingProtocolUrls.splice(0)) services.windowService.queueProfileImport(url)

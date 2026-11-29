@@ -22,6 +22,7 @@ for (const filename of [
 assert.ok(!main.includes('qzyrium-windows'), 'removed Windows helper must not be referenced by the main bundle')
 assert.ok(!/require\(["']\.\.\/utils\/elevation["']\)/.test(main), 'bundled elevation guard must not require an absent source module')
 assert.ok(!/require\(["']\.\/logger["']\)/.test(main), 'admin restart logger must be included in the bundle')
+assert.ok(!/require\(["']\.\/paths["']\)/.test(main), 'AppImage capability setup must use bundled path resolution')
 const assets = path.resolve('out/renderer/assets')
 const javascript = fs.readdirSync(assets).filter(file => file.endsWith('.js')).map(file => fs.readFileSync(path.join(assets, file), 'utf8')).join('\n')
 assert.ok(!javascript.includes('3.4.15'), 'Vulnerable DOMPurify copy must not be present in renderer bundle')

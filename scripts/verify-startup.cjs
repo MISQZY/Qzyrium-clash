@@ -55,7 +55,8 @@ async function verify() {
       assert.ok(options.timeout > 0, 'cleanup cannot hang startup indefinitely')
       if (require('node:path').basename(file) === 'wscript.exe') {
         assert.equal(elevated, false)
-        const vbs = tempFiles.get(args[1])
+        const vbs = tempFiles.get(args[1]).toString('utf16le')
+        assert.equal(vbs.charCodeAt(0), 0xfeff)
         assert.ok(vbs.includes('"runas"'))
         if (vbs.includes('/create')) {
           if (registrationFails) return callback(new Error('registration failed'), '', '')

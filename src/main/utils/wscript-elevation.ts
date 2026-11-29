@@ -29,23 +29,33 @@ export function runElevatedViaWscript(
       .map(sanitizeArg)
       .filter((arg) => arg.length > 0)
       .map((arg) => {
-        const esc = arg.replace(/"/g, '""')
-        return /[\s"]/.test(arg) ? `""${esc}""` : esc
+        if (!/[\s"]/.test(arg)) return arg
+        // Quote for Windows argument parsing before escaping the VBScript string.
+        const quoted = `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&')}"`
+        return quoted.replace(/"/g, '""')
       })
       .join(' ')
 
     const vbsScript = `On Error Resume Next\nSet s = CreateObject("Shell.Application")\ns.ShellExecute "${escapedTarget}", "${escapedArgs}", "${escapedDir}", "runas", ${windowStyle}\nIf Err.Number <> 0 Then\n  WScript.Quit Err.Number\nEnd If\n`
-    writeFileSync(vbsPath, vbsScript, { encoding: 'utf8', flag: 'wx' })
+    writeFileSync(vbsPath, Buffer.from(`\ufeff${vbsScript}`, 'utf16le'), { flag: 'wx' })
 
-    execFile(
-      getSystemBinary('wscript.exe'),
-      ['//nologo', vbsPath],
-      { windowsHide: true, ...(timeout ? { timeout } : {}) },
-      (err) => {
-        try { unlinkSync(vbsPath) } catch { /* ignore */ }
-        if (err) reject(err)
-        else resolve()
-      }
-    )
+    const cleanup = () => {
+      try { unlinkSync(vbsPath) } catch { /* ignore */ }
+    }
+    try {
+      execFile(
+        getSystemBinary('wscript.exe'),
+        ['//nologo', vbsPath],
+        { windowsHide: true, ...(timeout ? { timeout } : {}) },
+        (err) => {
+          cleanup()
+          if (err) reject(err)
+          else resolve()
+        }
+      )
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
   })
 }

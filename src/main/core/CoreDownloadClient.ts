@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import axios, { type AxiosRequestConfig } from 'axios'
 import { MIHOMO_REPOSITORY } from '@shared/core-version'
@@ -9,6 +8,7 @@ import { getAppPaths } from '../utils/paths'
 import type { KernelService } from '../services/KernelService'
 import type { SettingService } from '../services/SettingService'
 import { fetchCoreReleaseResource } from './core-release-fetch'
+import { writeFileAtomicAsync } from '../utils/atomicWrite'
 
 export class CoreDownloadClient {
   constructor(
@@ -82,13 +82,11 @@ export class CoreDownloadClient {
     try {
       for (const item of DEFAULT_GEODATA_FILES) {
         const dest = path.join(geoDir, item.name)
-        const temp = `${dest}.download`
         const buffer = await this.downloadBinary(item.url, 60_000)
         if (buffer.byteLength < 65536) {
           throw new Error(`Downloaded file ${item.name} is too small (${buffer.byteLength} bytes)`)
         }
-        await fsPromises.writeFile(temp, Buffer.from(buffer))
-        await fsPromises.rename(temp, dest)
+        await writeFileAtomicAsync(dest, Buffer.from(buffer))
         updated.push(item.name)
         logger.info(`Successfully updated geo database: ${item.name} (${buffer.byteLength} bytes)`)
       }

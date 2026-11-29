@@ -677,6 +677,7 @@ async function verifyLinuxCapabilities() {
       let missing = false, declined = false
       const exports = {}
       new Function('exports', 'require', 'process', code)(exports, name => {
+        if (name === './paths') return {}
         if (name === 'node:fs') return { existsSync: file => !missing && file === '/usr/sbin/setcap' }
         if (name === 'node:child_process') return { execFile: (file, args, options, callback) => {
           calls.push({ file, args, options })
@@ -696,6 +697,30 @@ async function verifyLinuxCapabilities() {
       await assert.rejects(exports.grantLinuxCoreCapabilities(binary), /install libcap2-bin/)
     }
   }
+  const bundled = path.resolve('appimage', 'sidecar', 'mihomo')
+  const coresDir = path.resolve('userdata', 'cores')
+  const cached = path.join(coresDir, 'bundled', 'mihomo')
+  const custom = path.join(coresDir, 'alpha', 'mihomo')
+  const copies = [], grants = []
+  const exports = {}
+  new Function('exports', 'require', 'process', code)(exports, name => {
+    if (name === './paths') return { getAppPaths: () => ({ coreBinaryPath: bundled, coresDir }) }
+    if (name === 'node:path') return { default: path }
+    if (name === 'node:fs') return {
+      existsSync: file => file === '/usr/sbin/setcap', mkdirSync() {}, chmodSync() {},
+      statSync: () => ({ size: 42, mtimeMs: 1 }),
+      copyFileSync: (...args) => copies.push(args)
+    }
+    if (name === 'node:child_process') return { execFile: (_file, args, _options, callback) => {
+      grants.push(args.at(-1))
+      callback(null, '', '')
+    } }
+    return require(name)
+  }, { platform: 'linux', getuid: () => 1000, env: { APPIMAGE: '/app.AppImage' } })
+  assert.equal(await exports.ensureLinuxCoreCapabilities(bundled), cached)
+  assert.equal(await exports.ensureLinuxCoreCapabilities(custom), custom)
+  assert.deepEqual(copies, [[bundled, cached]], 'only the bundled binary needs a writable AppImage copy')
+  assert.deepEqual(grants, [cached, custom])
 }
 
 main().catch(err => {

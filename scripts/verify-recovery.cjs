@@ -14,6 +14,7 @@ function load(file, dependencies = {}, runtime = {}) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText
   const requireModule = name => {
     if (name in dependencies) return dependencies[name]
+    if (name === 'node:child_process' && dependencies.child_process) return dependencies.child_process
     if (name.endsWith('/logger')) return { logger }
     if (name.startsWith('.') && /\.(json|cjs)$/.test(name)) return require(path.resolve(path.dirname(file), name))
     const target = name.startsWith('@shared/') ? path.resolve('src/shared', name.slice(8) + '.ts') : name.startsWith('.') ? path.resolve(path.dirname(file), name + '.ts') : null
@@ -268,7 +269,7 @@ async function verifyElevationRecovery() {
   for (const outcome of ['success', 'cancel', 'throw']) {
     const calls = []
     const app = {
-      isPackaged: false, getAppPath: () => "C:\\VPN test's\\app",
+      isPackaged: false, getAppPath: () => "C:\\Тест VPN\\app",
       releaseSingleInstanceLock: () => calls.push('release'),
       requestSingleInstanceLock: () => calls.push('restore'),
       exit: () => calls.push('exit')
@@ -284,10 +285,11 @@ async function verifyElevationRecovery() {
           assert.ok(file.endsWith('wscript.exe'))
           assert.equal(options.windowsHide, true)
           const vbsFile = args[1]
-          const script = fs.readFileSync(vbsFile, 'utf8')
+          const script = fs.readFileSync(vbsFile, 'utf16le')
+          assert.equal(script.charCodeAt(0), 0xfeff)
           assert.match(script, /Shell\.Application/)
           assert.match(script, /runas/)
-          assert.ok(script.includes("C:\\VPN test's\\app") || script.includes("C:\\VPN test''s\\app"))
+          assert.ok(script.includes("C:\\Тест VPN\\app"))
           assert.ok(script.includes('--admin-restart=123'))
           assert.ok(!script.includes('--admin-restart=999'))
           if (outcome === 'throw') throw new Error('spawn failed')
@@ -341,6 +343,23 @@ async function verifyServiceLifecycle() {
   await partial.initialize()
   await partial.dispose()
   assert.deepEqual(calls, ['start:settings', 'start:optional', 'stop:optional', 'start:last', 'stop:last', 'stop:settings'])
+
+  calls.length = 0
+  let finish
+  const slow = {
+    initialize: () => new Promise(resolve => { finish = resolve }),
+    async dispose() { calls.push('stop:slow') }
+  }
+  const parallel = new ServiceManager(() => ({
+    settingService: settings, profileService: profiles, services: [settings, profiles, slow, after],
+    serviceStages: [[settings], [profiles, slow], [after]]
+  }))
+  const rejected = assert.rejects(parallel.initialize(), /Required service failed/)
+  await flush()
+  assert.deepEqual(calls, ['start:settings', 'start:profiles', 'stop:profiles'])
+  finish()
+  await rejected
+  assert.deepEqual(calls, ['start:settings', 'start:profiles', 'stop:profiles', 'stop:slow', 'stop:settings'])
 }
 
 function verifyStreams() {

@@ -12,7 +12,6 @@ import type { TrafficAccounting } from '../core/TrafficAccounting'
 import { SubscriptionTrafficAccounting } from '../core/SubscriptionTrafficAccounting'
 import { nativeMessage } from '@shared/localization'
 import { IPC_CHANNELS } from '@shared/ipc'
-import yaml from 'yaml'
 import {
   ConnectionsSnapshot,
   MihomoRule,
@@ -23,29 +22,22 @@ import { CoreState, LogEntry, MihomoVersion, TrafficStats } from '@shared/types'
 import type { MihomoApiClient } from '../core/MihomoApiClient'
 import type { MihomoProcessManager } from '../core/MihomoProcessManager'
 import { logger } from '../utils/logger'
-import path from 'node:path'
-import { getAppPaths, resolveCoreBinaryPath } from '../utils/paths'
+import { getAppPaths } from '../utils/paths'
 import type { CoreChannel } from '@shared/core-version'
 import { BaseService } from './BaseService'
 import { ProfileService } from './ProfileService'
 import { SettingService } from './SettingService'
 import type { GeoIpService } from './GeoIpService'
 import { isProcessElevated } from '../utils/elevation'
-import { isProxyGroup, type ProxyGroup } from '@shared/mihomo'
-import { offlineProxies } from '../utils/offline-proxies'
 import { flushSystemDns } from '../utils/network-transition'
-import { offlineRules, summarizeRules } from '@shared/rules'
 import type { ProviderKind, ProviderSummary } from '@shared/mihomo'
 import fs from 'node:fs/promises'
 import axios from 'axios'
 import { writeFileAtomicAsync } from '../utils/atomicWrite'
 import type { AppConfig } from '@shared/app-config'
-import { mergeSettings } from '@shared/settings-config'
-import { resolveEffectiveCore, type EffectiveCoreValues, type ConfigPreview } from '@shared/effective-core'
-import { parseProfileConfig } from '@shared/profile-config'
+import type { EffectiveCoreValues, ConfigPreview } from '@shared/effective-core'
 import { CoreDiagnosticsService } from '../core/CoreDiagnosticsService'
 import { CoreBinaryManager } from '../core/CoreBinaryManager'
-import { MihomoConfigFactory } from '../core/MihomoConfigFactory'
 import { classifyKernelFailure, kernelFailureDetails, KernelOperationError } from '../utils/kernel-failure'
 import { kernelFailureMessage, type KernelFailure, type KernelFailureReason } from '@shared/kernel-failure'
 
@@ -259,47 +251,43 @@ export class KernelService implements BaseService {
   async startIdleCore(): Promise<void> {
     if (this.isProcessRunning()) return
     if (this.idleStartPromise) return this.idleStartPromise
-    this.idleStartPromise = this.enqueueLifecycle(async () => {
-      try {
-        if (this.isProcessRunning() || this.processManager.getState() === 'starting') return
-        const profile = this.profileService.getActiveProfile()
-        if (!profile) return
-        const settings = this.settingService.getSettings()
-        const idleSettings: AppConfig = {
-          ...settings,
-          kernel: { ...settings.kernel, tun: { ...settings.kernel.tun, enable: false } },
-          sysProxy: { ...settings.sysProxy, enable: false }
-        }
-        const paths = getAppPaths()
-        const [, activeProfile] = await Promise.all([
-          installGeoResources(paths),
-          this.configBuilder.build(idleSettings, false, undefined, false).catch(error => {
-            throw this.reportFailure(error, 'configuration')
-          })
-        ])
-        this.apiClient.reconfigure(
-          '127.0.0.1',
-          settings.kernel.controllerPort,
-          settings.kernel.controllerSecret
-        )
-        this.isIdleCoreRunning = true
-        await this.processManager.start(
-          paths.mihomoDir,
-          paths.activeConfigPath,
-          settings.kernel.controllerPort,
-          settings.kernel.controllerSecret,
-          settings.kernel.channel
-        )
-        this.warnInvalidRules(activeProfile?.id)
-        await restoreProxySelection(activeProfile, this.apiClient).catch(() => {})
-      } catch (err) {
-        this.isIdleCoreRunning = false
-        logger.warn(`Failed to start idle core: ${String(err)}`)
-      }
-    }).finally(() => {
-      this.idleStartPromise = null
-    })
+    this.idleStartPromise = this.enqueueLifecycle(() => this.startIdleCoreInternal())
+      .catch(error => logger.warn(`Failed to start idle core: ${String(error)}`))
+      .finally(() => { this.idleStartPromise = null })
     return this.idleStartPromise
+  }
+
+  private async startIdleCoreInternal(): Promise<void> {
+    if (this.isProcessRunning() || this.processManager.getState() === 'starting') return
+    if (!this.profileService.getActiveProfile()) return
+    const settings = this.settingService.getSettings()
+    const idleSettings: AppConfig = {
+      ...settings,
+      kernel: { ...settings.kernel, tun: { ...settings.kernel.tun, enable: false } },
+      sysProxy: { ...settings.sysProxy, enable: false }
+    }
+    const paths = getAppPaths()
+    await installGeoResources(paths)
+    const activeProfile = await this.configBuilder.build(idleSettings, false, undefined, false).catch(error => {
+      throw this.reportFailure(error, 'configuration')
+    })
+    this.apiClient.reconfigure('127.0.0.1', settings.kernel.controllerPort, settings.kernel.controllerSecret)
+    this.isIdleCoreRunning = true
+    try {
+      await this.processManager.start(
+        paths.mihomoDir,
+        paths.activeConfigPath,
+        settings.kernel.controllerPort,
+        settings.kernel.controllerSecret,
+        settings.kernel.channel
+      )
+    } catch (error) {
+      this.isIdleCoreRunning = false
+      throw error
+    }
+    if (!this.isProcessRunning()) return
+    this.warnInvalidRules(activeProfile?.id)
+    await restoreProxySelection(activeProfile, this.apiClient).catch(() => {})
   }
 
   private async startCore(settings = this.settingService.getSettings(), binaryPath?: string, persistRules = true): Promise<void> {
@@ -320,12 +308,15 @@ export class KernelService implements BaseService {
       if (settings.kernel.tun.enable) await origin
     }
 
-    const [, activeProfile] = await Promise.all([
-      installGeoResources(paths),
-      this.configBuilder.build(settings, false, binaryPath, persistRules).catch(error => {
-        throw this.reportFailure(error, 'configuration')
-      })
-    ])
+    // The Linux supervisor records the TUN interface at launch and the core
+    // may need file capabilities before it can create that interface.
+    if (this.isIdleCoreRunning && process.platform === 'linux' && settings.kernel.tun.enable) {
+      await this.stopCore()
+    }
+    await installGeoResources(paths)
+    const activeProfile = await this.configBuilder.build(settings, false, binaryPath, persistRules).catch(error => {
+      throw this.reportFailure(error, 'configuration')
+    })
     this.subscriptionTraffic.beginSession(activeProfile)
 
     this.apiClient.reconfigure(
@@ -341,6 +332,7 @@ export class KernelService implements BaseService {
         this.sessionStartedAt = Date.now()
         this.warnInvalidRules(activeProfile?.id)
         await restoreProxySelection(activeProfile, this.apiClient)
+          .catch(error => logger.warn(`Could not restore proxy selections after startup: ${String(error)}`))
         this.apiClient.startTrafficStream()
         this.broadcaster?.(IPC_CHANNELS.EVENT_CORE_STATUS, 'running')
         return
@@ -359,7 +351,10 @@ export class KernelService implements BaseService {
       binaryPath ?? settings.kernel.channel
     )
     this.warnInvalidRules(activeProfile?.id)
-    await restoreProxySelection(activeProfile, this.apiClient)
+    if (this.isProcessRunning()) {
+      await restoreProxySelection(activeProfile, this.apiClient)
+        .catch(error => logger.warn(`Could not restore proxy selections after startup: ${String(error)}`))
+    }
   }
 
   private warnInvalidRules(profileId?: string): void {
@@ -485,8 +480,10 @@ export class KernelService implements BaseService {
           throw this.reportFailure(err, rejected ? 'configuration' : undefined)
         }
         logger.warn('Hot config reload failed and the controller is unreachable; restarting the core')
+        const wasIdle = this.isIdleCoreRunning
         await this.stopCore()
-        await this.startCore()
+        if (wasIdle) await this.startIdleCoreInternal()
+        else await this.startCore()
         return
       }
       logger.info('Mihomo configuration reloaded on the fly via REST API')

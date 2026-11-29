@@ -111,7 +111,10 @@ export function tryRunElevateTask(args: string[] = []): boolean {
 
     // The privileged runner independently enforces this allowlist. Arbitrary
     // Electron switches must never cross the elevation boundary.
-    const cleanArgs = args.filter((arg) => /^--admin-restart=\d+$/.test(arg) || /^(clash|qzyrium|mihomo):\/\/[^\r\n"]+$/i.test(arg))
+    // Older installed runners accept the canonical Clash scheme.
+    const cleanArgs = args.map(arg => arg.replace(/^clash-?meta:(?=\/\/)/i, 'clash:'))
+      .filter((arg) => /^--admin-restart=\d+$/.test(arg) ||
+        (!arg.includes('\0') && /^(clash|qzyrium|mihomo):\/\/[^\r\n"]+$/i.test(arg)))
     writeFileSync(paramPath, cleanArgs.join('\n'), 'utf8')
 
     const schtasks = getSystemBinary('schtasks.exe')

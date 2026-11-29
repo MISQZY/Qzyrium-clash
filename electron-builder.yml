@@ -32,6 +32,8 @@ protocols:
   name: 'Qzyrium-clash URI Scheme'
   schemes:
     - 'clash'
+    - 'clash-meta'
+    - 'clashmeta'
     - 'mihomo'
     - 'qzyrium'
 win:

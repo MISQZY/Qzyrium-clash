@@ -15,7 +15,7 @@ function load(file, dependencies, overrides = {}) {
     if (dependencies[name]) return dependencies[name]
     if (/\.(json|cjs)$/.test(name) && name.startsWith('.')) return require(path.resolve(path.dirname(file), name))
     const target = name.startsWith('@shared/') ? path.resolve('src/shared', name.slice(8) + '.ts') : name.startsWith('.') ? path.resolve(path.dirname(file), name + '.ts') : null
-    return target && fs.existsSync(target) ? load(target, dependencies, { setTimeout: overrides.setTimeout, clearTimeout: overrides.clearTimeout }) : require(name)
+    return target && fs.existsSync(target) ? load(target, dependencies, { setTimeout: overrides.setTimeout, clearTimeout: overrides.clearTimeout, Date: overrides.Date }) : require(name)
   }, overrides.setTimeout ?? setTimeout, overrides.clearTimeout ?? clearTimeout, overrides.process ?? process, overrides.Date ?? Date)
   return exports
 }
@@ -28,7 +28,9 @@ async function verifyLinuxLaunch() {
   const runtime = { platform: 'linux', execPath: '/usr/bin/electron', env: { FIXTURE: '1' } }
   const paths = { coreBinaryPath: '/fixture/mihomo', geoFilesDir: '/fixture/files' }
   const { MihomoProcessManager } = load('src/main/core/MihomoProcessManager.ts', {
-    fs: { existsSync: () => true, readFileSync: () => 'tun: {enable: true, device: Qzyrium, auto-route: true}' },
+    fs: { existsSync: () => true },
+    'node:fs/promises': { readFile: async () => 'tun: {enable: true, device: Qzyrium, auto-route: true}' },
+    '../utils/linux-core-capabilities': { ensureLinuxCoreCapabilities: async binary => binary },
     child_process: { spawn: (...args) => { launch = args; return child }, execFile() {} },
     '../utils/paths': { getAppPaths: () => paths }, '../utils/logger': { logger },
     '../utils/network-watchdog': { networkWatchdog: { async trackCore() {} } }
@@ -332,6 +334,11 @@ async function verifyHotReload() {
   healthy = false
   await kernel.reloadConfig()
   assert.equal(restarts, 1, 'an unreachable controller falls back to a restart')
+  let idleRestarts = 0
+  kernel.isIdleCoreRunning = true
+  kernel.startIdleCoreInternal = async () => { idleRestarts++; state = 'running' }
+  await kernel.reloadConfig()
+  assert.equal(idleRestarts, 1, 'recovering a disconnected background core preserves its mode')
   let release
   kernel.lifecycle = new Promise(resolve => { release = resolve })
   const pending = kernel.reloadConfig()

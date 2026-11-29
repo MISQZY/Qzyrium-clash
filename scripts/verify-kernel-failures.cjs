@@ -86,11 +86,10 @@ async function verify() {
   const { KernelService } = load('src/main/services/KernelService.ts', {
     electron: {}, '../utils/logger': { logger: { error: text => logs.push(text) } }
   })
-  const kernel = Object.assign(Object.create(KernelService.prototype), {
-    failure: null, processManager: coreEvents, apiClient: api,
-    settingService: { getSettings: () => config }, broadcaster: (...args) => forwarded.push(args)
+  const kernel = new KernelService({ getSettings: () => config }, {}, {
+    processManager: coreEvents, apiClient: api
   })
-  kernel.setupListeners()
+  kernel.setBroadcaster((...args) => forwarded.push(args))
   coreEvents.emit('failure', { reason: 'watchdog', occurredAt: new Date().toISOString() })
   coreEvents.emit('state-change', 'error')
   assert.equal(kernel.getFailure().reason, 'watchdog')

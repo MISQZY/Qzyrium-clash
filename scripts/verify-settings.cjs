@@ -76,10 +76,17 @@ monitorApp.emit('child-process-gone', {}, { type: 'GPU', reason: 'launch-failed'
 monitorApp.emit('child-process-gone', {}, { type: 'Utility', reason: 'crashed', exitCode: 1 })
 assert.equal(warnings.length, 1)
 assert.match(warnings[0], /launch-failed.*7/)
-const graphicsBoot = startupAst.statements.find(statement =>
-  ts.isTryStatement(statement) && statement.getText(startupAst).includes('app.disableHardwareAcceleration()'))
-assert.ok(graphicsBoot, 'startup configures graphics before app.ready')
-const graphicsBootCode = ts.transpileModule(graphicsBoot.getText(startupAst), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+const graphicsBoot = startup.indexOf('applyBootRenderingSwitches()')
+assert.ok(graphicsBoot >= 0 && graphicsBoot < startup.indexOf('app.whenReady()'), 'startup configures graphics before app.ready')
+function runGraphicsBoot(app, readFileSync, argv = []) {
+  const { applyBootRenderingSwitches } = load('src/main/utils/boot-setup.ts', {
+    electron: { app },
+    'node:fs': { readFileSync },
+    '@shared/settings-config': { normalizeSettings },
+    '@shared/rendering-policy': { renderingSwitches }
+  }, { process: { platform: 'win32', argv } })
+  applyBootRenderingSwitches()
+}
 for (const [saved, expected] of [
   [null, false], ['{invalid', false], ['{}', false],
   ['null', false],
@@ -89,10 +96,8 @@ for (const [saved, expected] of [
   [JSON.stringify({ general: { lowMemoryMode: false, disableGpu: true } }), true]
 ]) {
   let disabled = false
-  vm.runInNewContext(graphicsBootCode, {
-    app: { getPath: () => 'test', disableHardwareAcceleration: () => { disabled = true } },
-    path, normalizeSettings, lowMemoryMode: false, readFileSync: () => { if (saved === null) throw new Error('ENOENT'); return saved }
-  })
+  runGraphicsBoot({ getPath: () => 'test', disableHardwareAcceleration: () => { disabled = true }, commandLine: { appendSwitch() {} } },
+    () => { if (saved === null) throw new Error('ENOENT'); return saved })
   assert.equal(disabled, expected, `GPU startup policy for ${saved}`)
 }
 for (const [saved, argv, expected] of [
@@ -103,11 +108,10 @@ for (const [saved, argv, expected] of [
   [null, ['--isolate-gpu'], true],
   [null, [], false]
 ]) {
-  const context = { app: { getPath: () => 'test', disableHardwareAcceleration() {} }, path, normalizeSettings,
-    process: { argv }, lowMemoryMode: false, isolateGpu: false,
-    readFileSync: () => { if (saved === null) throw new Error('ENOENT'); return saved } }
-  vm.runInNewContext(graphicsBootCode, context)
-  assert.equal(context.isolateGpu, expected, 'saved GPU isolation and CLI override must apply before ready')
+  const switches = []
+  runGraphicsBoot({ getPath: () => 'test', commandLine: { appendSwitch: name => switches.push(name) } },
+    () => { if (saved === null) throw new Error('ENOENT'); return saved }, argv)
+  assert.equal(!switches.includes('in-process-gpu'), expected, 'saved GPU isolation and CLI override must apply before ready')
 }
 const recoveredGraphics = JSON.stringify({ general: { isolateGpu: true, lowMemoryMode: true, disableGpu: true } })
 for (const [primary, backup, recovered] of [
@@ -121,17 +125,18 @@ for (const [primary, backup, recovered] of [
 ]) {
   let disabled = false
   const reads = []
-  const context = { app: { getPath: () => 'test', disableHardwareAcceleration: () => { disabled = true } },
-    path, normalizeSettings, process: { argv: [] }, lowMemoryMode: false, isolateGpu: false,
-    readFileSync: filename => {
+  const switches = []
+  runGraphicsBoot({
+    getPath: () => 'test', disableHardwareAcceleration: () => { disabled = true },
+    commandLine: { appendSwitch: (name, value) => switches.push([name, value]) }
+  }, filename => {
       reads.push(path.basename(filename))
       const saved = filename.endsWith('.bak') ? backup : primary
       if (saved === null) throw new Error('ENOENT')
       return saved
-    } }
-  vm.runInNewContext(graphicsBootCode, context)
-  assert.equal(context.isolateGpu, recovered, 'GPU isolation must match the valid settings selected by recovery')
-  assert.equal(context.lowMemoryMode, recovered)
+  })
+  assert.deepEqual(switches.slice(0, -1), renderingSwitches('win32', recovered, recovered),
+    'graphics switches must match the valid settings selected by recovery')
   assert.equal(disabled, recovered, 'hardware acceleration policy must recover with the other graphics preferences')
   if (primary === '{}') assert.deepEqual(reads, ['settings.json'], 'valid primary settings take precedence over backup')
 }

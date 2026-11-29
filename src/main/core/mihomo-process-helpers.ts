@@ -14,11 +14,11 @@ export function terminateChildProcess(
         ['/pid', String(child.pid), '/t', '/f'],
         { windowsHide: true },
         (error) => {
-          if (!force && error && isCurrentChild()) child.kill()
+          if (error && isCurrentChild()) child.kill()
         }
       )
     } catch {
-      if (!force) child.kill()
+      if (isCurrentChild()) child.kill()
     }
     return
   }
