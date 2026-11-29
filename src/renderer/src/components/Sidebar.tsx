@@ -26,10 +26,10 @@ interface SidebarProps {
 
 function SidebarHint({ label, open, position = 'left', children }: { label: string; open: boolean; position?: SidebarPosition; children: ReactElement }) {
   const [isOpen, setIsOpen] = useState(false)
-  if (open) return children
+  if (open && isOpen) setIsOpen(false)
   const tooltipSide = position === 'right' ? 'left' : position === 'top' ? 'bottom' : position === 'bottom' ? 'top' : 'right'
   return (
-    <Tooltip.Root open={isOpen} onOpenChange={setIsOpen}>
+    <Tooltip.Root open={!open && isOpen} onOpenChange={(nextOpen) => setIsOpen(!open && nextOpen)}>
       <Tooltip.Trigger asChild onClick={() => setIsOpen(false)}>
         {children}
       </Tooltip.Trigger>
@@ -71,7 +71,7 @@ export const Sidebar = memo(function Sidebar({ position = 'left', activeTab, onS
             aria-controls="app-sidebar"
           >
             <ToggleIcon className="size-4 shrink-0" />
-            <span className="sidebar-label truncate">{t(open ? 'collapse' : 'expand')}</span>
+            <span className="sidebar-label truncate">{t('collapse')}</span>
           </button>
         </SidebarHint>
       </div>
