@@ -271,8 +271,12 @@ export class KernelService implements BaseService {
           sysProxy: { ...settings.sysProxy, enable: false }
         }
         const paths = getAppPaths()
-        await installGeoResources(paths)
-        const activeProfile = await this.configBuilder.build(idleSettings, false, undefined, false).catch(error => { throw this.reportFailure(error, 'configuration') })
+        const [, activeProfile] = await Promise.all([
+          installGeoResources(paths),
+          this.configBuilder.build(idleSettings, false, undefined, false).catch(error => {
+            throw this.reportFailure(error, 'configuration')
+          })
+        ])
         this.apiClient.reconfigure(
           '127.0.0.1',
           settings.kernel.controllerPort,
@@ -370,7 +374,7 @@ export class KernelService implements BaseService {
     this.restartScheduler.markStopRequested()
     this.invalidateGlobe()
     if (this.processManager?.getState?.() === 'starting') {
-      void this.processManager.stop().catch(() => {})
+      this.processManager?.cancelPendingStart?.()
     }
     return this.enqueueLifecycle(() => this.stopCore())
   }
