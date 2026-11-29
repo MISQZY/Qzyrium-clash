@@ -8,6 +8,8 @@
   "destination": "Destination",
   "networkApp": "Network / App",
   "transfer": "Transfer",
+  "download": "Download",
+  "upload": "Upload",
   "route": "Route",
   "actions": "Actions",
   "unknownHost": "Unknown host",
