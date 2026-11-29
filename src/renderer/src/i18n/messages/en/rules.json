@@ -44,7 +44,7 @@
   "noConfiguredApps": "No applications configured yet",
   "activeProcesses": "From connections",
   "addCustomApp": "Add application",
-  "appNamePlaceholder": "For example, discord.exe",
+  "appNamePlaceholder": "Process name or path",
   "add": "Add",
   "profileRoutingHint": "Other traffic follows profile rules.",
   "activeProcessesHint": "Click an application to add it with the route selected above.",

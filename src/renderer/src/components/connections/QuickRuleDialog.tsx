@@ -124,7 +124,7 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
 
   return (
     <Dialog open={open} onOpenChange={(value) => { if (!saving) onOpenChange(value) }}>
-      <DialogContent className="max-w-lg p-0 gap-0 rounded-2xl flex flex-col max-h-[85dvh] overflow-hidden">
+      <DialogContent className="max-w-lg p-0 gap-0 flex flex-col max-h-[85dvh] overflow-hidden">
         <DialogHeader className="p-4 pr-12 border-b border-border/60 shrink-0 text-left">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="size-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -178,7 +178,7 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
           {error && <p role="alert" className="text-xs text-destructive bg-destructive/10 p-2 rounded-md">{error}</p>}
         </div>
 
-        <DialogFooter className="p-4 bg-muted/20 flex-row justify-between sm:justify-between shrink-0">
+        <DialogFooter className="p-4 border-t border-border/60 bg-muted/15 flex-row justify-between sm:justify-between shrink-0">
           <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={saving}>{common('close')}</Button>
           <Button type="button" size="sm" onClick={handleSave} disabled={saving || !activeProfile || !valid} className="gap-1.5">
             {saving && <LoaderCircle className="size-3.5 animate-spin" />}{t('createRule')}
