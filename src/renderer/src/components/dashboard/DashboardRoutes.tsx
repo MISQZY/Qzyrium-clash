@@ -6,6 +6,7 @@ import type { GlobeLocations } from '@shared/geo'
 import { useLocale, useTranslations } from '../../i18n'
 import { useConnections, useProxies, useRules } from '../../stores/useAppStore'
 import { connectionRoutes, type GlobeRoute } from '../../lib/globe'
+import { GlobeLoadingPlaceholder } from '../globe/GlobeLoadingPlaceholder'
 
 const ConnectionGlobe = lazy(() => import('../ConnectionGlobe').then(module => ({ default: module.ConnectionGlobe })))
 
@@ -126,7 +127,7 @@ function useDashboardRoutes() {
 export function DashboardGlobe({ running }: { running: boolean }) {
   const { routes, pendingNodes } = useDashboardRoutes()
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<GlobeLoadingPlaceholder standalone />}>
       <ConnectionGlobe running={running} routes={routes} pendingNodes={pendingNodes} />
     </Suspense>
   )

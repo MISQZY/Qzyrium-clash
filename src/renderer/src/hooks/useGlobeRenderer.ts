@@ -25,6 +25,7 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
   const ignitionStart = useRef(0)
   const invalidate = useRef(() => {})
   const [projectedGeometry, setProjected] = useState<ProjectedRoute[]>([])
+  const [surfaceReady, setSurfaceReady] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
 
   // Detect running transition to trigger smooth 950ms globe ignition light-up
@@ -275,6 +276,7 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     void landPoints().then((points) => {
       if (disposed) return
       surface.current = points
+      setSurfaceReady(true)
       setProjected(projectRoutes(routesRef.current, { ...renderedCamera.current }, viewport.current, points))
       schedule()
     }).catch(() => {})
@@ -368,5 +370,5 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     })
   }, [projectedGeometry, routes])
 
-  return { hostRef, sceneRef, camera, renderedCamera, viewport, projected, unavailable, invalidate, velocity }
+  return { hostRef, sceneRef, camera, renderedCamera, viewport, projected, surfaceReady, unavailable, invalidate, velocity }
 }
