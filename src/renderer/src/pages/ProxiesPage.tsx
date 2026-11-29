@@ -6,7 +6,7 @@ import { useTranslations } from '../i18n'
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { AlertCircle, ArrowUpDown, CheckCircle2, ChevronsUpDown } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
-import { LatencyIcon } from '../lib/icons'
+import { LatencyIcon, ProxiesIcon } from '../lib/icons'
 import { isProxyGroup, type ProxyGroup, type ProxyNode, type MihomoRule } from '@shared/mihomo'
 import type { TunnelMode } from '@shared/types'
 import { Button } from '../components/ui/button'
@@ -294,13 +294,21 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
             protocolsHidden={protocolsHidden} />)}
         </div>
       ) : groupNames.length > 0 ? (
-        <p className="empty-state">{t('noProxyNodesMatchYourSearch')}</p>
+        <Card className="page-scroll-fill min-h-40 p-8 text-center flex flex-col items-center justify-center gap-3 border-dashed">
+          <div className="size-12 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground">
+            <ProxiesIcon className="size-6" />
+          </div>
+          <p className="text-xs text-muted-foreground">{t('noProxyNodesMatchYourSearch')}</p>
+        </Card>
       ) : (
-        <Card className="p-12 text-center flex flex-col items-center justify-center">
+        <Card className="page-scroll-fill min-h-40 p-8 text-center flex flex-col items-center justify-center gap-3 border-dashed">
+          <div className="size-12 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground">
+            <ProxiesIcon className="size-6" />
+          </div>
           <span className="text-sm font-medium text-foreground">
             {t('noProxyNodesAvailable')}
           </span>
-          <span className="text-xs text-muted-foreground mt-1">
+          <span className="text-xs text-muted-foreground">
             {t('importASubscriptionInTheProfilesTabToPopulateProxyNodes')}
           </span>
         </Card>
