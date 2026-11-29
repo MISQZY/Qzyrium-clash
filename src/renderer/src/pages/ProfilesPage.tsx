@@ -101,14 +101,13 @@ export const ProfilesPage: React.FC<ProfilesPageProps> = ({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="icon"
             onClick={toggleViewMode}
-            className="gap-1.5 cursor-pointer"
+            className="cursor-pointer"
             title={viewMode === 'list' ? t('viewModeCardsTooltip') : t('viewModeListTooltip')}
             aria-label={viewMode === 'list' ? t('viewModeCardsTooltip') : t('viewModeListTooltip')}
           >
             {viewMode === 'list' ? <LayoutGrid className="size-3.5" /> : <LayoutList className="size-3.5" />}
-            <span className="hidden sm:inline">{viewMode === 'list' ? t('viewModeCards') : t('viewModeList')}</span>
           </Button>
 
           <Button
