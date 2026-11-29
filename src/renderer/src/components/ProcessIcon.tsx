@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Globe, Terminal, Share2, AppWindow, Settings } from 'lucide-react'
 import druseSvg from '../assets/brand/druse.svg'
 import { extractProcessName } from '../lib/connections'
+import { AsyncIcon } from './AsyncIcon'
 
 export function getAppCategoryIcon(processName: string) {
   const lower = processName.toLowerCase()
@@ -103,6 +104,7 @@ function FileProcessIcon({ processPath, name, className, fallbackClassName }: {
     ? clientIconCache.has(processPath) ? clientIconCache.get(processPath) || null
       : loadedIcon?.path === processPath ? loadedIcon.url : null
     : null
+  const pending = Boolean(processPath && !iconUrl && loadedIcon?.path !== processPath && window.api?.app?.getProcessIcon)
 
   useEffect(() => {
     if (!processPath || !window.api?.app?.getProcessIcon) return
@@ -113,12 +115,12 @@ function FileProcessIcon({ processPath, name, className, fallbackClassName }: {
     let active = true
     window.api.app.getProcessIcon(processPath).then((url) => {
       if (active) {
-        if (url) {
-          setClientIcon(processPath, url)
-          setLoadedIcon({ path: processPath, url })
-        }
+        if (url) setClientIcon(processPath, url)
+        setLoadedIcon({ path: processPath, url: url ?? '' })
       }
-    }).catch(() => {})
+    }).catch(() => {
+      if (active) setLoadedIcon({ path: processPath, url: '' })
+    })
     return () => {
       active = false
     }
@@ -126,20 +128,11 @@ function FileProcessIcon({ processPath, name, className, fallbackClassName }: {
 
   const FallbackIcon = getAppCategoryIcon(name)
 
-  if (iconUrl) {
-    return (
-      <img
-        src={iconUrl}
-        alt={name}
-        className={`${className} object-contain rounded-xs select-none`}
-        onError={() => {
-          clientIconCache.delete(processPath || '')
-          setLoadedIcon({ path: processPath || '', url: '' })
-        }}
-      />
-    )
-  }
-
-  return <FallbackIcon className={fallbackClassName} />
+  return <AsyncIcon src={iconUrl || undefined} alt={name} pending={pending}
+    className={`${className} rounded-xs select-none`} fallback={<FallbackIcon className={fallbackClassName} />}
+    onError={() => {
+      clientIconCache.delete(processPath || '')
+      setLoadedIcon({ path: processPath || '', url: '' })
+    }} />
 }
 
