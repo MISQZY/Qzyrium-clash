@@ -1296,6 +1296,10 @@ input, textarea, pre { user-select: text; }
   }
 }
 
+@keyframes dropdown-menu-out {
+  to { opacity: 0; }
+}
+
 @keyframes tooltip-fade-in {
   from {
     opacity: 0;
@@ -1319,8 +1323,12 @@ input, textarea, pre { user-select: text; }
   animation: alert-fade-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-dropdown-in {
-  animation: dropdown-menu-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+@media (prefers-reduced-motion: no-preference) {
+  .menu-popup[data-state=open] { animation: dropdown-menu-in 160ms var(--ease-ui) both; }
+  .menu-popup[data-state=closed] {
+    animation: dropdown-menu-out 110ms ease-out forwards;
+    interactivity: inert;
+  }
 }
 
 [role="alert"]:not(.animate-toast-bottom):not(.animate-toast-top) {
@@ -1336,7 +1344,6 @@ input, textarea, pre { user-select: text; }
   .animate-toast-bottom,
   .animate-toast-top,
   .animate-alert-in,
-  .animate-dropdown-in,
   .sidebar-tooltip,
   [role="alert"] {
     animation: none !important;
