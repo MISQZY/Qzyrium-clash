@@ -1,12 +1,11 @@
-import { execFileSync, execFile } from 'child_process'
-import { randomUUID } from 'node:crypto'
+import { execFileSync } from 'child_process'
 import path from 'path'
-import os from 'os'
-import { writeFileSync, unlinkSync, existsSync } from 'fs'
+import { existsSync } from 'fs'
 import { app } from 'electron'
 import { logger } from './logger'
 import { checkElevateTask, tryRunElevateTask } from './elevate-task'
 import { getSystemBinary } from './system-binaries'
+import { runElevatedViaWscript } from './wscript-elevation'
 
 let cachedElevated: boolean | null = null
 
@@ -100,57 +99,24 @@ export function restartAsAdmin(): Promise<boolean> {
       }
 
       // Native UAC elevation via Windows Script Host (prompts UAC for the executable itself, not PowerShell)
-      const tempDir = (typeof electronApp.getPath === 'function' && electronApp.getPath('temp')) || process.env?.TEMP || os.tmpdir()
-      const vbsPath = path.join(tempDir, `elevate_${process.pid}_${randomUUID()}.vbs`)
-      // eslint-disable-next-line no-control-regex
-      const sanitizeArg = (a: string) => a.replace(/[\x00-\x1f\x7f]/g, '')
-      const cleanArgs = args.map(sanitizeArg).filter((a: string) => a.length > 0)
-      const escapedTarget = sanitizeArg(execPath).replace(/"/g, '""')
-      const escapedDir = sanitizeArg(workingDir).replace(/"/g, '""')
-      const escapedArgs = cleanArgs
-        .map((a: string) => {
-          const esc = a.replace(/"/g, '""')
-          return /[\s"]/.test(a) ? `""${esc}""` : esc
-        })
-        .join(' ')
-
-      const vbsScript = `On Error Resume Next\nSet s = CreateObject("Shell.Application")\ns.ShellExecute "${escapedTarget}", "${escapedArgs}", "${escapedDir}", "runas", 1\nIf Err.Number <> 0 Then\n  WScript.Quit Err.Number\nEnd If\n`
-
-      try {
-        writeFileSync(vbsPath, vbsScript, { encoding: 'utf8', flag: 'wx' })
-      } catch (writeErr) {
-        logger.error('Failed to create elevation script', writeErr)
-        if (typeof electronApp.requestSingleInstanceLock === 'function') {
-          electronApp.requestSingleInstanceLock()
-        }
-        resolve(false)
-        return
-      }
-
-      execFile(
-        getSystemBinary('wscript.exe'),
-        ['//nologo', vbsPath],
-        { windowsHide: true },
-        (err) => {
-          try { unlinkSync(vbsPath) } catch { /* ignore */ }
-          if (err) {
-            const exitCode = (err as { code?: number | string }).code
-            if (exitCode === 1223 || exitCode === '1223' || (typeof err.message === 'string' && err.message.includes('1223'))) {
-              logger.info('User cancelled UAC elevation prompt')
-            } else {
-              logger.warn(`Failed to relaunch process as Administrator: ${String(err)}`)
-            }
-            if (typeof electronApp.requestSingleInstanceLock === 'function') {
-              electronApp.requestSingleInstanceLock()
-            }
-            resolve(false)
-            return
-          }
-
+      void runElevatedViaWscript({ target: execPath, args, workingDir, windowStyle: 1 })
+        .then(() => {
           electronApp.exit(0)
           resolve(true)
-        }
-      )
+        })
+        .catch((err: unknown) => {
+          const exitCode = (err as { code?: number | string })?.code
+          const message = err instanceof Error ? err.message : String(err)
+          if (exitCode === 1223 || exitCode === '1223' || message.includes('1223')) {
+            logger.info('User cancelled UAC elevation prompt')
+          } else {
+            logger.warn(`Failed to relaunch process as Administrator: ${String(err)}`)
+          }
+          if (typeof electronApp.requestSingleInstanceLock === 'function') {
+            electronApp.requestSingleInstanceLock()
+          }
+          resolve(false)
+        })
     } catch (err) {
       if (app && typeof app.requestSingleInstanceLock === 'function') {
         app.requestSingleInstanceLock()

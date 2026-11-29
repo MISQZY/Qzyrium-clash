@@ -9,6 +9,7 @@ import { isProcessElevated } from './elevation'
 import { clearElevationState, rememberElevation } from './elevation-state'
 import { logger } from './logger'
 import { getSystemBinary } from './system-binaries'
+import { runElevatedViaWscript } from './wscript-elevation'
 
 export const AUTOSTART_TASK_NAME = 'Qzyrium-clash-autostart'
 
@@ -73,22 +74,8 @@ async function runSchtasks(args: string[], allowElevation = false): Promise<stri
   if (!allowElevation || isProcessElevated()) {
     return runCommand(schtasks, args)
   }
-  const tempDir = (typeof app.getPath === 'function' && app.getPath('temp')) || process.env?.TEMP || os.tmpdir()
-  const vbsPath = path.join(tempDir, `.qzyrium-schtasks-${randomUUID()}.vbs`)
-  const escapedTarget = schtasks.replace(/"/g, '""')
-  const escapedArgs = args
-    .map((arg) => {
-      const esc = arg.replace(/"/g, '""')
-      return /[\s"]/.test(arg) ? `""${esc}""` : esc
-    })
-    .join(' ')
-  const vbsScript = `On Error Resume Next\nSet s = CreateObject("Shell.Application")\ns.ShellExecute "${escapedTarget}", "${escapedArgs}", "", "runas", 0\nIf Err.Number <> 0 Then\n  WScript.Quit Err.Number\nEnd If\n`
-  writeFileSync(vbsPath, vbsScript, { encoding: 'utf8', flag: 'wx' })
-  try {
-    return await runCommand(getSystemBinary('wscript.exe'), ['//nologo', vbsPath], 30000)
-  } finally {
-    try { unlinkSync(vbsPath) } catch { /* ignore */ }
-  }
+  await runElevatedViaWscript({ target: schtasks, args, windowStyle: 0, timeout: 30000 })
+  return ''
 }
 
 async function ensureAutostartTask(): Promise<void> {

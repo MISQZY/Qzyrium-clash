@@ -94,7 +94,8 @@ async function verify() {
       }
     } }
   }
-  const runtime = { platform: 'win32', execPath: 'D:\\Programm\\Tools\\Qzyrium-clash\\Qzyrium-clash.exe', env: { SystemRoot: 'C:\\Windows' } }
+  const runtime = { platform: 'win32', execPath: 'D:\\Programm\\Tools\\Qzyrium-clash\\Qzyrium-clash.exe', env: { SystemRoot: 'C:\\Windows' }, pid: 123 }
+  deps['./wscript-elevation'] = load('src/main/utils/wscript-elevation.ts', deps, runtime)
   const { applyWindowsStartup, removeLegacyStartupTasks } = load('src/main/utils/windows-startup.ts', deps, runtime)
   deletedTasks.length = 0
   await applyWindowsStartup({ autoStart: true, autoStartAsAdmin: true })

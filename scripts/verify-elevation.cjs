@@ -181,20 +181,31 @@ async function verifyPortableUac() {
   const code = ts.transpileModule(fs.readFileSync('src/main/utils/elevation.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true }
   }).outputText
+  const wscriptExports = {}
+  const wscriptCode = ts.transpileModule(fs.readFileSync('src/main/utils/wscript-elevation.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true }
+  }).outputText
   const dependencies = {
     electron: { app }, path, os,
     fs: { writeFileSync() {}, unlinkSync() {} },
+    'node:fs': { writeFileSync() {}, unlinkSync() {} },
     './logger': { logger: { warn() {}, info() {}, error() {} } },
     './elevate-task': { checkElevateTask: () => false, tryRunElevateTask: () => false },
     './system-binaries': { getSystemBinary: name => path.join('C:\\Windows\\System32', name) },
     './executable-security': { assertTrustedInstallation() { throw new Error('Writable portable installation') } },
     child_process: { execFile(_file, args, options, callback) {
       invocations.push({ args, options }); callback(null)
-    } }
+    } },
+    'node:child_process': { execFile(_file, args, options, callback) {
+      invocations.push({ args, options }); callback(null)
+    } },
+    './wscript-elevation': wscriptExports
   }
-  new Function('exports', 'require', 'process', code)(api, name => dependencies[name] ?? require(name), {
+  const elevationRuntime = {
     platform: 'win32', execPath: 'D:\\portable\\Qzyrium-clash.exe', argv: ['app.exe'], pid: 123, env: {}
-  })
+  }
+  new Function('exports', 'require', 'process', wscriptCode)(wscriptExports, name => dependencies[name] ?? require(name), elevationRuntime)
+  new Function('exports', 'require', 'process', code)(api, name => dependencies[name] ?? require(name), elevationRuntime)
   assert.equal(await api.restartAsAdmin(), true, 'Writable portable apps may request explicit UAC consent')
   assert.equal(invocations.length, 1)
   assert.equal(exited, true)
