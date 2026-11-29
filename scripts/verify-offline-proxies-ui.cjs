@@ -39,7 +39,7 @@ if (process.type === 'renderer') {
       await waitFor(`document.querySelector('[aria-label="Proxy groups"]')`)
       await evaluate(`document.querySelector('[aria-label="Proxy groups"]').click()`)
       await waitFor(`document.querySelectorAll('button[aria-label^="Select Node"]').length > 1`)
-      assert.ok(await evaluate(`document.querySelector('.page-viewport').textContent.includes('VPN is off')`))
+      assert.ok(await evaluate(`Boolean(document.querySelector('.page-viewport button[aria-label*="VPN is off"]'))`))
       assert.equal(await evaluate(`Array.from(document.querySelectorAll('.page-viewport button')).find(button => Array.from(button.querySelectorAll('span:not([aria-hidden="true"])')).some(label => label.textContent.trim() === 'Test Latency')).disabled`), false)
       const target = await evaluate(`document.querySelectorAll('button[aria-label^="Select Node"]')[1].getAttribute('aria-label')`)
       await evaluate(`document.querySelectorAll('button[aria-label^="Select Node"]')[1].click()`)
