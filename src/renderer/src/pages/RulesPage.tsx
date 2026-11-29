@@ -1,4 +1,4 @@
-import { NativeSelect } from '../components/ui/native-select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { useTranslations } from '../i18n'
 import React, { useMemo, useState } from 'react'
 import { RefreshCw, Search, Sliders } from 'lucide-react'
@@ -104,22 +104,25 @@ export function RulesPage({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <NativeSelect
-            aria-label={t('ruleType')}
+          <Select
             value={type}
-            onChange={(event) => {
-              setType(event.target.value)
+            onValueChange={(value) => {
+              setType(value)
               setPage(0)
             }}
-            className="h-8"
           >
-            <option value="all">{t('allTypes')}</option>
-            {types.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger aria-label={t('ruleType')} className="h-8 min-w-[130px] text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="text-xs">{t('allTypes')}</SelectItem>
+              {types.map((item) => (
+                <SelectItem key={item} value={item} className="text-xs">
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

@@ -1,4 +1,3 @@
-import { NativeSelect } from '../ui/native-select'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { type ConnectionProtocol, type ConnectionSort } from '../../lib/connection-selectors'
 import { useTranslations } from '../../i18n'
@@ -124,16 +123,16 @@ export function ConnectionFilters({
           </Select>
 
           {/* Sort selector */}
-          <NativeSelect
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as ConnectionSort)}
-            aria-label={t('sortBy')}
-            className="h-8"
-          >
-            <option value="traffic">{t('sortByTraffic')}</option>
-            <option value="time">{t('sortByTime')}</option>
-            <option value="process">{t('sortByProcess')}</option>
-          </NativeSelect>
+          <Select value={sortBy} onValueChange={(value) => setSortBy(value as ConnectionSort)}>
+            <SelectTrigger aria-label={t('sortBy')} className="h-8 min-w-[130px] text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="traffic" className="text-xs">{t('sortByTraffic')}</SelectItem>
+              <SelectItem value="time" className="text-xs">{t('sortByTime')}</SelectItem>
+              <SelectItem value="process" className="text-xs">{t('sortByProcess')}</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
     </div>
