@@ -2,17 +2,18 @@ import { PageContent } from './pages/PageContent'
 import { I18nProvider, useTranslations } from './i18n'
 import { selectedLocalization } from '@shared/custom-localization'
 import type { TunnelMode } from '@shared/types'
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { Suspense, lazy, useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react'
 import { ProfilesIcon } from './lib/icons'
 import { createPortal } from 'react-dom'
 import { ToastNotification } from './components/ToastNotification'
 import { Button } from './components/ui/button'
 import { TitleBar } from './components/TitleBar'
-import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { TourProvider } from './providers/TourProvider'
-import { TourOverlay } from './components/TourOverlay'
 import { UpdaterProvider } from './providers/UpdaterProvider'
+
+const WhatsNewDialog = lazy(() => import('./components/WhatsNewDialog').then(module => ({ default: module.WhatsNewDialog })))
+const TourOverlay = lazy(() => import('./components/TourOverlay').then(module => ({ default: module.TourOverlay })))
 import { Sidebar } from './components/Sidebar'
 import { SmartClipboardBanner } from './components/SmartClipboardBanner'
 import { AppStoreProvider, useNavigation, useKernel, useSettings, useProfiles } from './stores/useAppStore'
@@ -54,7 +55,7 @@ function AppContent() {
   return (
     <I18nProvider locale={settings.general.language} custom={selectedLocalization(settings.general)}>
       <CustomThemesProvider>
-        <UpdaterProvider><TourProvider><Workspace /><TourOverlay /></TourProvider></UpdaterProvider>
+        <UpdaterProvider><TourProvider><Workspace /><Suspense fallback={null}><TourOverlay /></Suspense></TourProvider></UpdaterProvider>
       </CustomThemesProvider>
     </I18nProvider>
   )
@@ -190,7 +191,7 @@ function Workspace() {
 
   return <div className="app-shell">
     <TitleBar />
-    <WhatsNewDialog />
+    <Suspense fallback={null}><WhatsNewDialog /></Suspense>
     <div className={cn(
       'app-workspace',
       sidebarPosition === 'right' && 'flex-row-reverse',
