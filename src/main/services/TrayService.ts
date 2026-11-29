@@ -1,6 +1,7 @@
 import type { NetworkModeController } from './NetworkModeController'
-import { app, Menu, nativeImage, Tray, NativeImage, Notification } from 'electron'
+import { app, Menu, nativeImage, Tray, NativeImage, Notification, screen, type Rectangle } from 'electron'
 import path from 'path'
+import { platform } from 'node:process'
 import { BaseService } from './BaseService'
 import { KernelService } from './KernelService'
 import { SysProxyService } from './SysProxyService'
@@ -10,11 +11,11 @@ import type { ProfileService } from './ProfileService'
 import { nativeMessages } from '@shared/localization'
 import { getVpnStatus, type VpnStatus } from '@shared/vpn-status'
 import { IPC_CHANNELS } from '@shared/ipc'
+import { supportsTrayHoverWindow } from '@shared/tray-popup'
 import { createTrayIcon } from '../utils/tray-icon'
 import type { ProxyNode } from '@shared/mihomo'
-import type { TunnelMode } from '@shared/types'
+import type { RoutingType, TrafficStats, TunnelMode } from '@shared/types'
 import { formatBytes } from '@shared/format'
-import type { TrafficStats } from '@shared/types'
 import { activateProfile } from '../utils/activate-profile'
 import { buildTrayContextMenu } from './TrayMenuBuilder'
 
@@ -27,6 +28,7 @@ export class TrayService implements BaseService {
   private cachedProxies: Record<string, ProxyNode> = {}
   private isRefreshingProxies = false
   private traffic = { up: 0, down: 0, totalUp: 0, totalDown: 0 }
+  private trayHoverTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
     windowService: WindowService,
@@ -49,6 +51,8 @@ export class TrayService implements BaseService {
   }
 
   async dispose(): Promise<void> {
+    this.clearTrayHoverTimer()
+    this.windowService.hideTrayWindow?.()
     if (this.tray) {
       this.tray.destroy()
       this.tray = null
@@ -88,8 +92,48 @@ export class TrayService implements BaseService {
     }
   }
 
+  private isTrayWindowHoverEnabled(): boolean {
+    return supportsTrayHoverWindow(platform) && this.settingService.getSettings().general?.trayHoverMode === 'window'
+  }
+
+  private clearTrayHoverTimer(): void {
+    if (this.trayHoverTimer) {
+      clearTimeout(this.trayHoverTimer)
+      this.trayHoverTimer = null
+    }
+  }
+
+  private isCursorInsideRect(point: { x: number; y: number }, rect: Rectangle, padding: number): boolean {
+    if (rect.width <= 0 || rect.height <= 0) return false
+    return (
+      point.x >= rect.x - padding &&
+      point.x <= rect.x + rect.width + padding &&
+      point.y >= rect.y - padding &&
+      point.y <= rect.y + rect.height + padding
+    )
+  }
+
+  private trackTrayHover(trayBounds: Rectangle): void {
+    this.trayHoverTimer = setTimeout(() => {
+      this.trayHoverTimer = null
+      const trayWin = this.windowService.getTrayWindow?.()
+      if (!trayWin || trayWin.isDestroyed()) return
+      const cursor = screen.getCursorScreenPoint()
+      if (this.isTrayWindowHoverEnabled() && (this.isCursorInsideRect(cursor, trayBounds, 12) ||
+          (trayWin.isVisible() && this.isCursorInsideRect(cursor, trayWin.getBounds(), 12)))) {
+        this.trackTrayHover(trayBounds)
+        return
+      }
+      this.windowService.hideTrayWindow?.()
+    }, 200)
+  }
+
   private updateToolTip(): void {
     if (!this.tray) return
+    if (this.isTrayWindowHoverEnabled()) {
+      this.tray.setToolTip('')
+      return
+    }
     const coreStatus = this.kernelService.getStatus()
     const settings = this.settingService.getSettings()
     const messages = nativeMessages(settings.general)
@@ -145,10 +189,9 @@ export class TrayService implements BaseService {
     }
   }
 
-  private async setRoutingMode(mode: TunnelMode): Promise<void> {
+  async setRoutingMode(mode: TunnelMode): Promise<void> {
     try {
       await this.commands.setRoutingMode(mode)
-      this.windowService.broadcast?.(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, null)
       if (this.kernelService.getStatus() === 'running') {
         await this.refreshProxies()
       }
@@ -174,7 +217,7 @@ export class TrayService implements BaseService {
     }
   }
 
-  private async setRoutingType(type: 'off' | 'sysproxy' | 'tun'): Promise<void> {
+  async setRoutingType(type: RoutingType): Promise<void> {
     try {
       if (type === 'tun') {
         if (typeof this.commands.setTunEnabled === 'function') {
@@ -193,7 +236,6 @@ export class TrayService implements BaseService {
           await this.commands.setSystemProxy(false)
         }
       }
-      this.windowService.broadcast?.(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, null)
     } catch (err) {
       console.error(`Failed to set routing type to ${type}:`, err)
       const settings = this.settingService.getSettings()
@@ -226,13 +268,27 @@ export class TrayService implements BaseService {
       this.statusIcons[status] = createTrayIcon(icon, status)
     }
     this.tray = new Tray(this.statusIcons.off!)
-    this.tray.setToolTip('Qzyrium-clash')
+    this.tray.setToolTip(this.isTrayWindowHoverEnabled() ? '' : 'Qzyrium-clash')
 
     this.tray.on('click', () => {
+      this.windowService.hideTrayWindow?.()
       this.windowService.show()
     })
     this.tray.on('double-click', () => {
+      this.windowService.hideTrayWindow?.()
       this.windowService.show()
+    })
+    this.tray.on('right-click', () => {
+      this.windowService.hideTrayWindow?.()
+    })
+    this.tray.on('mouse-enter', () => {
+      if (!this.isTrayWindowHoverEnabled() || this.trayHoverTimer !== null) return
+      const cursor = screen.getCursorScreenPoint()
+      const trayBounds = this.tray?.getBounds()
+      const bounds = trayBounds?.width && trayBounds.height ? trayBounds : { ...cursor, width: 1, height: 1 }
+      if (!this.isCursorInsideRect(cursor, bounds, 0)) return
+      this.trackTrayHover(bounds)
+      void this.windowService.showTrayWindow?.(bounds)
     })
 
     this.updateContextMenu()
@@ -260,6 +316,10 @@ export class TrayService implements BaseService {
 
     if (coreStatus !== 'running') {
       this.traffic = { up: 0, down: 0, totalUp: 0, totalDown: 0 }
+    }
+    if (!this.isTrayWindowHoverEnabled()) {
+      this.clearTrayHoverTimer()
+      this.windowService.hideTrayWindow?.()
     }
     this.updateToolTip()
 

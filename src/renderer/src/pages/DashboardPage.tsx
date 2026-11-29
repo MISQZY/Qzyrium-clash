@@ -1,5 +1,5 @@
 import { useTranslations } from '../i18n'
-import { ExternalLink, LoaderCircle, Power } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { SupportIcon } from '../lib/icons'
 import type { CoreState } from '@shared/types'
 import type { ProfileItem } from '@shared/profile'
@@ -7,6 +7,7 @@ import type { AppConfig } from '@shared/app-config'
 import type { SysProxyStatus } from '@shared/ipc'
 import type { NavTab } from '../lib/navigation'
 import { Button } from '../components/ui/button'
+import { CorePowerIcon } from '../components/CorePowerIcon'
 import { SessionDuration } from '../components/dashboard/SessionDuration'
 import { DashboardTrafficMetrics, DashboardQuota } from '../components/dashboard/DashboardTraffic'
 import { DashboardRoutesProvider, DashboardGlobe, DashboardMapNotes } from '../components/dashboard/DashboardRoutes'
@@ -90,7 +91,7 @@ export function DashboardPage({
                 aria-pressed={running}
                 aria-busy={switching}
               >
-                {switching ? <LoaderCircle className="size-12 animate-spin" aria-hidden="true" /> : <Power className="size-12" strokeWidth={1.8} aria-hidden="true" />}
+                <CorePowerIcon pending={switching} className="size-12" />
               </button>
               <div className={`overview-duration-slot${running ? '' : ' invisible'}`} aria-hidden={!running}>
                 <SessionDuration startedAt={sessionStartedAt} running={running} ariaLabel={t('sessionDuration')} />

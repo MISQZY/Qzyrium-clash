@@ -1,6 +1,7 @@
 export type CoreState = 'stopped' | 'starting' | 'running' | 'error'
 
 export type TunnelMode = 'rule' | 'global' | 'direct'
+export type RoutingType = 'off' | 'sysproxy' | 'tun'
 
 export type LogLevel = 'debug' | 'info' | 'warning' | 'error' | 'silent'
 

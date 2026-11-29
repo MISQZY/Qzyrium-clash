@@ -3,6 +3,7 @@ import { validateIpcArguments } from './argument-validation'
 
 interface RendererSource {
   getMainWindow(): BrowserWindow | null
+  getTrayWindow?: () => BrowserWindow | null
   getRendererUrl(): string
 }
 
@@ -22,9 +23,12 @@ export function createTrustedRegistrar(ipc: Pick<IpcMain, 'handle'>, source: Ren
   return function handle<Args extends unknown[], Result>(channel: string,
     callback: (event: IpcMainInvokeEvent, ...args: Args) => Result) {
     ipc.handle(channel, (event, ...args: Args) => {
-      const win = source.getMainWindow()
-      if (!win || win.isDestroyed() || win.webContents.isDestroyed() ||
-        event.sender !== win.webContents || !event.senderFrame ||
+      const candidates = [source.getMainWindow(), source.getTrayWindow?.() ?? null]
+      const win = candidates.find((candidate) =>
+        candidate && !candidate.isDestroyed() && !candidate.webContents.isDestroyed() &&
+        event.sender === candidate.webContents
+      )
+      if (!win || !event.senderFrame ||
         event.senderFrame !== win.webContents.mainFrame ||
         !sameDocument(event.senderFrame.url, source.getRendererUrl())) {
         throw new Error('Untrusted IPC sender')

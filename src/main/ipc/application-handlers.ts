@@ -7,10 +7,11 @@ import { saveRestartState } from '../utils/restart-state'
 import { createRestartCoordinator } from '../services/restart-coordinator'
 import { getProcessIconDataUrl, clearProcessIconCache } from '../utils/process-icon'
 import type { TrustedRegistrar } from './trusted-handler'
+import type { RoutingType, TunnelMode } from '@shared/types'
 
 export function registerApplicationHandlers(
   handle: TrustedRegistrar,
-  services: Pick<ServiceManager, 'windowService' | 'kernelService' | 'sysProxyService' | 'desktopService' | 'updateService' | 'settingService' | 'profileService'>
+  services: Pick<ServiceManager, 'windowService' | 'kernelService' | 'sysProxyService' | 'desktopService' | 'updateService' | 'settingService' | 'profileService' | 'trayService'>
 ): void {
   handle(IPC_CHANNELS.APP_IMPORT_RENDERER_READY, () => services.windowService.importRendererReady())
   handle(IPC_CHANNELS.APP_COMPLETE_PROFILE_IMPORT, (_, id: string) => services.windowService.completeProfileImport(id))
@@ -19,6 +20,22 @@ export function registerApplicationHandlers(
     clearProcessIconCache()
     // Let the IPC response finish before destroying its sender.
     setImmediate(() => services.windowService.setCoreOnlyMode(true))
+  })
+
+  handle(IPC_CHANNELS.APP_SHOW_MAIN_WINDOW, () => {
+    services.windowService.hideTrayWindow?.()
+    services.windowService.show()
+  })
+
+  handle(IPC_CHANNELS.APP_TRAY_RENDERER_READY, (event) => {
+    services.windowService.trayRendererReady(event.sender)
+  })
+  handle(IPC_CHANNELS.APP_TRAY_SET_ROUTING_TYPE, (_, type: RoutingType) => services.trayService.setRoutingType(type))
+  handle(IPC_CHANNELS.APP_TRAY_SET_ROUTING_MODE, (_, mode: TunnelMode) => services.trayService.setRoutingMode(mode))
+
+  handle(IPC_CHANNELS.APP_QUIT, () => {
+    services.windowService.setQuitting(true)
+    app.quit()
   })
 
   handle(IPC_CHANNELS.APP_MINIMIZE, () => {

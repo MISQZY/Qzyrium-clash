@@ -144,6 +144,13 @@ export const generalFields: SettingsField[] = [
   field('updateProfilesOnStart', 'Update stale subscriptions at startup', 'Обновлять устаревшие подписки при запуске', 'boolean'),
   field('profileStartupMaxAgeHours', 'Subscription age before startup update (h)', 'Возраст подписки для обновления при запуске (ч)', 'number', { min: 1, max: 720 }),
   field('closeAction', 'When closing the window', 'При закрытии окна', 'select', { options: ['tray', 'quit', 'core-only'] }),
+  field('trayHoverMode', 'On tray icon hover', 'При наведении на иконку в трее', 'select', {
+    options: ['window', 'tooltip'],
+    ...desc(
+      'Show the minimalist control window or the standard system tooltip when hovering over the tray icon.',
+      'Показывать окно минималистичного управления или стандартную системную подсказку при наведении на иконку в трее.'
+    )
+  }),
   field('sidebarPosition', 'Sidebar position', 'Расположение боковой панели', 'select', {
     options: ['left', 'right', 'top', 'bottom'],
     ...desc(

@@ -2,7 +2,7 @@ import { PageContent } from './pages/PageContent'
 import { I18nProvider, useTranslations } from './i18n'
 import { selectedLocalization } from '@shared/custom-localization'
 import type { TunnelMode } from '@shared/types'
-import { Suspense, lazy, useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { Suspense, lazy, useEffect, useState, useCallback, useRef } from 'react'
 import { ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react'
 import { ProfilesIcon } from './lib/icons'
 import { createPortal } from 'react-dom'
@@ -23,7 +23,7 @@ import { EmojiText } from './components/EmojiText'
 import { profileName } from './lib/profile-name'
 import { ProfileLogo } from './components/ProfileLogo'
 import { CustomThemesProvider, useCustomThemes } from './providers/CustomThemesProvider'
-import { BUILTIN_THEMES, applyThemeToDocument, resolveTheme, type ThemeDefinition } from './lib/theme'
+import { useDocumentTheme } from './lib/theme'
 import { cn } from './lib/utils'
 
 export default function App() {
@@ -162,18 +162,7 @@ function Workspace() {
   const group = getNavigationGroup(activeTab)
   const Icon = item.icon
   const { customThemes } = useCustomThemes()
-  const themes = useMemo<ThemeDefinition[]>(() => [...BUILTIN_THEMES, ...customThemes], [customThemes])
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => {
-      const resolved = resolveTheme(settings.general.theme, themes)
-      applyThemeToDocument(resolved)
-    }
-    apply()
-    media.addEventListener('change', apply)
-    return () => media.removeEventListener('change', apply)
-  }, [settings.general.theme, themes])
+  const themes = useDocumentTheme(settings.general.theme, customThemes)
 
   const saveSettingsRef = useRef(saveSettings)
   saveSettingsRef.current = saveSettings

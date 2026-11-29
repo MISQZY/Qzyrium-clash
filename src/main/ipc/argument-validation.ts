@@ -46,7 +46,7 @@ const primitiveDefaults = (defaults: object): Record<string, Check> => Object.fr
       : (input: unknown) => typeof input === 'number' && Number.isFinite(input)]))
 const general = object(optionalFields({ ...primitiveDefaults(DEFAULT_APP_CONFIG.general),
   serviceCheckTargets: value => { try { validateServiceCheckTargets(value); return true } catch { return false } },
-  language: oneOf('ru', 'en'), shortcuts: record(text), customLocalizations: list(localization),
+  language: oneOf('ru', 'en'), trayHoverMode: oneOf('window', 'tooltip'), shortcuts: record(text), customLocalizations: list(localization),
   customLocalization: value => value === null || text(value) }))
 const tun = object(optionalFields({ ...primitiveDefaults(DEFAULT_APP_CONFIG.kernel.tun),
   stack: oneOf('system', 'gvisor', 'mixed'), dnsHijack: list(text), fallbackDns: list(text), options: config }))
@@ -118,7 +118,10 @@ const contracts = {
   [IPC_CHANNELS.THEME_DELETE_CUSTOM_THEME]: [id], [IPC_CHANNELS.CONFIG_OPEN_JSON_FILE]: [],
   [IPC_CHANNELS.CONFIG_SAVE_TEXT_FILE]: [name, text], [IPC_CHANNELS.WINDOW_SET_TITLEBAR_OVERLAY]: [overlay],
   [IPC_CHANNELS.APP_IS_ELEVATED]: [], [IPC_CHANNELS.APP_RESTART_AS_ADMIN]: [],
-  [IPC_CHANNELS.APP_ENTER_CORE_ONLY]: [], [IPC_CHANNELS.APP_GET_PROCESS_ICON]: [text],
+  [IPC_CHANNELS.APP_ENTER_CORE_ONLY]: [], [IPC_CHANNELS.APP_SHOW_MAIN_WINDOW]: [], [IPC_CHANNELS.APP_QUIT]: [], [IPC_CHANNELS.APP_GET_PROCESS_ICON]: [text],
+  [IPC_CHANNELS.APP_TRAY_RENDERER_READY]: [],
+  [IPC_CHANNELS.APP_TRAY_SET_ROUTING_TYPE]: [oneOf('off', 'sysproxy', 'tun')],
+  [IPC_CHANNELS.APP_TRAY_SET_ROUTING_MODE]: [oneOf('rule', 'global', 'direct')],
   [IPC_CHANNELS.APP_GET_APP_VERSION]: [], [IPC_CHANNELS.APP_CHECK_UPDATES]: [],
   [IPC_CHANNELS.APP_GET_UPDATER_STATUS]: [], [IPC_CHANNELS.APP_DOWNLOAD_UPDATE]: [],
   [IPC_CHANNELS.APP_GET_WHATS_NEW]: [optional(boolean)], [IPC_CHANNELS.APP_OPEN_URL]: [text],

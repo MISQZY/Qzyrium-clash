@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import {
   BUILTIN_THEMES,
   DEFAULT_DARK_THEME_ID,
@@ -86,7 +86,7 @@ export function resolveTheme(preference: ThemePreference, themes: ThemeDefinitio
 
 const appliedThemeKeys = new Set<string>()
 
-export function applyThemeToDocument(theme: ThemeDefinition): void {
+function applyThemeToDocument(theme: ThemeDefinition, updateTitleBar: boolean): void {
   document.documentElement.dataset.theme = theme.id
   document.documentElement.classList.toggle('dark', theme.mode === 'dark')
   document.documentElement.style.colorScheme = theme.mode
@@ -104,9 +104,21 @@ export function applyThemeToDocument(theme: ThemeDefinition): void {
     appliedThemeKeys.add(key)
   }
   applyReadableThemeColors()
-  if (window.api?.window?.setTitleBarOverlay) {
+  if (updateTitleBar && window.api?.window?.setTitleBarOverlay) {
     void window.api.window.setTitleBarOverlay(theme.titleBarOverlay).catch(() => {})
   }
+}
+
+export function useDocumentTheme(preference: ThemePreference, customThemes: ThemeDefinition[], updateTitleBar = true): ThemeDefinition[] {
+  const themes = useMemo(() => [...BUILTIN_THEMES, ...customThemes], [customThemes])
+  useLayoutEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => applyThemeToDocument(resolveTheme(preference, themes), updateTitleBar)
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [preference, themes, updateTitleBar])
+  return themes
 }
 
 function subscribeToTheme(callback: () => void): () => void {

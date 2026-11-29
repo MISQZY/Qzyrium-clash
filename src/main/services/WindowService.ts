@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen, shell, type Rectangle, type WebContents } from 'electron'
 import path from 'path'
 import { pathToFileURL } from 'url'
 import { getAppPaths } from '../utils/paths'
@@ -8,12 +8,14 @@ import { SettingService } from './SettingService'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type { ThemeStore } from './ThemeStore'
 import { bootAppearance } from '@shared/appearance'
+import { TRAY_POPUP_SIZE } from '@shared/tray-popup'
 import { watchWindowScale } from '../utils/window-scale'
 import { trimProcessMemory } from '../utils/memory'
 import { ProfileImportQueue } from '../utils/profile-import-queue'
 import { LogBatcher } from '../utils/log-batcher'
 import { WindowAutoReleaseScheduler } from '../utils/window-auto-release'
 import { attachWindowSecurityGuards } from '../utils/window-security'
+import { computeTrayPopupPosition, trayPopupShape } from '../utils/tray-popup-position'
 import type { LogEntry } from '@shared/types'
 
 export class WindowService implements BaseService {
@@ -36,6 +38,10 @@ export class WindowService implements BaseService {
   }
 
   private mainWindow: BrowserWindow | null = null
+  private trayWindow: BrowserWindow | null = null
+  private trayWindowReady = false
+  private trayContentReady = false
+  private trayWindowPendingBounds: Rectangle | null = null
   private settingService: SettingService
   private isQuitting = false
   private startHidden = false
@@ -119,6 +125,7 @@ export class WindowService implements BaseService {
     this.logBatcher.clear()
     nativeTheme.removeListener('updated', this.updateTheme)
     this.isQuitting = true
+    this.destroyTrayWindow()
     if (this.mainWindow && !this.mainWindow.isDestroyed()) {
       this.mainWindow.close()
     }
@@ -133,13 +140,21 @@ export class WindowService implements BaseService {
     return this.mainWindow
   }
 
+  getTrayWindow(): BrowserWindow | null {
+    return this.trayWindow
+  }
+
   updateTheme = (): void => {
-    if (!this.mainWindow || this.mainWindow.isDestroyed()) return
     const { theme: preference, language } = this.settingService.getSettings().general
     const appearance = bootAppearance(preference, language, this.themeStore?.listThemes() ?? [], nativeTheme.shouldUseDarkColors)
-    this.mainWindow.setBackgroundColor(appearance.backgroundColor)
-    if (process.platform === 'win32') {
-      this.mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: appearance.theme.titleBarOverlay.symbolColor, height: 36 })
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.mainWindow.setBackgroundColor(appearance.backgroundColor)
+      if (process.platform === 'win32') {
+        this.mainWindow.setTitleBarOverlay({ color: '#00000000', symbolColor: appearance.theme.titleBarOverlay.symbolColor, height: 36 })
+      }
+    }
+    if (process.platform === 'win32' && this.trayWindow && !this.trayWindow.isDestroyed()) {
+      this.trayWindow.setBackgroundColor(appearance.backgroundColor)
     }
   }
 
@@ -166,6 +181,13 @@ export class WindowService implements BaseService {
     if (this.mainWindow && !this.mainWindow.isDestroyed()) {
       this.mainWindow.webContents.send(channel, data)
     }
+    if (
+      this.trayWindow &&
+      !this.trayWindow.isDestroyed() &&
+      (channel !== IPC_CHANNELS.EVENT_TRAFFIC || this.trayWindow.isVisible())
+    ) {
+      this.trayWindow.webContents.send(channel, data)
+    }
   }
 
   async createWindow(): Promise<BrowserWindow> {
@@ -173,7 +195,7 @@ export class WindowService implements BaseService {
       return this.mainWindow
     }
     const existing = typeof BrowserWindow?.getAllWindows === 'function'
-      ? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+      ? BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w !== this.trayWindow)
       : null
     if (existing) {
       this.mainWindow = existing
@@ -350,6 +372,141 @@ export class WindowService implements BaseService {
     // can leave the first activating Show suppressed by the native popup loop.
     this.mainWindow.showInactive()
     this.mainWindow.focus()
+  }
+
+  private getTrayWindowUrl(): string {
+    const base = this.getRendererUrl()
+    const url = new URL(base)
+    url.searchParams.set('window', 'tray')
+    return url.toString()
+  }
+
+  private getTrayWindowPosition(trayBounds: Rectangle): { x: number; y: number } {
+    const display = trayBounds.width > 0 && trayBounds.height > 0
+      ? screen.getDisplayMatching(trayBounds)
+      : screen.getPrimaryDisplay()
+    return computeTrayPopupPosition(trayBounds, TRAY_POPUP_SIZE, display.workArea)
+  }
+
+  private revealTrayWindow(): void {
+    const trayBounds = this.trayWindowPendingBounds
+    const win = this.trayWindow
+    if (!trayBounds || !win || win.isDestroyed() || this.isQuitting ||
+        !this.trayWindowReady || !this.trayContentReady) return
+    this.trayWindowPendingBounds = null
+    const { x, y } = this.getTrayWindowPosition(trayBounds)
+    const current = win.getBounds()
+    if (current.x !== x || current.y !== y) {
+      win.setPosition(x, y)
+    }
+    if (!win.isVisible()) {
+      win.showInactive()
+    }
+  }
+
+  trayRendererReady(sender: WebContents): void {
+    if (sender !== this.trayWindow?.webContents) return
+    this.trayContentReady = true
+    this.revealTrayWindow()
+  }
+
+  async showTrayWindow(trayBounds: Rectangle): Promise<void> {
+    if (this.isQuitting) return
+    this.trayWindowPendingBounds = trayBounds
+
+    if (this.trayWindow && !this.trayWindow.isDestroyed()) {
+      this.revealTrayWindow()
+      return
+    }
+
+    const { theme, language } = this.settingService.getSettings().general
+    const appearance = bootAppearance(theme, language, this.themeStore?.listThemes() ?? [], nativeTheme.shouldUseDarkColors)
+    this.trayWindowReady = false
+    this.trayContentReady = false
+
+    const win = this.trayWindow = new BrowserWindow({
+      title: 'Qzyrium-clash',
+      ...TRAY_POPUP_SIZE,
+      ...this.getTrayWindowPosition(trayBounds),
+      show: false,
+      frame: false,
+      thickFrame: false, // Disable the Windows entrance animation for this fixed-size popup.
+      transparent: process.platform !== 'win32',
+      backgroundColor: process.platform === 'win32' ? appearance.backgroundColor : undefined,
+      hasShadow: false,
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      autoHideMenuBar: true,
+      webPreferences: {
+        backgroundThrottling: false,
+        additionalArguments: [`--qzyrium-appearance=${encodeURIComponent(JSON.stringify(appearance))}`],
+        spellcheck: false,
+        preload: path.join(__dirname, '../preload/index.js'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        nodeIntegrationInSubFrames: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false
+      }
+    })
+
+    if (process.platform === 'win32' || process.platform === 'linux') {
+      const shape = trayPopupShape()
+      const applyShape = () => win.setShape(shape)
+      applyShape()
+      win.on('resize', applyShape)
+      win.on('move', applyShape)
+    }
+    watchWindowScale(win)
+    attachWindowSecurityGuards(win, path.resolve(__dirname, '../renderer/index.html'))
+
+    win.once('ready-to-show', () => {
+      this.trayWindowReady = true
+      this.revealTrayWindow()
+    })
+
+    win.on('closed', () => {
+      this.trayWindow = null
+      this.trayWindowReady = false
+      this.trayContentReady = false
+      this.trayWindowPendingBounds = null
+    })
+
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+
+    try {
+      if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+        await win.loadURL(this.getTrayWindowUrl())
+      } else {
+        await win.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { window: 'tray' } })
+      }
+    } catch (error) {
+      if (!win.isDestroyed()) {
+        logger.error('Failed to load tray window', error)
+        win.destroy()
+      }
+    }
+  }
+
+  hideTrayWindow(): void {
+    this.trayWindowPendingBounds = null
+    if (this.trayWindow && !this.trayWindow.isDestroyed() && this.trayWindow.isVisible()) {
+      this.trayWindow.hide()
+    }
+  }
+
+  destroyTrayWindow(): void {
+    this.hideTrayWindow()
+    if (this.trayWindow && !this.trayWindow.isDestroyed()) {
+      this.trayWindow.destroy()
+    }
+    this.trayWindow = null
   }
 
   async openFolder(target: 'logs' | 'appLogs' | 'connectionLogs' | 'data' | 'profiles'): Promise<void> {

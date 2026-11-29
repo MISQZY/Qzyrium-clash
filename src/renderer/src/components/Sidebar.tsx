@@ -7,6 +7,7 @@ import { sidebarNavigation, type NavTab } from '../lib/navigation'
 import { useTranslations } from '../i18n'
 import { getVpnStatus } from '@shared/vpn-status'
 import { UpdateIndicator } from './UpdateIndicator'
+import { VpnStatusDot } from './VpnStatusDot'
 
 export type SidebarPosition = 'left' | 'right' | 'top' | 'bottom'
 
@@ -85,8 +86,8 @@ export const Sidebar = memo(function Sidebar({ position = 'left', activeTab, onS
       </div>)}
     </nav>
     <div className="sidebar-footer">
-      <SidebarHint label={statusText} open={effectiveOpen} position={position}><span role="status" className="sidebar-vpn-badge" data-state={vpnEnabled ? 'on' : coreStatus === 'starting' ? 'starting' : coreStatus === 'error' ? 'error' : 'off'} data-mode={connectionMode} aria-label={statusText}>
-        <span className="sidebar-vpn-dot-wrapper"><span className="sidebar-vpn-dot" /></span><span className="sidebar-label sidebar-vpn-label">{statusText}</span>
+      <SidebarHint label={statusText} open={effectiveOpen} position={position}><span role="status" className="sidebar-vpn-badge" data-state={vpnStatus} data-mode={connectionMode} aria-label={statusText}>
+        <VpnStatusDot status={vpnStatus} mode={connectionMode} /><span className="sidebar-label sidebar-vpn-label">{statusText}</span>
       </span></SidebarHint>
       <div data-tour="routing" className="sidebar-routing" data-mode={mode} role="group" aria-label={t('routingMode')}>
         {([{ id: 'rule', label: 'rulesMode', icon: RulesIcon }, { id: 'global', label: 'globalMode', icon: GlobalModeIcon }] as const).map(({ id, label, icon: Icon }) => <SidebarHint key={id} label={t(label)} open={false} position={position}><button type="button" className="sidebar-mode" aria-label={t(label)} aria-pressed={mode === id} disabled={busy || coreStatus === 'starting'} onClick={() => onUpdateMode(id)}><Icon className="size-4 shrink-0" /></button></SidebarHint>)}

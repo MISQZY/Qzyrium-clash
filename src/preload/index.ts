@@ -31,7 +31,8 @@ if (appearance) {
     root.lang = palette.language
     root.style.colorScheme = palette.theme.mode
     for (const [key, value] of Object.entries(palette.theme.colors)) root.style.setProperty(key, value)
-    root.style.backgroundColor = 'var(--background)'
+    const isTrayPopup = new URLSearchParams(location.search).get('window') === 'tray'
+    root.style.backgroundColor = isTrayPopup ? 'transparent' : 'var(--background)'
     root.style.color = 'var(--foreground)'
     return true
   }
@@ -130,6 +131,11 @@ const api: IElectronApi = {
     importBackup: () => ipcRenderer.invoke(IPC_CHANNELS.APP_IMPORT_BACKUP),
     exportDiagnostics: () => ipcRenderer.invoke(IPC_CHANNELS.APP_EXPORT_DIAGNOSTICS),
     enterCoreOnly: () => ipcRenderer.invoke(IPC_CHANNELS.APP_ENTER_CORE_ONLY),
+    showMainWindow: () => ipcRenderer.invoke(IPC_CHANNELS.APP_SHOW_MAIN_WINDOW),
+    trayRendererReady: () => ipcRenderer.invoke(IPC_CHANNELS.APP_TRAY_RENDERER_READY),
+    traySetRoutingType: type => ipcRenderer.invoke(IPC_CHANNELS.APP_TRAY_SET_ROUTING_TYPE, type),
+    traySetRoutingMode: mode => ipcRenderer.invoke(IPC_CHANNELS.APP_TRAY_SET_ROUTING_MODE, mode),
+    quit: () => ipcRenderer.invoke(IPC_CHANNELS.APP_QUIT),
     isElevated: () => ipcRenderer.invoke(IPC_CHANNELS.APP_IS_ELEVATED),
     restartAsAdmin: () => ipcRenderer.invoke(IPC_CHANNELS.APP_RESTART_AS_ADMIN),
     getProcessIcon: (processPath: string) => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_PROCESS_ICON, processPath),

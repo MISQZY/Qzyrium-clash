@@ -78,7 +78,11 @@ export function createApplicationServices(overrides: Partial<ServiceConstructors
 
     // Route kernel broadcasts to renderer via WindowService
     kernelService.setBroadcaster((channel, data) => {
-      if (channel !== IPC_CHANNELS.EVENT_TRAFFIC || windowService.getMainWindow()?.isVisible()) {
+      if (
+        channel !== IPC_CHANNELS.EVENT_TRAFFIC ||
+        windowService.getMainWindow()?.isVisible() ||
+        windowService.getTrayWindow?.()?.isVisible()
+      ) {
         windowService.broadcast(channel, data)
       }
       if (channel === IPC_CHANNELS.EVENT_TRAFFIC) {

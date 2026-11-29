@@ -3,13 +3,14 @@ import type { AppConfig } from '@shared/app-config'
 import type { SysProxyStatus } from '@shared/ipc'
 import { createProxyGroupComparator, isProxyGroup, type ProxyNode } from '@shared/mihomo'
 import type { ProfileItem } from '@shared/profile'
-import type { CoreState, TunnelMode } from '@shared/types'
+import type { CoreState, RoutingType, TunnelMode } from '@shared/types'
+import { getRoutingType } from '@shared/vpn-status'
 
 export interface TrayMenuActions {
   onOpen: () => void
   onToggleCore: () => Promise<void> | void
   onSelectProfile: (id: string) => Promise<void> | void
-  onSetRoutingType: (type: 'off' | 'sysproxy' | 'tun') => Promise<void> | void
+  onSetRoutingType: (type: RoutingType) => Promise<void> | void
   onSetRoutingMode: (mode: TunnelMode) => Promise<void> | void
   onSelectProxy: (group: string, node: string) => Promise<void> | void
   onToggleCoreOnly: () => void
@@ -91,17 +92,13 @@ export function buildRoutingTypeMenu(
   settings: AppConfig,
   sysProxyStatus: SysProxyStatus,
   messages: Record<string, string>,
-  onSetRoutingType: (type: 'off' | 'sysproxy' | 'tun') => void
+  onSetRoutingType: (type: RoutingType) => void
 ): MenuItemConstructorOptions {
   const tunEnabled = Boolean(settings.kernel?.tun?.enable)
   const sysProxyEnabled = Boolean(sysProxyStatus.enabled || settings.sysProxy?.enable)
-  const currentRoutingType: 'off' | 'sysproxy' | 'tun' = tunEnabled
-    ? 'tun'
-    : sysProxyEnabled
-      ? 'sysproxy'
-      : 'off'
+  const currentRoutingType = getRoutingType(tunEnabled, sysProxyEnabled)
 
-  const types: { value: 'off' | 'sysproxy' | 'tun'; label: string }[] = [
+  const types: { value: RoutingType; label: string }[] = [
     { value: 'off', label: messages.routingTypeDisabled || 'Disabled' },
     { value: 'sysproxy', label: messages.routingTypeProxy || messages.proxy || 'System proxy' },
     { value: 'tun', label: messages.routingTypeTun || 'TUN' }

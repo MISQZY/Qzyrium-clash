@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Download, Upload, Trash2, Palette, Power, Gauge, Keyboard, FileText, Activity, RefreshCw } from 'lucide-react'
 
 import type { AppConfig } from '@shared/app-config'
+import { supportsTrayHoverWindow } from '@shared/tray-popup'
 
 import { SettingRow } from '../Page'
 import { SettingSwitchRow } from '../SettingSwitchRow'
@@ -114,6 +115,19 @@ export function GeneralPreferencesPanel({ draft, busy }: { draft: SettingsDraft;
               <option value="bottom">{t('sidebarPositionBottom')}</option>
             </NativeSelect>
           </SettingRow>
+          {supportsTrayHoverWindow(window.api?.platform) && (
+            <SettingRow title={t('trayHoverMode')} description={t('trayHoverModeDescription')} id="general-trayHoverMode">
+              <NativeSelect
+                id="general-trayHoverMode"
+                aria-label={t('trayHoverMode')}
+                value={form.general.trayHoverMode ?? 'window'}
+                onChange={event => updateGeneral({ trayHoverMode: event.target.value as AppConfig['general']['trayHoverMode'] })}
+              >
+                <option value="window">{t('trayHoverWindow')}</option>
+                <option value="tooltip">{t('trayHoverTooltip')}</option>
+              </NativeSelect>
+            </SettingRow>
+          )}
           <CustomLocalizationSettings general={form.general} onChange={updateGeneral} />
           <SettingsDisclosure title={t('customThemesTitle')}>
             <div className="flex flex-wrap items-center gap-2">

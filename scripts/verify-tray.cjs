@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { EventEmitter } = require('node:events')
 const ts = require('typescript')
 
 const output = path.resolve(__dirname, '../artifacts/tray-check')
@@ -15,13 +16,13 @@ app.disableHardwareAcceleration()
 function load(file, dependencies = {}) {
   const exports = {}
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText
-  vm.runInThisContext(`(function(exports, require) {\n${code}\n})`, { filename: file })(exports, name => {
+  vm.runInThisContext(`(function(exports, require, __dirname) {\n${code}\n})`, { filename: file })(exports, name => {
     if (dependencies[name]) return dependencies[name]
     const target = name.startsWith('@shared/') ? path.resolve('src/shared', name.slice(8))
       : name.startsWith('.') ? path.resolve(path.dirname(file), name) : null
     if (target && /\.(json|cjs)$/.test(target)) return require(target)
     return target && fs.existsSync(target + '.ts') ? load(target + '.ts') : require(name)
-  })
+  }, path.resolve(path.dirname(file)))
   return exports
 }
 
@@ -49,6 +50,8 @@ app.whenReady().then(async () => {
   assert.equal(createTrayIcon(nativeImage.createEmpty(), 'off').isEmpty(), false)
 
   let currentTray, core = 'stopped', proxy = false
+  let cursor = { x: 1712, y: 1060 }
+  const trayProcess = { platform: 'win32' }
   const settings = { general: { language: 'en' }, kernel: { mode: 'rule', tun: { enable: false } } }
   class FixtureTray {
     constructor(image) { this.image = image; currentTray = this }
@@ -59,7 +62,9 @@ app.whenReady().then(async () => {
     destroy() { this.destroyed = true }
   }
   const { TrayService } = load('src/main/services/TrayService.ts', {
-    electron: { app: { getAppPath: () => process.cwd() }, nativeImage, Tray: FixtureTray, Menu: { buildFromTemplate: menu => menu } },
+    'node:process': trayProcess,
+    electron: { app: { getAppPath: () => process.cwd() }, nativeImage, Tray: FixtureTray,
+      screen: { getCursorScreenPoint: () => cursor }, Menu: { buildFromTemplate: menu => menu } },
     '@shared/vpn-status': { getVpnStatus }, '../utils/tray-icon': { createTrayIcon },
     '@shared/locales/en.json': require('../src/shared/locales/en.json'), '@shared/locales/ru.json': require('../src/shared/locales/ru.json')
   })
@@ -265,6 +270,135 @@ app.whenReady().then(async () => {
   assert.equal(quitIdx, restartIdx + 2, 'Quit in its own section at bottom')
 
   await profileTrayService.dispose()
+
+  // Verify tray hover popup positioning and trayHoverMode switching
+  const { computeTrayPopupPosition } = load('src/main/utils/tray-popup-position.ts')
+  const workArea = { x: 0, y: 0, width: 1920, height: 1032 }
+  const popupSize = { width: 300, height: 288 }
+  assert.deepEqual(
+    computeTrayPopupPosition({ x: 1700, y: 1040, width: 24, height: 40 }, popupSize, workArea),
+    { x: 1562, y: 736 },
+    'Bottom taskbar places popup above tray icon'
+  )
+  assert.deepEqual(
+    computeTrayPopupPosition({ x: 1900, y: 1040, width: 24, height: 40 }, popupSize, workArea),
+    { x: 1612, y: 736 },
+    'Popup clamps within right edge of workArea'
+  )
+  assert.deepEqual(
+    computeTrayPopupPosition({ x: 1700, y: 0, width: 24, height: 40 }, popupSize, { x: 0, y: 48, width: 1920, height: 1032 }),
+    { x: 1562, y: 56 },
+    'Top taskbar places popup below top workArea edge'
+  )
+  const overflowIcon = { x: 1870, y: 990, width: 24, height: 24 }
+  const overflowPopup = computeTrayPopupPosition(overflowIcon, popupSize, workArea)
+  assert.ok(overflowPopup.y + popupSize.height < overflowIcon.y, 'the popup must not cover an icon inside the notification overflow')
+
+  let hoverShownBounds = null
+  let hoverShowCount = 0
+  let hoverHiddenCount = 0
+  const hoverSettings = { general: { language: 'en', trayHoverMode: 'window' }, kernel: { mode: 'rule', tun: { enable: false } } }
+  const hoverWindowService = {
+    isCoreOnlyMode: () => false,
+    setCoreOnlyMode: () => {},
+    show: () => {},
+    showTrayWindow: (bounds) => { hoverShownBounds = bounds; hoverShowCount++ },
+    hideTrayWindow: () => { hoverHiddenCount += 1 },
+    getTrayWindow: () => ({ isDestroyed: () => false, isVisible: () => false })
+  }
+  const hoverTrayService = new TrayService(
+    hoverWindowService,
+    { getStatus: () => 'running' },
+    { getStatus: () => ({ enabled: false }) },
+    { getSettings: () => hoverSettings },
+    { setRoutingMode: async () => {} }
+  )
+  await hoverTrayService.initialize()
+  currentTray.getBounds = () => ({ x: 1700, y: 1040, width: 24, height: 40 })
+  assert.equal(currentTray.tooltip, '', 'Tooltip must be empty when trayHoverMode is window')
+  assert.ok(currentTray.listeners?.has('mouse-enter'), 'Tray mouse-enter listener must be registered')
+  currentTray.listeners.get('mouse-enter')()
+  assert.deepEqual(hoverShownBounds, { x: 1700, y: 1040, width: 24, height: 40 })
+  currentTray.listeners.get('mouse-enter')()
+  assert.equal(hoverShowCount, 1, 'repeat enter notifications must not open another popup')
+  currentTray.listeners.get('right-click')()
+  currentTray.listeners.get('mouse-enter')()
+  assert.equal(hoverShowCount, 1, 'dismissed popup must stay closed until the pointer leaves')
+  cursor = { x: 1500, y: 950 }
+  await new Promise(resolve => setTimeout(resolve, 230))
+  currentTray.listeners.get('mouse-enter')()
+  assert.equal(hoverShowCount, 1, 'a late enter notification outside the tray icon must be ignored')
+  cursor = { x: 1712, y: 1060 }
+  currentTray.listeners.get('mouse-enter')()
+  assert.equal(hoverShowCount, 2, 'a new hover can open the popup')
+  const hideCount = hoverHiddenCount
+  hoverSettings.general.trayHoverMode = 'tooltip'
+  hoverTrayService.updateContextMenu()
+  assert.ok(hoverHiddenCount > hideCount, 'Switching to tooltip mode must hide tray popup window')
+  assert.match(currentTray.tooltip, /VPN on \(running\)/i, 'Switching to tooltip mode must restore tooltip text')
+  await hoverTrayService.dispose()
+
+  trayProcess.platform = 'linux'
+  hoverSettings.general.trayHoverMode = 'window'
+  await hoverTrayService.initialize()
+  assert.match(currentTray.tooltip, /VPN on \(running\)/i, 'Linux keeps tooltip text even with a saved window preference')
+  currentTray.listeners.get('mouse-enter')()
+  assert.equal(hoverShowCount, 2, 'Linux never requests a hover window')
+  await hoverTrayService.dispose()
+
+  class FixtureWindow extends EventEmitter {
+    constructor(options) {
+      super()
+      this.options = options
+      this.bounds = options
+      this.webContents = { setWindowOpenHandler() {} }
+      this.visible = false
+      this.showCount = 0
+    }
+    getBounds() { return this.bounds }
+    isDestroyed() { return false }
+    isVisible() { return this.visible }
+    setPosition(x, y) { this.bounds = { ...this.bounds, x, y } }
+    setShape(shape) { this.shape = shape }
+    showInactive() { this.visible = true; this.showCount++ }
+    hide() { this.visible = false }
+    destroy() { this.emit('closed') }
+    async loadFile() {}
+  }
+  const { WindowService } = load('src/main/services/WindowService.ts', {
+    electron: { app: { isPackaged: true }, BrowserWindow: FixtureWindow, nativeTheme: { shouldUseDarkColors: true },
+      screen: { getDisplayMatching: () => ({ workArea }) } },
+    '../utils/window-scale': { watchWindowScale() {} },
+    '../utils/window-security': { attachWindowSecurityGuards() {} }
+  })
+  const windowHost = new WindowService({ getSettings: () => ({ general: { theme: 'dark', language: 'en' } }) })
+  await windowHost.showTrayWindow(hoverShownBounds)
+  const popup = windowHost.getTrayWindow()
+  assert.equal(popup.options.thickFrame, false, 'Windows must display the fixed-size panel without a frame animation')
+  assert.equal(popup.options.transparent, process.platform !== 'win32', 'Windows uses a shaped opaque surface')
+  if (process.platform === 'win32' || process.platform === 'linux') {
+    const { width, height } = popup.bounds
+    const inside = (x, y) => popup.shape.some(rect => x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height)
+    for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]) {
+      assert.equal(inside(x, y), false, 'all four corners are excluded from the native shape before show')
+    }
+    assert.equal(inside(width / 2, 0), true, 'the top edge keeps its border')
+    assert.equal(inside(0, height / 2), true, 'the side edge keeps its border')
+  }
+  assert.ok(Number.isInteger(popup.options.x) && Number.isInteger(popup.options.y), 'Set the location before creating the native surface')
+  popup.emit('ready-to-show')
+  assert.equal(popup.isVisible(), false, 'The native readiness event can precede themed content')
+  windowHost.hideTrayWindow()
+  windowHost.trayRendererReady(popup.webContents)
+  assert.equal(popup.isVisible(), false, 'A cancelled hover cannot show a late frame')
+  await windowHost.showTrayWindow(hoverShownBounds)
+  assert.equal(popup.isVisible(), true)
+  windowHost.trayRendererReady(popup.webContents)
+  await windowHost.showTrayWindow(hoverShownBounds)
+  assert.equal(popup.showCount, 1, 'repeat renderer and hover notifications do not repeat the native show')
+  popup.emit('blur')
+  assert.equal(popup.isVisible(), true, 'A delayed native blur must not close a new hover')
+  windowHost.destroyTrayWindow()
 
   console.log('PASS: VPN state, rounded transparent corners, four colors, DPI scales and live tray updates')
   app.exit(0)

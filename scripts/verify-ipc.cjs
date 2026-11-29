@@ -91,6 +91,7 @@ function verifyArgumentContracts() {
     'profile:update-info': ['profile-1', { name: '', url: '', interval: 15, autoUpdate: false, customUA: undefined }],
     'profile:add': [{ type: 'remote', url: 'https://example.com/sub', updateViaProxy: true }],
     'sysproxy:set': [false], 'app:update-settings': [defaults], 'app:set-shortcut-recording': [false],
+    'app:tray-set-routing-type': ['tun'], 'app:tray-set-routing-mode': ['global'],
     'app:open-folder': ['logs'], 'theme:save-custom-theme': [{ id: 'theme-1', name: 'Theme', mode: 'dark', colors: { '--primary': '#123456' } }],
     'theme:delete-custom-theme': ['theme-1'], 'config:save-text-file': ['config.json', ''],
     'window:set-titlebar-overlay': [{ symbolColor: '#ffffff' }],

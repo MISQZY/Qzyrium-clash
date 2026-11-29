@@ -17,6 +17,7 @@ export interface AppConfig {
     coreRestartMaxAttempts?: number
     minimizeToTray: boolean
     closeAction?: 'tray' | 'quit' | 'core-only'
+    trayHoverMode?: 'window' | 'tooltip'
     theme: ThemePreference
     sidebarPosition?: 'left' | 'right' | 'top' | 'bottom'
     language: 'en' | 'ru'
@@ -123,6 +124,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     coreRestartMaxAttempts: 3,
     minimizeToTray: true,
     closeAction: 'tray',
+    trayHoverMode: 'window',
     theme: 'dark',
     sidebarPosition: 'left',
     language: 'ru',

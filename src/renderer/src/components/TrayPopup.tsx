@@ -1,0 +1,302 @@
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { ArrowDown, ArrowUp, LogOut, RotateCw } from 'lucide-react'
+import { DEFAULT_APP_CONFIG, type AppConfig } from '@shared/app-config'
+import { formatBytes } from '@shared/format'
+import type { SysProxyStatus } from '@shared/ipc'
+import type { ProfileItem } from '@shared/profile'
+import type { CoreState, TrafficStats } from '@shared/types'
+import { getRoutingType, getVpnStatus } from '@shared/vpn-status'
+import { selectedLocalization } from '@shared/custom-localization'
+import { TRAY_POPUP_RADIUS } from '@shared/tray-popup'
+import { I18nProvider, useCustomLocalization, useLocale, useTranslations } from '../i18n'
+import { useDocumentTheme } from '../lib/theme'
+import { profileName } from '../lib/profile-name'
+import { CustomThemesProvider, useCustomThemes } from '../providers/CustomThemesProvider'
+import { CorePowerIcon } from './CorePowerIcon'
+import { EmojiText } from './EmojiText'
+import { VpnStatusDot } from './VpnStatusDot'
+import { Button } from './ui/button'
+
+export function TrayPopup() {
+  const [settings, setSettings] = useState<AppConfig>(() => {
+    const boot = window.api?.bootAppearance
+    return boot
+      ? {
+          ...DEFAULT_APP_CONFIG,
+          general: {
+            ...DEFAULT_APP_CONFIG.general,
+            theme: boot.preference,
+            language: boot.language
+          }
+        }
+      : DEFAULT_APP_CONFIG
+  })
+  const [coreStatus, setCoreStatus] = useState<CoreState>('stopped')
+  const [sysProxy, setSysProxy] = useState<SysProxyStatus>({ enabled: false, mode: 'manual', port: 7895 })
+  const [activeProfile, setActiveProfile] = useState<ProfileItem | null>(null)
+  const [traffic, setTraffic] = useState<TrafficStats>({ up: 0, down: 0 })
+  const [initialized, setInitialized] = useState(false)
+
+  const refreshState = useCallback(async () => {
+    try {
+      if (window.api?.app?.getBootSnapshot) {
+        const snapshot = await window.api.app.getBootSnapshot()
+        setSettings(snapshot.settings)
+        setCoreStatus(snapshot.coreStatus)
+        setSysProxy(snapshot.sysProxy)
+        setActiveProfile(snapshot.activeProfile)
+        return
+      }
+      const [nextSettings, nextStatus, nextSysProxy, nextProfile] = await Promise.all([
+        window.api.settings.get(),
+        window.api.kernel.getStatus(),
+        window.api.sysproxy.getStatus(),
+        window.api.profiles.getActive()
+      ])
+      setSettings(nextSettings)
+      setCoreStatus(nextStatus)
+      setSysProxy(nextSysProxy)
+      setActiveProfile(nextProfile)
+    } catch (err) {
+      console.error('Failed to refresh tray popup state:', err)
+    } finally {
+      setInitialized(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshState()
+    const offStatus = window.api.events.onCoreStatus((status) => {
+      setCoreStatus(status)
+      if (status !== 'running') {
+        setTraffic({ up: 0, down: 0 })
+      }
+    })
+    const offTraffic = window.api.events.onTraffic(setTraffic)
+    const offSettings = window.api.events.onSettingsChanged(() => {
+      void refreshState()
+    })
+    return () => {
+      offStatus()
+      offTraffic()
+      offSettings()
+    }
+  }, [refreshState])
+
+  return (
+    <I18nProvider locale={settings.general.language} custom={selectedLocalization(settings.general)}>
+      <CustomThemesProvider>
+        {initialized && (
+          <TrayPopupContent
+            settings={settings}
+            coreStatus={coreStatus}
+            sysProxy={sysProxy}
+            activeProfile={activeProfile}
+            traffic={traffic}
+            onRefresh={refreshState}
+          />
+        )}
+      </CustomThemesProvider>
+    </I18nProvider>
+  )
+}
+
+function TrayPopupContent({
+  settings,
+  coreStatus,
+  sysProxy,
+  activeProfile,
+  traffic,
+  onRefresh
+}: {
+  settings: AppConfig
+  coreStatus: CoreState
+  sysProxy: SysProxyStatus
+  activeProfile: ProfileItem | null
+  traffic: TrafficStats
+  onRefresh: () => Promise<void>
+}) {
+  const common = useTranslations('common')
+  const net = useTranslations('networksettings')
+  const dash = useTranslations('dashboard')
+  const { customThemes } = useCustomThemes()
+  const locale = useLocale()
+  const customLocalization = useCustomLocalization()
+  const [busy, setBusy] = useState(false)
+  useDocumentTheme(settings.general.theme, customThemes, false)
+
+  useLayoutEffect(() => {
+    // Let Chromium paint the themed UI while the native window is still hidden.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        void window.api.app.trayRendererReady?.().catch(console.error)
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  const vpnStatus = getVpnStatus(coreStatus)
+  const isRunning = coreStatus === 'running'
+  const isStarting = coreStatus === 'starting'
+  const routingType = getRoutingType(Boolean(settings.kernel?.tun?.enable), Boolean(sysProxy.enabled || settings.sysProxy?.enable))
+  const mode = settings.kernel?.mode ?? 'rule'
+
+  const statusText =
+    vpnStatus === 'on'
+      ? common('vpnOn')
+      : vpnStatus === 'starting'
+        ? common('vpnStarting')
+        : vpnStatus === 'error'
+          ? common('vpnError')
+          : common('vpnOff')
+
+  const runCommand = async (command: () => Promise<unknown>) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await command()
+    } catch (error) {
+      console.error('Tray command failed:', error)
+    } finally {
+      await onRefresh()
+      setBusy(false)
+    }
+  }
+
+  const profileLabel = activeProfile ? profileName(activeProfile, locale, customLocalization) : dash('noProfileSelected')
+  const powerLabel = isStarting ? common('vpnStarting') : dash(isRunning ? 'stopCore' : 'startCore')
+
+  return (
+    <main
+      className="flex h-dvh flex-col gap-3 overflow-y-auto border border-border bg-background p-3 font-[family-name:system-ui] text-foreground"
+      style={{ borderRadius: TRAY_POPUP_RADIUS }}
+    >
+      <header className="flex shrink-0 flex-col gap-2">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm leading-5 font-medium" title={profileLabel}>
+              <EmojiText text={profileLabel} />
+            </p>
+            <p role="status" className="flex items-center gap-1 text-xs leading-4 text-muted-foreground">
+              <VpnStatusDot status={vpnStatus} mode={routingType} />
+              <span className="truncate">{statusText}</span>
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="icon"
+            variant={isRunning ? 'default' : 'secondary'}
+            disabled={busy || isStarting}
+            onClick={() => void runCommand(isRunning ? window.api.kernel.stop : window.api.kernel.start)}
+            className="size-9"
+            aria-label={powerLabel}
+            aria-busy={isStarting}
+            title={powerLabel}
+          >
+            <CorePowerIcon pending={isStarting} className="size-4" />
+          </Button>
+        </div>
+        <div className="grid grid-cols-2 divide-x divide-border/60 rounded-md bg-muted/55 py-1 text-xs leading-5 text-muted-foreground tabular-nums">
+          {([
+            [ArrowDown, 'download', traffic.down],
+            [ArrowUp, 'upload', traffic.up]
+          ] as const).map(([Icon, label, value]) => (
+            <span key={label} className="flex min-w-0 items-center gap-2 px-2" title={dash(label)}>
+              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              <span className="sr-only">{dash(label)}</span>
+              <span className="truncate">{dash('rate', { value: formatBytes(isRunning ? value : 0, locale) })}</span>
+            </span>
+          ))}
+        </div>
+      </header>
+
+      <div className="grid shrink-0 gap-2">
+        <TraySwitch
+          label={common('trayRoutingType')}
+          value={routingType}
+          options={[
+            { id: 'off', label: common('trayRoutingOff') },
+            { id: 'sysproxy', label: common('trayRoutingProxy') },
+            { id: 'tun', label: 'TUN' }
+          ]}
+          disabled={busy}
+          onChange={next => runCommand(() => window.api.app.traySetRoutingType(next))}
+        />
+        <TraySwitch
+          label={common('routingMode')}
+          value={mode}
+          options={[
+            { id: 'rule', label: common('rulesMode') },
+            { id: 'global', label: common('globalMode') },
+            { id: 'direct', label: dash('direct') }
+          ]}
+          disabled={busy}
+          onChange={next => runCommand(() => window.api.app.traySetRoutingMode(next))}
+        />
+      </div>
+
+      <footer className="mt-auto flex shrink-0 items-center gap-1 border-t border-border/60 pt-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => void window.api.app.showMainWindow?.()}
+          className="mr-auto min-w-0 justify-start px-2 text-foreground"
+        >
+          <span className="truncate">{common('trayOpenApp')}</span>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={busy || isStarting}
+          onClick={() => void runCommand(window.api.kernel.restart)}
+          aria-label={dash('restartCore')}
+          title={dash('restartCore')}
+        >
+          <RotateCw aria-hidden="true" className="size-4" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => void window.api.app.quit?.()}
+          className="hover:text-destructive"
+          aria-label={net('closeQuit')}
+          title={net('closeQuit')}
+        >
+          <LogOut aria-hidden="true" className="size-4" />
+        </Button>
+      </footer>
+    </main>
+  )
+}
+
+function TraySwitch<T extends string>({ label, value, options, disabled, onChange }: {
+  label: string
+  value: T
+  options: { id: T; label: string }[]
+  disabled: boolean
+  onChange: (next: T) => Promise<void>
+}) {
+  return (
+    <fieldset disabled={disabled} className="min-w-0">
+      <legend className="mb-1 text-xs leading-4 text-muted-foreground">{label}</legend>
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+        {options.map((option) => (
+          <Button
+            key={option.id}
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-pressed={value === option.id}
+            onClick={() => { if (value !== option.id) void onChange(option.id) }}
+            className="h-6 min-w-0 rounded-md px-1 aria-pressed:bg-background aria-pressed:text-foreground"
+          >
+            <span className="truncate" title={option.label}>{option.label}</span>
+          </Button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}

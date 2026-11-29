@@ -2,7 +2,7 @@ import { AppConfig } from './app-config'
 import type { ServiceCheckResult, ServiceCheckTarget } from './service-check'
 import { ConnectionsSnapshot, MihomoRule, ProxyNode, ProviderKind, ProviderSummary } from './mihomo'
 import { ProfileItem, CustomRuleItem, ProfileInfoPatch } from './profile'
-import { CoreState, LogEntry, MihomoVersion, TrafficStats } from './types'
+import { CoreState, LogEntry, MihomoVersion, TrafficStats, RoutingType, TunnelMode } from './types'
 import type { GlobeLocations } from './geo'
 import type { CustomThemePack } from './theme'
 import type { AppUpdaterStatus, WhatsNewPayload } from './updater'
@@ -85,6 +85,11 @@ export const IPC_CHANNELS = {
   APP_IS_ELEVATED: 'app:is-elevated',
   APP_RESTART_AS_ADMIN: 'app:restart-as-admin',
   APP_ENTER_CORE_ONLY: 'app:enter-core-only',
+  APP_SHOW_MAIN_WINDOW: 'app:show-main-window',
+  APP_TRAY_RENDERER_READY: 'app:tray-renderer-ready',
+  APP_TRAY_SET_ROUTING_TYPE: 'app:tray-set-routing-type',
+  APP_TRAY_SET_ROUTING_MODE: 'app:tray-set-routing-mode',
+  APP_QUIT: 'app:quit',
 
   // Process Icons & Updates & URLs
   APP_GET_PROCESS_ICON: 'app:get-process-icon',
@@ -219,6 +224,11 @@ export interface IElectronApi {
     importBackup: () => Promise<boolean>
     exportDiagnostics: () => Promise<boolean>
     enterCoreOnly: () => Promise<void>
+    showMainWindow?: () => Promise<void>
+    trayRendererReady?: () => Promise<void>
+    traySetRoutingType: (type: RoutingType) => Promise<void>
+    traySetRoutingMode: (mode: TunnelMode) => Promise<void>
+    quit?: () => Promise<void>
     isElevated: () => Promise<boolean>
     restartAsAdmin: () => Promise<boolean | void>
     getProcessIcon: (processPath: string) => Promise<string | null>
