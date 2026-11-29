@@ -68,11 +68,9 @@
   display: flex;
   justify-content: center;
   width: 64px;
-  transform: translateZ(0);
-  will-change: transform;
-  contain: paint;
+  contain: layout style paint;
 }
-.tour-settings-mascot .tour-mascot { height: 68px; }
+.tour-settings-mascot .tour-mascot { height: 68px; filter: none; }
 @media (max-height: 620px) {
   .tour-card { gap: 12px; padding: 16px; }
 }
@@ -731,7 +729,9 @@ html, body, #root { width: 100%; height: 100%; min-width: 0; min-height: 0; }
   padding: 24px;
   scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
-  transform: translateZ(0);
+}
+.settings-group-card {
+  contain: layout style;
 }
 .page-scroll.page-scroll-cards {
   overflow: hidden;
@@ -838,27 +838,32 @@ input, textarea, pre { user-select: text; }
 
 /* Floating save bar with acrylic frosted glass */
 .floating-save-bar {
-  transform: translateZ(0);
-  will-change: transform, opacity;
-  background: color-mix(in srgb, var(--card) 85%, transparent);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
   background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 100%);
-  backdrop-filter: blur(12px) saturate(150%);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
   border: 1px solid color-mix(in srgb, var(--border) 60%, rgba(255, 255, 255, 0.16));
   box-shadow: 
     0 8px 24px -6px rgba(0, 0, 0, 0.3),
     0 2px 8px -2px rgba(0, 0, 0, 0.15);
 }
 
+.floating-save-bar[data-visible="true"] {
+  will-change: transform, opacity;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
 .dark .floating-save-bar {
-  background: color-mix(in srgb, var(--card) 80%, transparent);
+  background: color-mix(in srgb, var(--card) 84%, transparent);
   background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 100%);
-  backdrop-filter: blur(12px) saturate(150%);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 
     0 10px 28px -6px rgba(0, 0, 0, 0.5),
     0 4px 12px -2px rgba(0, 0, 0, 0.25);
+}
+
+.dark .floating-save-bar[data-visible="true"] {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .floating-save-bar[data-variant="error"] {

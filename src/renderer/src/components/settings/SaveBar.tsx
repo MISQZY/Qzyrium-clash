@@ -115,8 +115,9 @@ export function SaveBar({
     >
       <div
         data-variant={status.variant}
+        data-visible={isVisible}
         className={cn(
-          'floating-save-bar flex flex-wrap items-center justify-between gap-3 sm:gap-5 rounded-2xl px-5 py-3 sm:px-6 sm:py-3.5 min-h-[52px] transition-all duration-200'
+          'floating-save-bar flex flex-wrap items-center justify-between gap-3 sm:gap-5 rounded-2xl px-5 py-3 sm:px-6 sm:py-3.5 min-h-[52px] transition-[background-color,border-color,box-shadow] duration-200'
         )}
       >
         <div role="status" aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2.5">
