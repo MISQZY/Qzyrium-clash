@@ -68,12 +68,16 @@ app.whenReady().then(async () => {
       const ring = document.querySelector('.globe-route-pulse');
       const marker = ring.nextElementSibling;
       const status = document.querySelector('.sidebar-vpn-dot');
+      const dash = document.querySelector('.globe-route-dash.is-active');
       const motion = matchMedia('(prefers-reduced-motion: reduce)').matches;
       return getComputedStyle(marker).animationName === 'none'
         && getComputedStyle(ring).animationName === (motion ? 'none' : 'vpn-ripple')
+        && getComputedStyle(dash).animationIterationCount === '1, 3'
         && (motion ? getComputedStyle(ring).opacity === '0'
-          : getComputedStyle(ring).animationDuration === getComputedStyle(status, '::after').animationDuration);
-    })()`), 'selected route pulses on the ring at the sidebar cadence and respects reduced motion')
+          : getComputedStyle(ring).animationIterationCount === '2'
+            && getComputedStyle(ring).animationDuration === getComputedStyle(status, '::after').animationDuration
+            && getComputedStyle(status, '::after').animationIterationCount === '2');
+    })()`), 'route dashes and status rings stop after their cycles and respect reduced motion')
     win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...dragStart })
     win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...dragStart })
     await delay(50)
