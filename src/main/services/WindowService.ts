@@ -175,15 +175,14 @@ export class WindowService implements BaseService {
 
   broadcast(channel: string, data: unknown): void {
     if (channel === IPC_CHANNELS.EVENT_LOG) {
-      if (this.isMainWindowVisible()) this.logBatcher.push(data as LogEntry)
+      if (this.mainWindow && !this.mainWindow.isDestroyed()) this.logBatcher.push(data as LogEntry)
       return
     }
     this.send(channel, data)
   }
 
   private send(channel: string, data: unknown): void {
-    const isTelemetry = channel === IPC_CHANNELS.EVENT_TRAFFIC || channel === IPC_CHANNELS.EVENT_LOG
-    if (this.mainWindow && !this.mainWindow.isDestroyed() && (!isTelemetry || this.isMainWindowVisible())) {
+    if (this.mainWindow && !this.mainWindow.isDestroyed() && (channel !== IPC_CHANNELS.EVENT_TRAFFIC || this.isMainWindowVisible())) {
       this.mainWindow.webContents.send(channel, data)
     }
     if (
@@ -204,11 +203,13 @@ export class WindowService implements BaseService {
       : null
     if (existing) {
       this.mainWindow = existing
+      this.logBatcher.setPaused(!this.isMainWindowVisible())
       return existing
     }
 
     this.cancelAutoRelease()
     this.logBatcher.clear()
+    this.logBatcher.setPaused(true)
     this.imports.resetRenderer()
     this.ready = false
     const { theme, language } = this.settingService.getSettings().general
@@ -289,6 +290,7 @@ export class WindowService implements BaseService {
     })
 
     this.mainWindow.on('hide', () => {
+      this.logBatcher.setPaused(true)
       this.broadcast(IPC_CHANNELS.EVENT_WINDOW_VISIBILITY, false)
       this.visibilityHandler?.(false)
       this.refreshAutoReleasePolicy()
@@ -298,16 +300,19 @@ export class WindowService implements BaseService {
     this.mainWindow.on('show', () => {
       this.cancelAutoRelease()
       this.broadcast(IPC_CHANNELS.EVENT_WINDOW_VISIBILITY, true)
+      this.logBatcher.setPaused(!this.isMainWindowVisible())
       this.visibilityHandler?.(true)
     })
 
     this.mainWindow.on('minimize', () => {
+      this.logBatcher.setPaused(true)
       this.broadcast(IPC_CHANNELS.EVENT_WINDOW_VISIBILITY, false)
       this.visibilityHandler?.(false)
     })
 
     this.mainWindow.on('restore', () => {
       this.broadcast(IPC_CHANNELS.EVENT_WINDOW_VISIBILITY, true)
+      this.logBatcher.setPaused(!this.isMainWindowVisible())
       this.visibilityHandler?.(true)
     })
 

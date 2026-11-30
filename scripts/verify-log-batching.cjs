@@ -85,5 +85,13 @@ const record = (id, source = 'app') => ({ time: '2026-01-01T00:00:00Z', payload:
   batcher.push(record('next window'))
   batcher.flush()
   assert.equal(batches.at(-1)[0].payload, 'next window')
+  const beforePause = batches.length
+  batcher.push(record('before hide'))
+  batcher.setPaused(true)
+  batcher.push(record('while hidden', 'mihomo'))
+  await new Promise(resolve => setTimeout(resolve, 150))
+  assert.equal(batches.length, beforePause, 'hidden windows defer log IPC')
+  batcher.setPaused(false)
+  assert.deepEqual(batches.at(-1).map(entry => entry.payload), ['before hide', 'while hidden'])
   console.log('PASS: per-source ring history, resizing, chronological batches, bounded bursts and lifecycle cancellation')
 })().catch(error => { console.error(error); process.exitCode = 1 })

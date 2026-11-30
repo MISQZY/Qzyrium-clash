@@ -60,7 +60,7 @@ const dependencies = {
   '@electron-toolkit/utils': { is: { dev: false } },
   '../utils/paths': {},
   '../utils/logger': { logger: { info() {}, warn() {}, error() {} } },
-  '@shared/ipc': { IPC_CHANNELS: { EVENT_WINDOW_VISIBILITY: 'visibility', EVENT_IMPORT_PROFILE: 'import' } },
+  '@shared/ipc': { IPC_CHANNELS: { EVENT_WINDOW_VISIBILITY: 'visibility', EVENT_IMPORT_PROFILE: 'import', EVENT_LOG: 'logs', EVENT_TRAFFIC: 'traffic' } },
   '@shared/appearance': { bootAppearance },
   '@shared/tray-popup': require('./fixtures/typescript.cjs').loadTypeScript('src/shared/tray-popup.ts'),
   '../utils/tray-popup-position': require('./fixtures/typescript.cjs').loadTypeScript('src/main/utils/tray-popup-position.ts', {
@@ -311,6 +311,16 @@ async function advance(milliseconds) {
 
     singletonService.show()
     assert.equal(windowAllocations, 1, 'show() call does not create additional window')
+    w1.minimize()
+    singletonService.broadcast('logs', { payload: 'minimized' })
+    singletonService.broadcast('traffic', { up: 1, down: 0 })
+    assert.equal(w1.webContents.messages.some(message => ['logs', 'traffic'].includes(message.channel)), false)
+    w1.restore()
+    w1.hide()
+    singletonService.broadcast('logs', { payload: 'hidden' })
+    w1.show()
+    assert.deepEqual(w1.webContents.messages.filter(message => message.channel === 'logs')
+      .flatMap(message => message.args[0].map(entry => entry.payload)), ['minimized', 'hidden'])
   } finally {
     dependencies.electron.BrowserWindow = origWindow
   }
