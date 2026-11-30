@@ -6,6 +6,7 @@ import { Suspense, lazy, useEffect, useState, useCallback, useRef } from 'react'
 import { ChevronRight, LoaderCircle, RefreshCw } from 'lucide-react'
 import { ProfilesIcon } from './lib/icons'
 import { createPortal } from 'react-dom'
+import { Tooltip } from 'radix-ui'
 import { ToastNotification } from './components/ToastNotification'
 import { Button } from './components/ui/button'
 import { TitleBar } from './components/TitleBar'
@@ -55,7 +56,9 @@ function AppContent() {
   return (
     <I18nProvider locale={settings.general.language} custom={selectedLocalization(settings.general)}>
       <CustomThemesProvider>
-        <UpdaterProvider><TourProvider><Workspace /><Suspense fallback={null}><TourOverlay /></Suspense></TourProvider></UpdaterProvider>
+        <Tooltip.Provider delayDuration={200}>
+          <UpdaterProvider><TourProvider><Workspace /><Suspense fallback={null}><TourOverlay /></Suspense></TourProvider></UpdaterProvider>
+        </Tooltip.Provider>
       </CustomThemesProvider>
     </I18nProvider>
   )

@@ -45,7 +45,6 @@ export function SessionTrafficMetrics({
   ]
 
   return (
-    <Tooltip.Provider delayDuration={150}>
       <div className="overview-panel-section text-center">
         <div className="flex items-center justify-center gap-1.5 mb-2">
           <h3 className="overview-eyebrow !mb-0 text-center">{t('sessionTraffic')}</h3>
@@ -105,6 +104,5 @@ export function SessionTrafficMetrics({
           ))}
         </div>
       </div>
-    </Tooltip.Provider>
   )
 }

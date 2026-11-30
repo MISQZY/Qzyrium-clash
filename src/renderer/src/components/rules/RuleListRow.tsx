@@ -107,7 +107,6 @@ export const RuleListRow = memo(function RuleListRow({ editor, rule, idx }: Rule
                             {rule.type === 'MATCH' ? rule.proxy : rule.payload || '*'}
                           </p>
                           {rule.validationError && (
-                            <Tooltip.Provider delayDuration={150}>
                               <Tooltip.Root>
                                 <Tooltip.Trigger asChild>
                                   <button
@@ -127,7 +126,6 @@ export const RuleListRow = memo(function RuleListRow({ editor, rule, idx }: Rule
                                   </Tooltip.Content>
                                 </Tooltip.Portal>
                               </Tooltip.Root>
-                            </Tooltip.Provider>
                           )}
                         </div>
 

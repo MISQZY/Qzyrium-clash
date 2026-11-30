@@ -60,7 +60,7 @@ export const Sidebar = memo(function Sidebar({ position = 'left', activeTab, onS
       : vpnEnabled
         ? (tunEnabled ? t('tunMode') : t('systemProxy'))
         : t('disconnected')
-  return <Tooltip.Provider delayDuration={200}><aside id="app-sidebar" className="app-sidebar" data-state={effectiveOpen ? 'expanded' : 'collapsed'} data-position={position}>
+  return <aside id="app-sidebar" className="app-sidebar" data-state={effectiveOpen ? 'expanded' : 'collapsed'} data-position={position}>
     {!isHorizontal && (
       <div className="sidebar-header">
         <SidebarHint label={t(open ? 'collapse' : 'expand')} open={open} position={position}>
@@ -97,5 +97,5 @@ export const Sidebar = memo(function Sidebar({ position = 'left', activeTab, onS
     {!isHorizontal && (
       <button type="button" className="sidebar-rail" onClick={onToggle} aria-label={t(open ? 'collapse' : 'expand')} tabIndex={-1} />
     )}
-  </aside></Tooltip.Provider>
+  </aside>
 })
