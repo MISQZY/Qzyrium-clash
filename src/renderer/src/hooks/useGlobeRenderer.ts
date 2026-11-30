@@ -290,7 +290,9 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
       setSurfaceReady(true)
       setProjected(projectRoutes(routesRef.current, { ...renderedCamera.current }, viewport.current, points))
       schedule()
-    }).catch(() => {})
+    }).catch(() => {
+      if (!disposed) setUnavailable(true)
+    })
 
 
     try {
