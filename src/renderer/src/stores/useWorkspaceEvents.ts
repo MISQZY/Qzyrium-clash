@@ -82,9 +82,13 @@ export function useWorkspaceEvents(nav: NavigationStore, kernel: KernelStore,
       )
     })
 
+    let hiddenAt = 0
     const unsubVisibility = window.api.events.onWindowVisibility?.((isWinVisible) => {
       setVisible(isWinVisible)
-      if (isWinVisible) {
+      if (!isWinVisible) {
+        hiddenAt = Date.now()
+      } else if (hiddenAt > 0 && Date.now() - hiddenAt >= 5000) {
+        hiddenAt = 0
         void refreshAll().catch(reportError)
       }
     })
