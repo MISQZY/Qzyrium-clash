@@ -177,7 +177,7 @@ select option { background: var(--popover); color: var(--popover-foreground); }
 
 /* Floating save bar with acrylic frosted glass */
 .floating-save-bar {
-  background: color-mix(in srgb, var(--card) 88%, transparent);
+  background: color-mix(in srgb, var(--card) 96%, transparent);
   background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 100%);
   border: 1px solid color-mix(in srgb, var(--border) 60%, rgba(255, 255, 255, 0.16));
   box-shadow:
@@ -187,22 +187,15 @@ select option { background: var(--popover); color: var(--popover-foreground); }
 
 .floating-save-bar[data-visible="true"] {
   will-change: transform, opacity;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .dark .floating-save-bar {
-  background: color-mix(in srgb, var(--card) 84%, transparent);
+  background: color-mix(in srgb, var(--card) 96%, transparent);
   background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 100%);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
     0 10px 28px -6px rgba(0, 0, 0, 0.5),
     0 4px 12px -2px rgba(0, 0, 0, 0.25);
-}
-
-.dark .floating-save-bar[data-visible="true"] {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .floating-save-bar[data-variant="error"] {
