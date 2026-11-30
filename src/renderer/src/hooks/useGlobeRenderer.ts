@@ -63,6 +63,8 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     let renderedPhi = -999
     let renderedTheta = -999
     let lastFrameTime = 0
+    let lastProjectedAt = 0
+    let hasPendingProjection = false
     let wasVelocityActive = false
 
     let saveTimeout: ReturnType<typeof setTimeout> | null = null
@@ -257,10 +259,17 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         }
       }
 
-      if (frames < 4 || resized || cameraChanged) {
+      if (frames < 4 || resized || cameraChanged || (hasPendingProjection && rAfId === null)) {
         if (surface.current && routesRef.current.length > 0) {
-          setProjected(projectRoutes(routesRef.current, { phi: renderedPhi, theta: renderedTheta, scale: renderedScale }, view, surface.current))
+          if (frames < 4 || resized || rAfId === null || now - lastProjectedAt >= 32) {
+            lastProjectedAt = now
+            hasPendingProjection = false
+            setProjected(projectRoutes(routesRef.current, { phi: renderedPhi, theta: renderedTheta, scale: renderedScale }, view, surface.current))
+          } else {
+            hasPendingProjection = true
+          }
         } else {
+          hasPendingProjection = false
           setProjected((prev) => prev.length ? [] : prev)
         }
       }
