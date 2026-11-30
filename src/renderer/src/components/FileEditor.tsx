@@ -1,11 +1,13 @@
-import type { ComponentProps, ReactNode, Ref } from 'react'
+import { lazy, Suspense, type ComponentProps, type ReactNode, type Ref } from 'react'
 import type { EditorView } from '@codemirror/view'
 import { LoaderCircle } from 'lucide-react'
 import { DialogContent } from './ui/dialog'
 import { Switch } from './ui/switch'
 import { useTranslations } from '../i18n'
-import YamlEditor from './YamlEditor'
-import { CodeMirrorDiffEditor, type CodeMirrorDiffEditorProps } from './CodeMirrorDiffEditor'
+import type { CodeMirrorDiffEditorProps } from './CodeMirrorDiffEditor'
+
+const YamlEditor = lazy(() => import('./YamlEditor'))
+const CodeMirrorDiffEditor = lazy(() => import('./CodeMirrorDiffEditor').then((m) => ({ default: m.CodeMirrorDiffEditor })))
 
 export function FileEditorDialogContent({ children, onCloseAutoFocus }: {
   children: ReactNode
@@ -56,12 +58,15 @@ interface FileEditorContentProps {
 }
 
 export function FileEditorContent({ original, value, isDiff, sideBySide, loading, readOnly, isDark, containerRef, onChange, onCreateEditor, onMount }: FileEditorContentProps) {
+  const spinner = <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-20" role="status">
+    <LoaderCircle className="size-7 animate-spin text-primary" />
+  </div>
   return <div ref={containerRef} className="relative flex-1 min-h-0 min-w-0 w-full rounded-lg border border-border/70 overflow-hidden bg-background flex flex-col">
-    {loading ? <div className="absolute inset-0 flex items-center justify-center bg-background/80 z-20" role="status">
-      <LoaderCircle className="size-7 animate-spin text-primary" />
-    </div> : isDiff ? <CodeMirrorDiffEditor original={original} modified={value} sideBySide={sideBySide}
-      readOnly={readOnly} isDark={isDark} onChange={onChange} onMount={onMount} /> :
-      <YamlEditor value={value} readOnly={readOnly} theme={isDark === undefined ? undefined : isDark ? 'dark' : 'light'}
-        onChange={onChange} onCreateEditor={onCreateEditor} />}
+    {loading ? spinner : <Suspense fallback={spinner}>
+      {isDiff ? <CodeMirrorDiffEditor original={original} modified={value} sideBySide={sideBySide}
+        readOnly={readOnly} isDark={isDark} onChange={onChange} onMount={onMount} /> :
+        <YamlEditor value={value} readOnly={readOnly} theme={isDark === undefined ? undefined : isDark ? 'dark' : 'light'}
+          onChange={onChange} onCreateEditor={onCreateEditor} />}
+    </Suspense>}
   </div>
 }

@@ -155,23 +155,26 @@ export function ServiceCheckDialog({
           style={{ height: 280 }}
           data-service-check-list
         >
-          <div
-            className={cn('flex flex-col gap-2', activeTab !== 'geocheck' && 'hidden')}
-            aria-live="polite"
-            aria-busy={testing}
-          >
-            {REMNAWAVE_GEOCHECK_TARGETS.map(target => renderRow(target, false))}
-          </div>
-          <div
-            className={cn('flex flex-col gap-2', activeTab !== 'endpoints' && 'hidden')}
-            aria-live="polite"
-            aria-busy={testing}
-          >
-            {targets.length === 0 && (
-              <p className="py-3 text-xs text-muted-foreground">{t('noServiceCheckTargets')}</p>
-            )}
-            {targets.map(target => renderRow(target, true))}
-          </div>
+          {activeTab === 'geocheck' ? (
+            <div
+              className="flex flex-col gap-2"
+              aria-live="polite"
+              aria-busy={testing}
+            >
+              {REMNAWAVE_GEOCHECK_TARGETS.map(target => renderRow(target, false))}
+            </div>
+          ) : (
+            <div
+              className="flex flex-col gap-2"
+              aria-live="polite"
+              aria-busy={testing}
+            >
+              {targets.length === 0 && (
+                <p className="py-3 text-xs text-muted-foreground">{t('noServiceCheckTargets')}</p>
+              )}
+              {targets.map(target => renderRow(target, true))}
+            </div>
+          )}
         </ScrollArea>
 
         {/* Footer */}

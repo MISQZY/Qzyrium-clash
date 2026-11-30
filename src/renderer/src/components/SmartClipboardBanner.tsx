@@ -70,8 +70,11 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
   const [detected, setDetected] = useState<{ url: string; name?: string } | null>(null)
   const dismissedUrls = useRef<Set<string>>(new Set())
   const lastCheckedText = useRef<string>('')
+  const checkingClipboard = useRef(false)
 
   const checkClipboard = useCallback(async () => {
+    if (checkingClipboard.current) return
+    checkingClipboard.current = true
     try {
       const text = (await readClipboard()).trim()
       if (!text || text === lastCheckedText.current) return
@@ -118,6 +121,8 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
       })
     } catch {
       // Ignore errors
+    } finally {
+      checkingClipboard.current = false
     }
   }, [])
 
@@ -150,34 +155,37 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
         observer.disconnect()
       }
     })
-    observer.observe(document.body, { childList: true, subtree: true })
+    observer.observe(document.body, { childList: true })
     return () => observer.disconnect()
   }, [detected])
 
   useEffect(() => {
-    const handleCheck = () => {
-      void checkClipboard()
+    let checkTimer: ReturnType<typeof setTimeout> | undefined
+    const scheduleCheck = (delay = 80) => {
+      clearTimeout(checkTimer)
+      checkTimer = setTimeout(() => {
+        void checkClipboard()
+      }, delay)
     }
 
-    let copyTimer: ReturnType<typeof setTimeout> | undefined
-    const handleCopy = () => {
-      clearTimeout(copyTimer)
-      copyTimer = setTimeout(handleCheck, 100)
-    }
+    const handleFocus = () => scheduleCheck(80)
+    const handleCopy = () => scheduleCheck(100)
 
-    window.addEventListener('focus', handleCheck)
+    window.addEventListener('focus', handleFocus)
     window.addEventListener('copy', handleCopy)
     const handleVisibility = () => {
-      if (!document.hidden) handleCheck()
+      if (!document.hidden) scheduleCheck(80)
     }
     document.addEventListener('visibilitychange', handleVisibility)
 
-    const timer = setTimeout(handleCheck, 500)
+    const timer = setTimeout(() => {
+      void checkClipboard()
+    }, 500)
 
     return () => {
-      clearTimeout(copyTimer)
+      clearTimeout(checkTimer)
       clearTimeout(timer)
-      window.removeEventListener('focus', handleCheck)
+      window.removeEventListener('focus', handleFocus)
       window.removeEventListener('copy', handleCopy)
       document.removeEventListener('visibilitychange', handleVisibility)
     }

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { Sliders, Plus, Trash2, LoaderCircle, AppWindow, Activity, HelpCircle } from 'lucide-react'
 import { InfoTooltip } from '../ui/info-tooltip'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../ui/dialog'
@@ -48,6 +49,14 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
     removeRule,
     save
   } = useSplitTunneling({ open, onOpenChange, onSaved })
+
+  const processPathByName = useMemo(() => {
+    const map = new Map<string, string | undefined>()
+    for (const process of activeProcesses) {
+      map.set(process.name.toLowerCase(), process.path)
+    }
+    return map
+  }, [activeProcesses])
 
   return (
     <Dialog open={open} onOpenChange={(value) => { if (!saving) onOpenChange(value) }}>
@@ -130,7 +139,7 @@ export function SplitTunnelingDialog({ open, onOpenChange, onSaved }: SplitTunne
                 <div className="divide-y divide-border/60">
                   {visibleRules.map((rule) => {
                     const processPath = rule.type === 'PROCESS-PATH' ? rule.payload
-                      : activeProcesses.find((process) => process.name.toLowerCase() === rule.payload.toLowerCase())?.path
+                      : processPathByName.get(rule.payload.toLowerCase())
                     return (
                       <div key={rule.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-40">
