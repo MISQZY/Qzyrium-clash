@@ -23,6 +23,9 @@ interface ConnectionsPageProps {
   onRefresh: () => void
 }
 
+const getConnectionKey = (item: ConnectionItem) => item.id
+const getProcessGroupKey = (group: ProcessGroup) => group.key
+
 export function ConnectionsPage({ connections, onRefresh }: ConnectionsPageProps) {
   const latestSnapshot = useRef(connections)
   latestSnapshot.current = connections
@@ -231,7 +234,7 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
 
           {/* List of connections for this process */}
           {activeProcessGroup.connections.length > 0 ? (
-            <VirtualList data={activeProcessGroup.connections} itemKey={item => item.id} renderItem={renderDrilldownConnectionCard} />
+            <VirtualList data={activeProcessGroup.connections} itemKey={getConnectionKey} renderItem={renderDrilldownConnectionCard} />
           ) : (
             <ConnectionEmptyState query={query} />
           )}
@@ -242,7 +245,7 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
           {processGroups.length > 0 ? (
             <VirtualList
               data={processGroups}
-              itemKey={group => group.key}
+              itemKey={getProcessGroupKey}
               renderItem={renderProcessGroupCard}
             />
           ) : (
@@ -253,7 +256,7 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
         /* Flat Connections List */
         <div className="flex-auto flex flex-col gap-2">
           {filteredAndSortedList.length > 0 ? (
-            <VirtualList data={filteredAndSortedList} itemKey={item => item.id} renderItem={renderConnectionCard} />
+            <VirtualList data={filteredAndSortedList} itemKey={getConnectionKey} renderItem={renderConnectionCard} />
           ) : (
             <ConnectionEmptyState query={query} />
           )}

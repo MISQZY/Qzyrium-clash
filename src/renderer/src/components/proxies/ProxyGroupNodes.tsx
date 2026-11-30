@@ -11,6 +11,7 @@ import { DelayBadge } from '../DelayBadge'
 import { VirtualList } from '../VirtualList'
 
 const EMPTY_DELAYS: Record<string, number> = {}
+const getNodeKey = (name: string) => name
 
 export const ProxyGroupNodes = memo(function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, delays, trimmedQuery, sortMode,
   onlyAvailable, running, testingNodes, resultRevisions, onSelect, onCheckServices, protocolsHidden }: {
@@ -65,7 +66,7 @@ export const ProxyGroupNodes = memo(function ProxyGroupNodes({ ref, groupName, n
   return (
     <div ref={ref} className="px-4 pb-4 pt-1 border-t border-border/50 bg-background/30">
       {sortedNodes.length > 0 ? (
-        <VirtualList data={sortedNodes} itemKey={name => name} twoColumns className="pt-3" renderItem={renderItem} />
+        <VirtualList data={sortedNodes} itemKey={getNodeKey} twoColumns className="pt-3" renderItem={renderItem} />
       ) : (
         <p className="empty-state py-6">{t(!running && nodes.length === 0 ? 'noCachedNodes' : 'noProxyNodesMatchYourSearch')}</p>
       )}

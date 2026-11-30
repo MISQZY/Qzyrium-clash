@@ -1,5 +1,5 @@
 import { useTranslations, useLocale } from '../i18n'
-import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
+import React, { useCallback, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { Trash2, Copy, Check } from 'lucide-react'
 import { LogEntry } from '@shared/types'
 import { Button } from '../components/ui/button'
@@ -7,7 +7,7 @@ import { SearchInput } from '../components/ui/search-input'
 import { SelectField } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
 import { VirtualList } from '../components/VirtualList'
-import { createLogPresenter, formatLogTime } from '../lib/log-presentation'
+import { createLogPresenter, formatLogTime, type PresentedLog } from '../lib/log-presentation'
 import { LogRow } from '../components/logs/LogRow'
 import { copyToClipboard } from '../lib/clipboard'
 import { cn } from '../lib/utils'
@@ -18,6 +18,7 @@ interface LogsPageProps {
 }
 
 const logLevels = ['all', 'debug', 'info', 'warning', 'error'] as const
+const getLogKey = (item: PresentedLog) => item.id
 
 function readPreference(key: string): string | null {
   try { return localStorage.getItem(key) } catch { return null }
@@ -121,6 +122,10 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
     }
   }
 
+  const renderLogRow = useCallback((item: PresentedLog) => (
+    <LogRow item={item} formatter={timeFormatter} />
+  ), [timeFormatter])
+
   return (
     <section className="page-scroll page-scroll-cards">
       {/* Header & Global Actions */}
@@ -213,8 +218,8 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
       <div data-log-scroller ref={scrollRef} onScroll={(event) => { scrollPosition.current = event.currentTarget.scrollTop }} className="page-scroll-fill min-w-0 rounded-xl bg-card border border-border font-mono text-xs overflow-y-auto [overflow-anchor:none] select-text shadow-inner">
         <div ref={contentRef} className={filteredLogs.length ? 'px-4 py-1' : 'h-full px-4 py-2'}>
         {filteredLogs.length > 0 ? (
-          <VirtualList data={filteredLogs} itemKey={item => item.id} scrollParentSelector="[data-log-scroller]" gap={0} increaseViewportBy={640}
-            renderItem={item => <LogRow item={item} formatter={timeFormatter} />} />
+          <VirtualList data={filteredLogs} itemKey={getLogKey} scrollParentSelector="[data-log-scroller]" gap={0} increaseViewportBy={640}
+            renderItem={renderLogRow} />
         ) : (
           <div className="flex items-center justify-center h-full text-muted-foreground font-mono text-xs select-none">
             {t(sourceLogs.length ? 'noMatchingEntries' : 'noLogEntriesRecordedYet')}

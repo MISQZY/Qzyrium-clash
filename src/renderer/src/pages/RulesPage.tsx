@@ -1,6 +1,6 @@
 import { SelectField } from '../components/ui/select'
 import { useTranslations } from '../i18n'
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { RefreshCw, Sliders } from 'lucide-react'
 import { RulesIcon } from '../lib/icons'
 import type { MihomoRule } from '@shared/mihomo'
@@ -8,6 +8,8 @@ import { Button } from '../components/ui/button'
 import { SearchInput } from '../components/ui/search-input'
 import { VirtualList } from '../components/VirtualList'
 import { ProvidersDialog } from '../components/ProvidersDialog'
+
+const getRuleIndexKey = (index: number) => String(index)
 import { CopyableCodeLine } from '../components/CopyableCodeLine'
 import { SplitTunnelingDialog } from '../components/rules/SplitTunnelingDialog'
 
@@ -47,6 +49,27 @@ export function RulesPage({
     }
     return indexes
   }, [rules, deferredQuery, type])
+
+  const renderRuleRow = useCallback((index: number) => {
+    const rule = rules[index]
+    return (
+      <div
+        data-rule-row
+        className="grid grid-cols-[88px_22%_minmax(0,1fr)_24%] items-center text-xs border-t border-border first:border-t-0 hover:bg-muted/30"
+      >
+        <div className="px-4 py-3 text-muted-foreground tabular-nums whitespace-nowrap">{index + 1}</div>
+        <div className="px-4 py-3">
+          <span className="rounded bg-muted px-2 py-1 text-[10px] font-mono">
+            {rule.type}
+          </span>
+        </div>
+        <div className="px-4 py-3 min-w-0 [overflow-wrap:anywhere]">
+          <CopyableCodeLine value={rule.payload || '*'} truncate={false} />
+        </div>
+        <div className="px-4 py-3 text-primary font-medium [overflow-wrap:anywhere]">{rule.proxy}</div>
+      </div>
+    )
+  }, [rules])
 
   return (
     <section className="page-scroll page-scroll-cards">
@@ -121,29 +144,10 @@ export function RulesPage({
           {filteredIndexes.length > 0 ? (
             <VirtualList
               data={filteredIndexes}
-              itemKey={(index) => String(index)}
+              itemKey={getRuleIndexKey}
               scrollParentSelector="[data-rules-scroller]"
               gap={0}
-              renderItem={(index) => {
-                const rule = rules[index]
-                return (
-                  <div
-                    data-rule-row
-                    className="grid grid-cols-[88px_22%_minmax(0,1fr)_24%] items-center text-xs border-t border-border first:border-t-0 hover:bg-muted/30"
-                  >
-                    <div className="px-4 py-3 text-muted-foreground tabular-nums whitespace-nowrap">{index + 1}</div>
-                    <div className="px-4 py-3">
-                      <span className="rounded bg-muted px-2 py-1 text-[10px] font-mono">
-                        {rule.type}
-                      </span>
-                    </div>
-                    <div className="px-4 py-3 min-w-0 [overflow-wrap:anywhere]">
-                      <CopyableCodeLine value={rule.payload || '*'} truncate={false} />
-                    </div>
-                    <div className="px-4 py-3 text-primary font-medium [overflow-wrap:anywhere]">{rule.proxy}</div>
-                  </div>
-                )
-              }}
+              renderItem={renderRuleRow}
             />
           ) : (
             <div className="empty-state py-10 h-full">

@@ -1,4 +1,6 @@
+import { useCallback } from 'react'
 import { ListTree } from 'lucide-react'
+import type { RuleItem } from '@shared/rule-editor'
 import { VirtualList } from '../VirtualList'
 
 import { Badge } from '../ui/badge'
@@ -14,9 +16,17 @@ export interface RuleListPanelProps {
 
 }
 
+const getRuleItemKey = (rule: RuleItem) => rule.id
+
 export function RuleListPanel({ editor }: RuleListPanelProps) {
   const t = useTranslations('profiles')
   const { rules, searchQuery, setSearchQuery, editingId, filteredRules, customRulesCount, deletedRulesCount } = editor
+  const renderRuleItem = useCallback((rule: RuleItem, idx: number) => {
+    if (editingId === rule.id) {
+      return <RuleEditRow key={rule.id} rule={rule} editor={editor} />
+    }
+    return <RuleListRow key={rule.id} rule={rule} idx={idx} editor={editor} />
+  }, [editingId, editor])
 
   return (
 <div className="flex-1 min-w-0 border-t md:border-t-0 md:border-l border-border/60 md:pl-4 pt-3 md:pt-0 flex flex-col min-h-0">
@@ -66,22 +76,7 @@ export function RuleListPanel({ editor }: RuleListPanelProps) {
                     <span>{searchQuery ? t('noMatchingRules') : t('noRules')}</span>
                   </div>
                 ) : (
-                  <VirtualList data={filteredRules} itemKey={rule => rule.id} externalScroll={false} gap={6} renderItem={(rule, idx) => {
-                    const isEditing = editingId === rule.id
-
-                    if (isEditing) {
-                      // Inline Editing Mode
-
-                      return (
-                        <RuleEditRow key={rule.id} rule={rule} editor={editor} />
-                      )
-                    }
-
-                    // Normal Item Card
-                    return (
-                      <RuleListRow key={rule.id} rule={rule} idx={idx} editor={editor} />
-                    )
-                  }} />
+                  <VirtualList data={filteredRules} itemKey={getRuleItemKey} externalScroll={false} gap={6} renderItem={renderRuleItem} />
                 )}
               </div>
             </div>
