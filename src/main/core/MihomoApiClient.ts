@@ -68,6 +68,7 @@ class ReconnectingStream {
 
 export class MihomoApiClient extends EventEmitter {
   private axiosInstance: AxiosInstance | null = null
+  private providerProxyIndex?: { expiresAt: number; request: Promise<Map<string, string>> }
   private host: string
   private port: number
   private secret: string
@@ -118,6 +119,7 @@ export class MihomoApiClient extends EventEmitter {
 
   reconfigure(host: string, port: number, secret: string): void {
     this.stopAllStreams()
+    this.providerProxyIndex = undefined
     this.host = host
     this.port = port
     this.secret = secret
@@ -158,6 +160,7 @@ export class MihomoApiClient extends EventEmitter {
 
   async reloadConfig(configPath: string, force = true): Promise<void> {
     await this.client.put(`/configs?force=${force}`, { path: configPath })
+    this.providerProxyIndex = undefined
   }
 
   async getProxies(): Promise<Record<string, ProxyNode>> {
@@ -194,6 +197,30 @@ export class MihomoApiClient extends EventEmitter {
       timeout: 60_000,
       ...(signal ? { signal } : {})
     })
+    if (kind === 'proxies') this.providerProxyIndex = undefined
+  }
+
+  private getProviderProxyIndex(client: AxiosInstance): Promise<Map<string, string>> {
+    const now = Date.now()
+    const cached = this.providerProxyIndex
+    if (cached && cached.expiresAt > now) return cached.request
+
+    // Share one lookup across a burst of node tests. Retain only names.
+    const request = client.get<{ providers?: Record<string, { proxies?: Array<{ name: string }> }> }>('/providers/proxies')
+      .then(({ data }) => {
+        const names = new Map<string, string>()
+        for (const [providerName, provider] of Object.entries(data.providers ?? {})) {
+          for (const proxy of provider.proxies ?? []) {
+            if (!names.has(proxy.name)) names.set(proxy.name, providerName)
+          }
+        }
+        return names
+      }).catch(error => {
+        if (this.providerProxyIndex?.request === request) this.providerProxyIndex = undefined
+        throw error
+      })
+    this.providerProxyIndex = { expiresAt: now + 10_000, request }
+    return request
   }
 
   async selectProxy(groupName: string, proxyName: string): Promise<void> {
@@ -207,14 +234,20 @@ export class MihomoApiClient extends EventEmitter {
     url = 'https://www.gstatic.com/generate_204',
     timeout = 5000
   ): Promise<number> {
-    const res = await this.client.get<{ delay: number }>(
-      `/proxies/${encodeURIComponent(proxyName)}/delay`,
-      {
-        params: { url, timeout },
-        timeout: timeout + 1000
-      }
-    )
-    return res.data.delay
+    const client = this.client
+    const name = encodeURIComponent(proxyName)
+    const options = { params: { url, timeout }, timeout: timeout + 1000 }
+    try {
+      const { data } = await client.get<{ delay: number }>(`/proxies/${name}/delay`, options)
+      return data.delay
+    } catch (error) {
+      if (!axios.isAxiosError(error) || error.response?.status !== 404 || client !== this.client) throw error
+      const provider = (await this.getProviderProxyIndex(client)).get(proxyName)
+      if (provider === undefined) throw error
+      const { data } = await client.get<{ delay: number }>(
+        `/providers/proxies/${encodeURIComponent(provider)}/${name}/healthcheck`, options)
+      return data.delay
+    }
   }
 
   async getRules(): Promise<MihomoRule[]> {
