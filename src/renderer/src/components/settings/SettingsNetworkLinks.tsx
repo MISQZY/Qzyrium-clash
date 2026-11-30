@@ -45,8 +45,7 @@ export const SettingsNetworkLinks = memo(function SettingsNetworkLinks({ kernel,
           </div>
         </div>
 
-        <Tooltip.Provider delayDuration={200}>
-          <div className="divide-y divide-border/50 flex flex-col">
+        <div className="divide-y divide-border/50 flex flex-col">
             {links.map(({ target, icon: Icon, label, description }) => {
               const overrideSection = target === 'dns' || target === 'sniffer' || target === 'resources' ? target : null
               const enabled = overrideSection === null || kernel[overrideSection] != null
@@ -91,7 +90,6 @@ export const SettingsNetworkLinks = memo(function SettingsNetworkLinks({ kernel,
               )
             })}
           </div>
-        </Tooltip.Provider>
       </CardContent>
     </Card>
   )

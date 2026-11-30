@@ -105,7 +105,7 @@ export const SettingsOverview = memo(function SettingsOverview({ onMessage, disa
   }, [])
 
   return (
-    <Tooltip.Provider delayDuration={200}>
+    <>
       <Card data-tour="restart-tour">
         <CardContent className="flex flex-wrap items-center gap-4 p-4">
           <div className="tour-settings-mascot"><TourMascot pose="smirk" /></div>
@@ -253,6 +253,6 @@ export const SettingsOverview = memo(function SettingsOverview({ onMessage, disa
         />,
         document.body
       )}
-    </Tooltip.Provider>
+    </>
   )
 })

@@ -51,15 +51,18 @@ export function SaveBar({
   const isSuccess = message === 'changesSaved'
   const isError = Boolean(message && !isSuccess)
   const [successDismissed, setSuccessDismissed] = useState(false)
-  if (!isSuccess && successDismissed) setSuccessDismissed(false)
 
   const showSuccess = isSuccess && !successDismissed && !dirty && !busy
   const isVisible = dirty || busy || isError || showSuccess
   useEffect(() => {
-    if (!showSuccess) return
+    if (!isSuccess) {
+      setSuccessDismissed(false)
+      return
+    }
+    if (dirty || busy) return
     const timeout = window.setTimeout(() => setSuccessDismissed(true), 1200)
     return () => window.clearTimeout(timeout)
-  }, [showSuccess])
+  }, [isSuccess, dirty, busy])
 
   const getStatusContent = () => {
     if (busy) {
