@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigation } from '../stores/useAppStore'
+import { useNavigationLoading, useSetActiveTab } from '../stores/useAppStore'
 import type { NavTab } from '../lib/navigation'
 
 export const TOUR_STORAGE_KEY = 'qzyrium:onboarding-shown'
@@ -20,7 +20,8 @@ const TourContext = createContext<{
 } | null>(null)
 
 export function TourProvider({ children }: { children: ReactNode }) {
-  const { loading, setActiveTab } = useNavigation()
+  const loading = useNavigationLoading()
+  const setActiveTab = useSetActiveTab()
   const [index, setIndex] = useState<number | null>(null)
   const checked = useRef(false)
   const start = useCallback(() => {

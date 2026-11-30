@@ -14,6 +14,7 @@ function createStoreContext<T>(hookName: string) {
 
 export const [RefreshContext, useRefreshAll] = createStoreContext<DomainStores['refreshAll']>('useRefreshAll')
 export const [NavigationContext, useNavigation] = createStoreContext<DomainStores['navigation']>('useNavigation')
+export const [NavigationLoadingContext, useNavigationLoading] = createStoreContext<DomainStores['navigation']['loading']>('useNavigationLoading')
 export const [SetActiveTabContext, useSetActiveTab] = createStoreContext<DomainStores['navigation']['setActiveTab']>('useSetActiveTab')
 export const [KernelContext, useKernel] = createStoreContext<DomainStores['kernel']>('useKernel')
 export { useTraffic } from './domains/useTrafficStore'
