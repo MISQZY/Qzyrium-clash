@@ -95,15 +95,22 @@ export const GlobeRouteOverlay = memo(function GlobeRouteOverlay({ routes, proje
         })}
     
       {/* Shared origins are painted once. */}
-      {projected.filter((route, index, all) => route.originPoint?.visible &&
-        all.findIndex((other) => other.originPoint?.visible &&
-          Math.hypot(other.originPoint.x - route.originPoint!.x, other.originPoint.y - route.originPoint!.y) < 1) === index
-      ).map((route) => (
-        <circle key={`origin-${route.id}`} cx={route.originPoint!.x} cy={route.originPoint!.y}
-          r={2.5} className="globe-route-origin">
-          <title>{routes.find((item) => item.id === route.id)?.fromLabel}</title>
-        </circle>
-      ))}
+      {(() => {
+        const seenOrigins = new Set<string>()
+        const routeById = new Map(routes.map((item) => [item.id, item]))
+        return projected.filter((route) => {
+          if (!route.originPoint?.visible) return false
+          const key = `${Math.round(route.originPoint.x)},${Math.round(route.originPoint.y)}`
+          if (seenOrigins.has(key)) return false
+          seenOrigins.add(key)
+          return true
+        }).map((route) => (
+          <circle key={`origin-${route.id}`} cx={route.originPoint!.x} cy={route.originPoint!.y}
+            r={2.5} className="globe-route-origin">
+            <title>{routeById.get(route.id)?.fromLabel}</title>
+          </circle>
+        ))
+      })()}
     
       {labels.map(({ endpoint, x, y, width, height }) =>
         (Math.abs(y + height / 2 - endpoint.point.y) > 1 || x < endpoint.point.x) && (

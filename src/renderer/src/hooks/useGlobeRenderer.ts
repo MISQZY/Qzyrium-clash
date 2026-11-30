@@ -39,7 +39,7 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     invalidate.current()
   }, [running])
 
-  const geometryKey = JSON.stringify(routes.map(({ id, from, to }) => [id, from, to]))
+  const geometryKey = useMemo(() => JSON.stringify(routes.map(({ id, from, to }) => [id, from, to])), [routes])
 
   useEffect(() => {
     const host = hostRef.current
@@ -51,7 +51,7 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     host.append(canvas)
 
     let globe: Globe | undefined, rAfId: number | null = null, disposed = false, frames = 0
-    let sizedWidth = 0, sizedHeight = 0, lastDpr = 0, lastTheme = ''
+    let sizedWidth = 0, sizedHeight = 0, lastDpr = 0, paletteVersion = 0, lastPaletteVersion = -1
     let lastPhi = -999, lastTheta = -999, lastScale = -999
     let lastCssCx = -999, lastCssCy = -999, lastCssRadius = -999
     let lastColor: [number, number, number] | null = null
@@ -172,10 +172,9 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         (layout.cy - view.height / 2) * 2 / renderedScale
       ]
       const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
-      const palette = `${theme}:${document.documentElement.dataset.theme}:${document.documentElement.style.cssText}`
       const resized = sizedWidth !== view.width || sizedHeight !== view.height || lastDpr !== window.devicePixelRatio
       const cameraChanged = Math.abs(lastPhi - renderedPhi) > 0.0001 || Math.abs(lastTheta - renderedTheta) > 0.0001 || Math.abs(lastScale - renderedScale) > 0.0001
-      const themeChanged = lastTheme !== palette
+      const themeChanged = lastPaletteVersion !== paletteVersion
 
       // Determine colors and brightness based on running state and smooth ignition transition
       if (themeChanged || !cachedActiveColor) {
@@ -231,7 +230,7 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         sizedWidth = view.width
         sizedHeight = view.height
         lastDpr = window.devicePixelRatio
-        lastTheme = palette
+        lastPaletteVersion = paletteVersion
         lastPhi = renderedPhi
         lastTheta = renderedTheta
         lastScale = renderedScale
@@ -325,11 +324,23 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     const t2 = setTimeout(schedule, 120)
     const t3 = setTimeout(schedule, 300)
 
-    const theme = new MutationObserver(schedule)
+    const theme = new MutationObserver(() => {
+      paletteVersion++
+      schedule()
+    })
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
     const onVisibilityChange = () => {
-      if (document.visibilityState !== 'hidden') schedule()
-      else flushSave()
+      if (document.visibilityState !== 'hidden') {
+        schedule()
+      } else {
+        if (rAfId !== null) {
+          cancelAnimationFrame(rAfId)
+          rAfId = null
+        }
+        velocity.current.phi = 0
+        velocity.current.theta = 0
+        flushSave()
+      }
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     window.addEventListener('beforeunload', flushSave)

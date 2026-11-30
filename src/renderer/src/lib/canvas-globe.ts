@@ -45,11 +45,12 @@ export default function createGlobe(canvas: HTMLCanvasElement, initial: GlobeOpt
   if (!context) throw new Error('Canvas unavailable')
   let options = initial, data: Float32Array | undefined, disposed = false
   let lastLeft = NaN, lastTop = NaN, lastCropSize = -1, lastClipPath = ''
+  let lastR = -1, lastG = -1, lastB = -1, cachedRgb = '0,0,0'
   canvas.style.position = 'absolute'
   const draw = () => {
     if (disposed) return
     const { width, height, phi, theta, scale, offset, baseColor, mapBrightness } = options
-    const dpr = Math.min(window.devicePixelRatio || 1, 3)
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const radius = height * 0.4 * scale
     const cx = width / 2 + offset[0] * scale / 2, cy = height / 2 + offset[1] * scale / 2
     // Allocate only the visible disk, not a viewport-sized transparent texture.
@@ -79,7 +80,13 @@ export default function createGlobe(canvas: HTMLCanvasElement, initial: GlobeOpt
     const scaleFactor = bufferSize / cropSize
     context.setTransform(scaleFactor, 0, 0, scaleFactor, -left * scaleFactor, -top * scaleFactor)
     context.clearRect(left, top, cropWidth, cropHeight)
-    const color = baseColor.map(value => Math.round(value * 255)).join(',')
+    const r = Math.round(baseColor[0] * 255)
+    const g = Math.round(baseColor[1] * 255)
+    const b = Math.round(baseColor[2] * 255)
+    if (r !== lastR || g !== lastG || b !== lastB) {
+      lastR = r; lastG = g; lastB = b
+      cachedRgb = `${r},${g},${b}`
+    }
     // Keep the oceans transparent over the uniform CSS surface.
     if (!data) return
     const sp = Math.sin(phi), cp = Math.cos(phi)
@@ -90,7 +97,7 @@ export default function createGlobe(canvas: HTMLCanvasElement, initial: GlobeOpt
     const dot = Math.max(0.65, radius / 160)
     // Uniform opacity avoids concentric dark bands across the visible hemisphere.
     context.beginPath()
-    context.fillStyle = `rgba(${color},${Math.min(1, 0.58 * mapBrightness / 1.8)})`
+    context.fillStyle = `rgba(${cachedRgb},${Math.min(1, 0.58 * mapBrightness / 1.8)})`
     for (let i = 0; i < data.length; i += 3) {
       const x = data[i], y = data[i + 1], z = data[i + 2]
       const depth = -spct * x + st * y + cpct * z
