@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Tooltip } from 'radix-ui'
 import { Trash2, Undo2, ChevronDown, ChevronUp, GripVertical, HelpCircle } from 'lucide-react'
 
@@ -15,7 +16,7 @@ export interface RuleListRowProps {
   idx: number
 }
 
-export function RuleListRow({ editor, rule, idx }: RuleListRowProps) {
+export const RuleListRow = memo(function RuleListRow({ editor, rule, idx }: RuleListRowProps) {
   const t = useTranslations('profiles')
   const { rules, searchQuery, draggedIndex, handleToggleDelete, handleMoveRule, handleDragStart, handleDragOver, handleDragEnd, startInlineEdit } = editor
   const isDeleted = rule.isDeleted === true
@@ -169,4 +170,4 @@ export function RuleListRow({ editor, rule, idx }: RuleListRowProps) {
                         </div>
                       </div>
   )
-}
+})

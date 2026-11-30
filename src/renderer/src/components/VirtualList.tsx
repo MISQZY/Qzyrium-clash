@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Virtuoso } from 'react-virtuoso'
 
 /** Keep small lists native; measure variable-height rows for large datasets. */
@@ -24,13 +24,21 @@ export function VirtualList<T>({ data, itemKey, renderItem, externalScroll = tru
     return () => media.removeEventListener('change', update)
   }, [twoColumns])
   const columns = twoColumns && wide ? 2 : 1
+  const rowStyle = useMemo(
+    () => ({ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap, paddingBottom: gap }),
+    [columns, gap]
+  )
+  const computeItemKey = useCallback(
+    (index: number) => itemKey(data[index * columns], index * columns),
+    [columns, data, itemKey]
+  )
   const row = useCallback((index: number) => (
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap, paddingBottom: gap }}>
+    <div style={rowStyle}>
       {data.slice(index * columns, (index + 1) * columns).map((item, offset) => (
         <Fragment key={itemKey(item, index * columns + offset)}>{renderItem(item, index * columns + offset)}</Fragment>
       ))}
     </div>
-  ), [columns, data, gap, itemKey, renderItem])
+  ), [columns, data, itemKey, renderItem, rowStyle])
   const parent = externalScroll ? host?.closest<HTMLElement>(scrollParentSelector) : undefined
   return <div ref={setHost} className={className} data-virtual-list={data.length > 30 ? 'true' : 'false'}
     style={externalScroll ? undefined : { height: '100%', minHeight: 0 }}>
@@ -39,7 +47,7 @@ export function VirtualList<T>({ data, itemKey, renderItem, externalScroll = tru
       : (!externalScroll || parent) && <Virtuoso
           customScrollParent={parent ?? undefined}
           totalCount={Math.ceil(data.length / columns)}
-          computeItemKey={index => itemKey(data[index * columns], index * columns)}
+          computeItemKey={computeItemKey}
           increaseViewportBy={increaseViewportBy}
           itemContent={row}
         />}

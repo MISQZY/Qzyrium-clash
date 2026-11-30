@@ -4,7 +4,7 @@ import { AddProfileDialog } from '../components/profiles/AddProfileDialog'
 import { useProfileImport } from '../hooks/useProfileImport'
 import { ProfileCard } from '../components/profiles/ProfileCard'
 import { useTranslations } from '../i18n'
-import React, { lazy, Suspense, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useState } from 'react'
 import { Plus, Globe, LayoutGrid, LayoutList } from 'lucide-react'
 
 import { ProfileItem } from '@shared/profile'
@@ -63,7 +63,7 @@ export const ProfilesPage: React.FC<ProfilesPageProps> = ({
     })
   }
 
-  const handleSwitchProfile = async (id: string) => {
+  const handleSwitchProfile = useCallback(async (id: string) => {
     if (switchingId || activeProfile?.id === id) return
     setSwitchingId(id)
     try {
@@ -76,9 +76,9 @@ export const ProfilesPage: React.FC<ProfilesPageProps> = ({
     } finally {
       setSwitchingId(null)
     }
-  }
+  }, [switchingId, activeProfile?.id, onSwitchProfile])
 
-  const handleToggleDisplayMode = async (profile: ProfileItem) => {
+  const handleToggleDisplayMode = useCallback(async (profile: ProfileItem) => {
     const currentMode = profile.displayMode ?? profile.serverDisplayMode ?? 'full'
     const nextMode = currentMode === 'full' ? 'single' : 'full'
     try {
@@ -87,7 +87,7 @@ export const ProfilesPage: React.FC<ProfilesPageProps> = ({
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
-  }
+  }, [onRefreshAll])
 
   return (
     <div className={cn("page-scroll", viewMode === 'cards' && "page-scroll-cards")}>

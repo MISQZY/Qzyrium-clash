@@ -1,5 +1,5 @@
 import type { ProxyGroup, ProxyNode } from '@shared/mihomo'
-import { useCallback, useRef } from 'react'
+import { memo, useCallback, useRef } from 'react'
 import { useTranslations } from '../i18n'
 import { ChevronDown } from 'lucide-react'
 import { LatencyIcon } from '../lib/icons'
@@ -24,7 +24,7 @@ interface Props {
   protocolsHidden?: boolean
 }
 
-export function ProxyGroupCard({ groupName, group, proxies, delays, isExpanded, trimmedQuery, sortMode,
+export const ProxyGroupCard = memo(function ProxyGroupCard({ groupName, group, proxies, delays, isExpanded, trimmedQuery, sortMode,
   running, testingGroups, testingAll, testingNodes, resultRevisions, onlyAvailable, onToggle, onTest, onSelect, onCheckServices, protocolsHidden }: Props) {
   const t = useTranslations('proxies')
 
@@ -142,4 +142,4 @@ export function ProxyGroupCard({ groupName, group, proxies, delays, isExpanded, 
     </Card>
   )
 
-}
+})

@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react'
 import { useLocale, useTranslations, useCustomLocalization } from '../../i18n'
 
 import { RefreshCw, Trash2, FileCode, EllipsisVertical, Pencil, Check, Layers, LayoutList, Megaphone } from 'lucide-react'
@@ -141,7 +142,7 @@ interface ProfileCardProps {
   onToggleDisplayMode?: (profile: ProfileItem) => void
 }
 
-export function ProfileCard({
+export const ProfileCard = memo(function ProfileCard({
   profile: p,
   isActive,
   updating,
@@ -161,7 +162,7 @@ export function ProfileCard({
   const customLocalization = useCustomLocalization()
   const canToggleDisplayMode = canToggleProfileDisplayMode(p)
   const isFull = (p.displayMode ?? p.serverDisplayMode ?? 'full') === 'full'
-  const dateStr = new Date(p.updatedAt).toLocaleString(locale)
+  const dateStr = useMemo(() => new Date(p.updatedAt).toLocaleString(locale), [p.updatedAt, locale])
   const isCards = layout === 'cards'
 
   return (
@@ -384,4 +385,4 @@ export function ProfileCard({
       </CardContent>
     </Card>
   )
-}
+})

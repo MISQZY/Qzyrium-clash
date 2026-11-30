@@ -122,21 +122,21 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
 
   const allExpanded = groupNames.length > 0 && groupNames.every((g) => expandedGroups.has(g))
 
-  const toggleExpandAll = () => {
-    if (allExpanded) {
-      setExpandedGroups(new Set())
-    } else {
-      setExpandedGroups(new Set(groupNames))
-    }
-  }
+  const toggleExpandAll = useCallback(() => {
+    setExpandedGroups((prev) => {
+      const currentlyAllExpanded = groupNames.length > 0 && groupNames.every((g) => prev.has(g))
+      return currentlyAllExpanded ? new Set() : new Set(groupNames)
+    })
+  }, [groupNames])
 
   const trimmedQuery = query.trim().toLowerCase()
+  const filterDelays = onlyAvailable ? delays : null
 
   // Filter groups: show group if its name matches OR if any of its nodes match
   const filteredGroups = useMemo(() => {
     const isNodeAvailable = (nodeName: string) => {
       const nodeData = proxies[nodeName]
-      const delay = delays[nodeName] ?? nodeData?.history?.[nodeData?.history?.length - 1]?.delay
+      const delay = filterDelays?.[nodeName] ?? nodeData?.history?.[nodeData?.history?.length - 1]?.delay
       return delay !== undefined && delay > 0
     }
 
@@ -157,7 +157,7 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
 
       return true
     })
-  }, [groupNames, getDisplayGroup, proxies, trimmedQuery, onlyAvailable, delays])
+  }, [groupNames, getDisplayGroup, proxies, trimmedQuery, onlyAvailable, filterDelays])
 
   return (
     <div className="page-scroll">

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import {
   isLogicalRuleType,
   ruleTypes,
@@ -26,7 +26,7 @@ export interface RuleEditRowProps {
   rule: RuleItem
 }
 
-export function RuleEditRow({ editor, rule }: RuleEditRowProps) {
+export const RuleEditRow = memo(function RuleEditRow({ editor, rule }: RuleEditRowProps) {
   const t = useTranslations('profiles')
   const common = useTranslations('common')
   const { proxyGroups, editingDraftRef, validatingRule, cancelInlineEdit, saveInlineEdit } = editor
@@ -152,4 +152,4 @@ export function RuleEditRow({ editor, rule }: RuleEditRowProps) {
                           </div>
                         </fieldset>
   )
-}
+})

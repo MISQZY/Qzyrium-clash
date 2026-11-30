@@ -12,7 +12,7 @@ import { VirtualList } from '../VirtualList'
 
 const EMPTY_DELAYS: Record<string, number> = {}
 
-export function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, delays, trimmedQuery, sortMode,
+export const ProxyGroupNodes = memo(function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, delays, trimmedQuery, sortMode,
   onlyAvailable, running, testingNodes, resultRevisions, onSelect, onCheckServices, protocolsHidden }: {
   groupName: string
   ref?: Ref<HTMLDivElement>
@@ -71,7 +71,7 @@ export function ProxyGroupNodes({ ref, groupName, nodes, activeNow, proxies, del
       )}
     </div>
   )
-}
+})
 
 const ProxyNodeCard = memo(function ProxyNodeCard({ nodeName, nodeData, selected, groupName, delay, loading, resultRevision, onSelect, canCheck, onCheckServices, protocolsHidden }: {
   nodeName: string

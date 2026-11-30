@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { ProcessIcon } from '../ProcessIcon'
 
 import { useTranslations } from '../../i18n'
@@ -20,7 +21,7 @@ interface ProcessGroupCardProps {
   closing?: boolean
 }
 
-export function ProcessGroupCard({ group, onSelect, onClose, onQuickRule, closing }: ProcessGroupCardProps) {
+export const ProcessGroupCard = memo(function ProcessGroupCard({ group, onSelect, onClose, onQuickRule, closing }: ProcessGroupCardProps) {
   const t = useTranslations('connections')
 
   return (
@@ -98,4 +99,4 @@ export function ProcessGroupCard({ group, onSelect, onClose, onQuickRule, closin
       </div>
     </Card>
   )
-}
+})
