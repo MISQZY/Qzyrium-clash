@@ -1,0 +1,266 @@
+.name-emoji { display: inline-block; position: relative; min-width: 1em; height: 1.15em; line-height: 1.15; vertical-align: -0.15em; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-variant-emoji: emoji; }
+.name-emoji[data-fallback] { min-width: 1.5em; white-space: nowrap; }
+.name-emoji img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.name-emoji-ready img { opacity: 1; }
+.name-emoji[data-fallback] .name-emoji-native { visibility: hidden; }
+.name-emoji[data-fallback]::after { content: attr(data-fallback); position: absolute; inset: 0; font-family: var(--font-sans); font-size: 0.8em; text-align: center; font-weight: 600; }
+.name-emoji-ready .name-emoji-native, .name-emoji-ready[data-fallback]::after { opacity: 0; }
+
+.async-icon { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; vertical-align: middle; }
+.async-icon-fallback { position: relative; }
+.async-icon-image { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; object-fit: contain; opacity: 0; }
+.async-icon[data-state=ready] .async-icon-image { opacity: 1; }
+.async-icon[data-state=ready] .async-icon-fallback { opacity: 0; }
+
+.async-icon[data-state=loading]::before, .name-emoji-loading::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in oklch, currentColor 16%, transparent);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.name-emoji-loading::before { border-radius: 0.2em; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .async-icon[data-state=loading]::before, .name-emoji-loading::before {
+    animation: icon-placeholder-pulse 1.2s ease-in-out 3;
+  }
+  .async-icon-image, .async-icon-fallback, .name-emoji img, .name-emoji-native, .name-emoji[data-fallback]::after {
+    transition: opacity 150ms ease-out;
+  }
+}
+@keyframes icon-placeholder-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+/* Portaled dialogs stay inside the workspace, including at Chromium zoom. */
+.app-dialog-overlay { top: var(--app-titlebar-height); backdrop-filter: blur(5px); }
+.app-dialog-content {
+  top: calc(50% + var(--app-titlebar-height) / 2);
+  max-height: var(--dialog-available-height);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-disclosure::details-content {
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    interpolate-size: allow-keywords;
+  }
+
+  .settings-disclosure:not([data-instant-reveal])::details-content {
+    transition: block-size 200ms var(--ease-ui), opacity 150ms ease, content-visibility 200ms allow-discrete;
+  }
+
+  .settings-disclosure[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+/* Radix Presence waits for this animation before unmounting the two transition layers. */
+@keyframes dialog-exit {
+  from, to { visibility: visible; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-dialog-overlay {
+    transition: opacity var(--dialog-blur-duration) ease-in-out, backdrop-filter var(--dialog-blur-duration) ease-in-out;
+  }
+  .app-dialog-overlay[data-state=open] { transition-delay: var(--dialog-motion-duration); }
+  .app-dialog-content {
+    scale: 1;
+    transition: opacity var(--dialog-motion-duration) ease, scale var(--dialog-motion-duration) var(--ease-ui);
+  }
+  .app-dialog-overlay[data-state=closed],
+  .app-dialog-content[data-state=closed] {
+    opacity: 0;
+    animation: dialog-exit calc(var(--dialog-blur-duration) + var(--dialog-motion-duration));
+  }
+  .app-dialog-overlay[data-state=closed] { backdrop-filter: blur(0px); }
+  .app-dialog-content[data-state=closed] {
+    scale: 0.97;
+    transition-delay: var(--dialog-blur-duration);
+    interactivity: inert;
+  }
+  @starting-style {
+    .app-dialog-overlay[data-state=open] { opacity: 0; backdrop-filter: blur(0px); }
+    .app-dialog-content[data-state=open] { opacity: 0; scale: 0.97; }
+  }
+}
+
+/* MergeView owns vertical scrolling for both panes; its editor children grow together. */
+.cm-diff-wrapper .cm-mergeView { height: 100%; min-height: 0; width: 100%; overflow: auto; background: var(--background); }
+.cm-diff-wrapper .cm-mergeViewEditor { min-width: 0; }
+.cm-diff-wrapper .cm-mergeViewEditor:first-child { border-right: 1px solid var(--border); }
+
+.settings-group-card {
+  contain: layout style;
+}
+
+.connection-card { background: var(--card); }
+@media (prefers-reduced-motion: no-preference) {
+  .connection-process-enter { animation: page-heading-in 140ms var(--ease-ui); }
+}
+
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.setting-row:first-child { padding-top: 0; }
+.setting-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.settings-fields:not(:last-child) > .setting-row:last-child { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.setting-row select.native-select,
+.setting-row .native-select { width: 14rem; max-width: 100%; }
+
+.mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mode-option { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; text-align: left; cursor: pointer; }
+.mode-option:hover { background: var(--muted); }
+.mode-option-active { border-color: var(--primary); background: color-mix(in oklch, var(--primary) 7%, var(--card)); color: var(--primary); }
+.mode-option:disabled { opacity: 0.5; cursor: wait; }
+
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 24px; text-align: center; color: var(--muted-foreground); font-size: 12px; }
+
+.data-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 12px; }
+.data-table th { padding: 12px 16px; background: var(--muted); color: var(--muted-foreground); font-size: 11px; font-weight: 500; }
+.data-table td { padding: 13px 16px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.data-table th:first-child { width: 48px; }
+.rules-table th:first-child { width: 88px; }
+.rules-table th:nth-child(2) { width: 22%; }
+.rules-table th:last-child { width: 24%; }
+.connections-table th:first-child { width: 29%; }
+.connections-table th:last-child { width: 48px; }
+.data-table tr:hover td { background: color-mix(in oklch, var(--muted) 30%, transparent); }
+
+select option { background: var(--popover); color: var(--popover-foreground); }
+.native-select, .native-select::picker(select) { appearance: base-select; }
+.native-select { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; }
+.native-select::picker-icon {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  margin-left: 4px;
+  margin-right: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  color: var(--muted-foreground);
+  transform: translateY(-2px) rotate(45deg);
+}
+.native-select::picker(select) {
+  max-height: min(24rem, calc(100dvh - 24px));
+  overflow-y: auto;
+  margin-block: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-family: inherit;
+  font-size: 12px;
+  box-shadow: 0 4px 8px -2px rgb(0 0 0 / 16%);
+}
+.native-select option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--popover-foreground);
+  cursor: pointer;
+  outline: none;
+}
+.native-select option:hover, .native-select option:focus-visible { background: var(--accent); color: var(--accent-foreground); }
+.native-select option::checkmark { order: 1; margin-left: auto; color: var(--primary); }
+.native-select option:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Floating save bar with acrylic frosted glass */
+.floating-save-bar {
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 100%);
+  border: 1px solid color-mix(in srgb, var(--border) 60%, rgba(255, 255, 255, 0.16));
+  box-shadow:
+    0 8px 24px -6px rgba(0, 0, 0, 0.3),
+    0 2px 8px -2px rgba(0, 0, 0, 0.15);
+}
+
+.floating-save-bar[data-visible="true"] {
+  will-change: transform, opacity;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.dark .floating-save-bar {
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.01) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 10px 28px -6px rgba(0, 0, 0, 0.5),
+    0 4px 12px -2px rgba(0, 0, 0, 0.25);
+}
+
+.dark .floating-save-bar[data-visible="true"] {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.floating-save-bar[data-variant="error"] {
+  border-color: color-mix(in srgb, var(--destructive) 55%, rgba(255, 255, 255, 0.22));
+  box-shadow:
+    0 10px 28px -6px rgba(0, 0, 0, 0.5),
+    0 0 16px -2px color-mix(in srgb, var(--destructive) 28%, transparent);
+}
+
+@property --latency-shine-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.latency-loader {
+  display: inline-block;
+  width: var(--latency-loader-size, 12px);
+  height: var(--latency-loader-size, 12px);
+  margin-block: var(--latency-loader-margin, 1px);
+  border: var(--latency-loader-border, 1.5px) solid color-mix(in oklch, var(--primary) 20%, transparent);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: latency-loader-spin 0.8s linear infinite;
+}
+
+.latency-testing-button:disabled,
+.profile-switching-card {
+  position: relative;
+}
+
+.latency-testing-button:disabled {
+  opacity: 0.8;
+}
+
+.latency-testing-button::after,
+.profile-switching-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(from var(--latency-shine-angle), transparent 65%, color-mix(in oklch, var(--primary) 20%, transparent) 80%, color-mix(in oklch, var(--primary) 75%, transparent) 94%, transparent);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: latency-border-shine 2.4s linear infinite;
+}
+
+@keyframes latency-loader-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes latency-border-shine {
+  to { --latency-shine-angle: 360deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .latency-loader, .latency-testing-button::after, .profile-switching-card::after { animation: none; }
+}

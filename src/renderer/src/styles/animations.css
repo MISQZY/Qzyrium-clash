@@ -1,0 +1,105 @@
+/* ==========================================================================
+   Smooth Entrance Animations for Popup Notifications, Banners and Dialogs
+   ========================================================================== */
+
+@keyframes toast-slide-in-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-slide-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes alert-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dropdown-menu-in {
+  from {
+    opacity: 0;
+    scale: 0.95;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dropdown-menu-out {
+  to { opacity: 0; }
+}
+
+@keyframes tooltip-fade-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.animate-toast-bottom {
+  animation: toast-slide-in-bottom 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-toast-top {
+  animation: toast-slide-in-top 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-alert-in {
+  animation: alert-fade-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu-popup[data-state=open] { animation: dropdown-menu-in 160ms var(--ease-ui) both; }
+  .menu-popup[data-state=closed] {
+    animation: dropdown-menu-out 110ms ease-out forwards;
+    interactivity: inert;
+  }
+}
+
+[role="alert"]:not(.animate-toast-bottom):not(.animate-toast-top) {
+  animation: alert-fade-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sidebar-tooltip {
+  animation: tooltip-fade-in 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-bottom,
+  .animate-toast-top,
+  .animate-alert-in,
+  .sidebar-tooltip,
+  [role="alert"] {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    scale: 1 !important;
+  }
+}
