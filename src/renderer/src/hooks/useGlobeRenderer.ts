@@ -147,6 +147,10 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
       renderedCamera.current.theta = renderedTheta
 
       // 3. Smooth radius / scale interpolation
+      const resized = sizedWidth !== view.width || sizedHeight !== view.height || lastDpr !== window.devicePixelRatio
+      if (resized || frames < 4) {
+        view.reserved = parseFloat(getComputedStyle(scene).getPropertyValue('--overview-reserved')) || 0
+      }
       const layout = globeLayout(camera.current, view)
 
       if (frames < 4 || renderedRadius <= 0) {
@@ -174,7 +178,6 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         (layout.cy - view.height / 2) * 2 / renderedScale
       ]
       const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
-      const resized = sizedWidth !== view.width || sizedHeight !== view.height || lastDpr !== window.devicePixelRatio
       const cameraChanged = Math.abs(lastPhi - renderedPhi) > 0.0001 || Math.abs(lastTheta - renderedTheta) > 0.0001 || Math.abs(lastScale - renderedScale) > 0.0001
       const themeChanged = lastPaletteVersion !== paletteVersion
 
@@ -310,10 +313,9 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     } catch { setUnavailable(true) }
 
     const measure = (width: number, height: number) => {
-      const reserved = parseFloat(getComputedStyle(scene).getPropertyValue('--overview-reserved')) || 0
       width = Math.round(width); height = Math.round(height)
-      if (viewport.current.width === width && viewport.current.height === height && viewport.current.reserved === reserved) return
-      viewport.current = { width, height, reserved }
+      if (viewport.current.width === width && viewport.current.height === height) return
+      viewport.current = { width, height, reserved: viewport.current.reserved }
       // Native resizing can deliver several layouts before one presentation.
       // Draw only the newest viewport once per animation frame.
       schedule()
