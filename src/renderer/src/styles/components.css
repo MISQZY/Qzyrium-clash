@@ -212,12 +212,6 @@ select option { background: var(--popover); color: var(--popover-foreground); }
     0 0 16px -2px color-mix(in srgb, var(--destructive) 28%, transparent);
 }
 
-@property --latency-shine-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
-
 .latency-loader {
   display: inline-block;
   width: var(--latency-loader-size, 12px);
@@ -244,12 +238,9 @@ select option { background: var(--popover); color: var(--popover-foreground); }
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  padding: 1px;
+  border: 1px solid color-mix(in oklch, var(--primary) 65%, transparent);
   pointer-events: none;
-  background: conic-gradient(from var(--latency-shine-angle), transparent 65%, color-mix(in oklch, var(--primary) 20%, transparent) 80%, color-mix(in oklch, var(--primary) 75%, transparent) 94%, transparent);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  animation: latency-border-shine 2.4s linear infinite;
+  animation: latency-border-shine 1.6s ease-in-out infinite;
 }
 
 @keyframes latency-loader-spin {
@@ -257,7 +248,8 @@ select option { background: var(--popover); color: var(--popover-foreground); }
 }
 
 @keyframes latency-border-shine {
-  to { --latency-shine-angle: 360deg; }
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.95; }
 }
 
 :root[data-window-focused="false"] .latency-loader,
