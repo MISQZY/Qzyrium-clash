@@ -72,10 +72,13 @@ export function useConnectionsSync(
     }
 
     let disposed = false
+    let polling = false
+    let refreshPending = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const revision = coord.statusRevision.current
 
     const poll = async () => {
+      polling = true
       try {
         if (connectionRequest.current) {
           await connectionRequest.current.catch(() => {})
@@ -91,6 +94,7 @@ export function useConnectionsSync(
         }
         if (
           !disposed &&
+          !refreshPending &&
           !coord.actionInProgress.current &&
           revision === coord.statusRevision.current
         ) {
@@ -101,13 +105,23 @@ export function useConnectionsSync(
         }
       } catch {
         /* A restarting core can briefly reject a snapshot. */
+      } finally {
+        polling = false
       }
-      if (!disposed && coord.coreStatus === 'running') {
+      if (disposed) return
+      if (refreshPending) {
+        refreshPending = false
+        void poll()
+      } else if (coord.coreStatus === 'running') {
         timer = setTimeout(poll, coord.settings.general.connectionInterval ?? 2000)
       }
     }
 
     pollNowRef.current = () => {
+      if (polling) {
+        refreshPending = true
+        return
+      }
       clearTimeout(timer)
       void poll()
     }

@@ -53,3 +53,46 @@ assert.equal(mergedWin[0].path, 'C:\\Apps\\Browser.exe')
 assert.equal(mergedWin[0].activeCount, 3)
 assert.equal(JSON.stringify(items), before, 'selectors never mutate input arrays, metadata or connections')
 console.log('PASS: connection search/protocol, process identity/group totals/order, stable sorting and immutable stream snapshots')
+
+async function verifyPolling() {
+  const effects = []
+  const { useConnectionsSync, useConnectionsStore } = loadTypeScript('src/renderer/src/stores/domains/useConnectionsStore.ts', {
+    react: { useEffect: effect => effects.push(effect), useCallback: callback => callback, useRef: current => ({ current }) }
+  })
+  const requests = []
+  const snapshot = { connections: [], uploadTotal: 0, downloadTotal: 0 }
+  global.window = { api: { mihomo: { getConnections: () => new Promise(resolve => requests.push(resolve)) } } }
+  const timers = new Set()
+  const { setTimeout, clearTimeout } = global
+  global.setTimeout = callback => { timers.add(callback); return callback }
+  global.clearTimeout = callback => { timers.delete(callback) }
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  try {
+    useConnectionsSync({
+      coreStatus: 'running', visible: true, activeTab: 'connections', dataRevision: 0,
+      statusRevision: { current: 0 }, actionInProgress: { current: false },
+      settings: { general: { connectionInterval: 2000 } }
+    }, false, false, false)
+    const cleanup = effects.map(effect => effect()).filter(Boolean)
+    const { refreshConnections } = useConnectionsStore.getState()
+    assert.equal(requests.length, 1)
+    refreshConnections()
+    refreshConnections()
+    assert.equal(requests.length, 1, 'manual refresh waits for the active request')
+    requests[0](snapshot)
+    await settle()
+    assert.equal(requests.length, 2, 'manual refreshes coalesce into one follow-up')
+    assert.equal(timers.size, 0, 'the follow-up owns the next scheduled poll')
+    requests[1](snapshot)
+    await settle()
+    assert.equal(timers.size, 1)
+    cleanup.forEach(dispose => dispose())
+    assert.equal(timers.size, 0, 'leaving the page cancels the only poll timer')
+  } finally {
+    Object.assign(global, { setTimeout, clearTimeout })
+    delete global.window
+  }
+  console.log('PASS: manual connection refreshes coalesce with the active polling loop')
+}
+
+verifyPolling().catch(error => { console.error(error); process.exitCode = 1 })
