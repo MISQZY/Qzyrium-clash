@@ -68,7 +68,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .app-dialog-overlay {
-    transition: opacity var(--dialog-blur-duration) ease-in-out, backdrop-filter var(--dialog-blur-duration) ease-in-out;
+    transition: opacity var(--dialog-blur-duration) ease-in-out;
   }
   .app-dialog-overlay[data-state=open] { transition-delay: var(--dialog-motion-duration); }
   .app-dialog-content {
@@ -80,14 +80,13 @@
     opacity: 0;
     animation: dialog-exit calc(var(--dialog-blur-duration) + var(--dialog-motion-duration));
   }
-  .app-dialog-overlay[data-state=closed] { backdrop-filter: blur(0px); }
   .app-dialog-content[data-state=closed] {
     scale: 0.97;
     transition-delay: var(--dialog-blur-duration);
     interactivity: inert;
   }
   @starting-style {
-    .app-dialog-overlay[data-state=open] { opacity: 0; backdrop-filter: blur(0px); }
+    .app-dialog-overlay[data-state=open] { opacity: 0; }
     .app-dialog-content[data-state=open] { opacity: 0; scale: 0.97; }
   }
 }
@@ -259,6 +258,12 @@ select option { background: var(--popover); color: var(--popover-foreground); }
 
 @keyframes latency-border-shine {
   to { --latency-shine-angle: 360deg; }
+}
+
+:root[data-window-focused="false"] .latency-loader,
+:root[data-window-focused="false"] .latency-testing-button::after,
+:root[data-window-focused="false"] .profile-switching-card::after {
+  animation-play-state: paused !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

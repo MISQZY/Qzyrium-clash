@@ -193,8 +193,8 @@
 :root[data-window-focused="false"] .globe-route-dash.is-active,
 :root[data-window-focused="false"] .globe-route-dash.is-connecting,
 :root[data-window-focused="false"] .globe-route-pulse,
-:root[data-window-focused="false"] .globe-connecting-stream,
-:root:has(.app-dialog-overlay) :is(.globe-route-track, .globe-route-dash, .globe-route-pulse, .globe-connecting-stream, .globe-loading-sphere, .globe-loading-orbit) {
+:root[data-window-focused="false"] .globe-route-track.is-connecting,
+:root:has(.app-dialog-overlay) :is(.globe-route-track, .globe-route-dash, .globe-route-pulse, .globe-loading-sphere, .globe-loading-orbit) {
   animation-play-state: paused !important;
 }
 .globe-endpoint-text {
