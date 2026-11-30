@@ -11,8 +11,10 @@ export function provideDomainStores(stores: DomainStores, children: ReactNode): 
   const providers = [
     bind(contexts.RefreshContext, stores.refreshAll),
     bind(contexts.NavigationContext, stores.navigation),
+    bind(contexts.SetActiveTabContext, stores.navigation.setActiveTab),
     bind(contexts.KernelContext, stores.kernel),
     bind(contexts.ProfilesContext, stores.profiles),
+    bind(contexts.ProfilesListContext, stores.profiles.profiles),
     bind(contexts.SettingsContext, stores.settings),
     bind(contexts.ProxiesContext, stores.proxies),
     bind(contexts.RulesContext, stores.rules)

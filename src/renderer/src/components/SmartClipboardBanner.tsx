@@ -3,7 +3,7 @@ import { X, Plus, Sparkles } from 'lucide-react'
 import { isSubscriptionImportLink, parseSubscriptionImportUrl } from '@shared/clash-url'
 import { Button } from './ui/button'
 import { useTranslations } from '../i18n'
-import { useProfiles } from '../stores/useAppStore'
+import { useProfilesList } from '../stores/useAppStore'
 import { readClipboard } from '../lib/clipboard'
 
 export interface SmartClipboardBannerProps {
@@ -61,7 +61,7 @@ function isProbableSubscriptionUrl(text: string): boolean {
 
 export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
   const t = useTranslations('profiles')
-  const { profiles } = useProfiles()
+  const profiles = useProfilesList()
   const profilesRef = useRef(profiles)
   profilesRef.current = profiles
   const onImportRef = useRef(onImport)
