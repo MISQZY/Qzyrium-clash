@@ -38,6 +38,7 @@
 
 /* Portaled dialogs stay inside the workspace, including at Chromium zoom. */
 .app-dialog-overlay { top: var(--app-titlebar-height); backdrop-filter: blur(5px); }
+.app-dialog-overlay.file-editor-overlay { backdrop-filter: none; }
 .app-dialog-content {
   top: calc(50% + var(--app-titlebar-height) / 2);
   max-height: var(--dialog-available-height);
