@@ -18,15 +18,19 @@ import { DiagnosticSettings } from './DiagnosticSettings'
 
 export { SettingsNetworkLinks } from './SettingsNetworkLinks'
 
+let cachedAppVersion = ''
+let cachedCoreVersion = ''
+let cachedCoreInfo: CoreVersionInfo | null = null
+
 export const SettingsOverview = memo(function SettingsOverview({ onMessage, disabled = false, onNavigate }: {
   onMessage: SettingsDraft['setMessage']; disabled?: boolean; onNavigate?: (tab: NavTab) => void
 }) {
   const t = useTranslations('networksettings')
   const tourT = useTranslations('app')
   const { start: startTour } = useTour()
-  const [coreVersion, setCoreVersion] = useState<string>('')
-  const [coreInfo, setCoreInfo] = useState<CoreVersionInfo | null>(null)
-  const [appVersion, setAppVersion] = useState<string>('')
+  const [coreVersion, setCoreVersion] = useState<string>(cachedCoreVersion)
+  const [coreInfo, setCoreInfo] = useState<CoreVersionInfo | null>(cachedCoreInfo)
+  const [appVersion, setAppVersion] = useState<string>(cachedAppVersion)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [updateStatus, setUpdateStatus] = useState<{ type: 'latest' | 'available' | 'downloading' | 'downloaded'; version?: string } | null>(null)
   const [toast, setToast] = useState<{ variant: 'warning' | 'destructive' | 'info'; message: string } | null>(null)
@@ -80,9 +84,23 @@ export const SettingsOverview = memo(function SettingsOverview({ onMessage, disa
 
   useEffect(() => {
     let active = true
-    void window.api?.kernel?.getVersion?.().then(value => { if (active && value?.version) setCoreVersion(value.version) }).catch(() => {})
-    void window.api?.kernel?.getCoreInfo?.().then(value => { if (active && value) setCoreInfo(value) }).catch(() => {})
-    void window.api?.app?.getVersion?.().then(value => { if (active && value) setAppVersion(value) }).catch(() => {})
+    void window.api?.kernel?.getVersion?.().then(value => {
+      if (!value?.version) return
+      cachedCoreVersion = value.version
+      if (active) setCoreVersion(value.version)
+    }).catch(() => {})
+    void window.api?.kernel?.getCoreInfo?.().then(value => {
+      if (!value) return
+      cachedCoreInfo = value
+      if (active) setCoreInfo(value)
+    }).catch(() => {})
+    if (!cachedAppVersion) {
+      void window.api?.app?.getVersion?.().then(value => {
+        if (!value) return
+        cachedAppVersion = value
+        if (active) setAppVersion(value)
+      }).catch(() => {})
+    }
     return () => { active = false }
   }, [])
 

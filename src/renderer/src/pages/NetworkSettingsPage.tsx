@@ -22,6 +22,8 @@ import { Button } from '../components/ui/button'
 
 type Section = SettingsSection
 
+let cachedIsElevated: boolean | null = null
+
 interface Props {
   section: Section; settings: AppConfig; sysProxy: SysProxyStatus; busy: boolean
   onSaveSettings: (patch: Partial<AppConfig>) => Promise<void>
@@ -35,7 +37,7 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
   const draft = useSettingsDraft(section, settings, onSaveSettings)
   const { form, dirty, message, setMessage, discard, resetToDefaults, save } = draft
 
-  const [isElevated, setIsElevated] = useState<boolean | null>(null)
+  const [isElevated, setIsElevated] = useState<boolean | null>(cachedIsElevated)
   const [tunAdminPrompt, setTunAdminPrompt] = useState(false)
   const [restartingAdmin, setRestartingAdmin] = useState(false)
 
@@ -53,9 +55,22 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
   }
 
   useEffect(() => {
+    if (cachedIsElevated !== null) return
     let active = true
-    void window.api?.app?.isElevated?.().then(value => { if (active) setIsElevated(value) }).catch(() => { if (active) setIsElevated(false) })
-    if (!window.api?.app?.isElevated) setIsElevated(false)
+    if (!window.api?.app?.isElevated) {
+      cachedIsElevated = false
+      setIsElevated(false)
+      return
+    }
+    void window.api.app.isElevated()
+      .then(value => {
+        cachedIsElevated = value
+        if (active) setIsElevated(value)
+      })
+      .catch(() => {
+        cachedIsElevated = false
+        if (active) setIsElevated(false)
+      })
     return () => { active = false }
   }, [])
 
