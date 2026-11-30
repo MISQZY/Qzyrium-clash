@@ -169,16 +169,21 @@ export class WindowService implements BaseService {
     }
   }
 
+  private isMainWindowVisible(): boolean {
+    return Boolean(this.mainWindow && !this.mainWindow.isDestroyed() && this.mainWindow.isVisible() && !this.mainWindow.isMinimized())
+  }
+
   broadcast(channel: string, data: unknown): void {
     if (channel === IPC_CHANNELS.EVENT_LOG) {
-      if (this.mainWindow && !this.mainWindow.isDestroyed()) this.logBatcher.push(data as LogEntry)
+      if (this.isMainWindowVisible()) this.logBatcher.push(data as LogEntry)
       return
     }
     this.send(channel, data)
   }
 
   private send(channel: string, data: unknown): void {
-    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+    const isTelemetry = channel === IPC_CHANNELS.EVENT_TRAFFIC || channel === IPC_CHANNELS.EVENT_LOG
+    if (this.mainWindow && !this.mainWindow.isDestroyed() && (!isTelemetry || this.isMainWindowVisible())) {
       this.mainWindow.webContents.send(channel, data)
     }
     if (
