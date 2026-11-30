@@ -1,12 +1,13 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 
 export interface AutoFitTrafficTextProps {
   text: string
 }
 
-export function AutoFitTrafficText({ text }: AutoFitTrafficTextProps) {
+export const AutoFitTrafficText = memo(function AutoFitTrafficText({ text }: AutoFitTrafficTextProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLSpanElement>(null)
+  const lastTransformRef = useRef('')
 
   const fontSize = useMemo(() => {
     if (text.length <= 5) return 19
@@ -17,33 +18,43 @@ export function AutoFitTrafficText({ text }: AutoFitTrafficTextProps) {
     return 11
   }, [text])
 
-  const updateScale = () => {
+  const updateScale = useCallback(() => {
     const container = containerRef.current
     const textEl = textRef.current
     if (!container || !textEl) return
     const containerWidth = container.clientWidth
     const textWidth = textEl.scrollWidth
-    if (containerWidth > 0 && textWidth > 0 && textWidth > containerWidth) {
-      const scale = Math.max(0.65, (containerWidth - 1) / textWidth)
-      textEl.style.transform = `scale(${scale})`
-    } else if (textEl.style.transform) {
-      textEl.style.transform = ''
+    const nextTransform =
+      containerWidth > 0 && textWidth > 0 && textWidth > containerWidth
+        ? `scale(${Math.max(0.65, (containerWidth - 1) / textWidth)})`
+        : ''
+    if (lastTransformRef.current !== nextTransform) {
+      lastTransformRef.current = nextTransform
+      textEl.style.transform = nextTransform
     }
-  }
+  }, [])
 
   useLayoutEffect(() => {
     updateScale()
-  }, [text, fontSize])
+  }, [text, fontSize, updateScale])
 
   useLayoutEffect(() => {
     const container = containerRef.current
     if (!container) return
+    let rafId: number | null = null
     const observer = new ResizeObserver(() => {
-      updateScale()
+      if (rafId !== null) return
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        updateScale()
+      })
     })
     observer.observe(container)
-    return () => observer.disconnect()
-  }, [])
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
+  }, [updateScale])
 
   return (
     <div
@@ -64,4 +75,4 @@ export function AutoFitTrafficText({ text }: AutoFitTrafficTextProps) {
       </span>
     </div>
   )
-}
+})
