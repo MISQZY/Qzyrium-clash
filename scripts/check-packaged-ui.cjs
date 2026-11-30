@@ -128,10 +128,13 @@ let applicationPid
       const cp=require('node:child_process'), original=cp.execFile;
       cp.execFile=function(file,args,options,callback){
         const name=require('node:path').basename(file).toLowerCase();
-        if(['schtasks.exe','ipconfig','ipconfig.exe','reg.exe'].includes(name)){
+        if(['schtasks.exe','ipconfig','ipconfig.exe','reg.exe','wscript.exe'].includes(name)){
           smokeOSCalls.push({kind:name,args});
           const cb=typeof options==='function'?options:callback;
-          setImmediate(()=>cb(name==='reg.exe'?new Error('Unexpected registry access in packaged smoke test'):null,'',''));
+          const namedTaskQuery=name==='schtasks.exe'&&args.includes('/query')&&args.includes('/tn');
+          const unexpectedAccess=name==='reg.exe'||name==='wscript.exe';
+          const error=namedTaskQuery?new Error('Scheduled task does not exist in the smoke test'):unexpectedAccess?new Error('Unexpected system access in packaged smoke test'):null;
+          setImmediate(()=>cb(error,'',''));
           return;
         }
         return original.apply(this,arguments);
@@ -205,7 +208,7 @@ let applicationPid
       assert.equal(await evaluate('smokeServices.windowService.getMainWindow().isVisible()'), true)
     })
     const calls = await evaluate('smokeOSCalls')
-    assert.ok(!calls.some(call => call.kind === 'reg.exe'), 'startup must not touch the system proxy registry')
+    assert.ok(!calls.some(call => ['reg.exe', 'wscript.exe'].includes(call.kind)), 'startup must not touch the system proxy registry or request elevation')
     fs.writeFileSync(path.join(output, 'isolation.json'), JSON.stringify(calls, null, 2))
   } else if (stress) {
     await evaluate('smokeServices.windowService.show();smokeServices.windowService.getMainWindow().setPosition(20,20);smokeServices.windowService.getMainWindow().setSize(940,660)')
