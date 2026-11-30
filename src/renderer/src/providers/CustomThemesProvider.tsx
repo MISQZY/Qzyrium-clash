@@ -13,10 +13,26 @@ import { MAX_THEME_BYTES, uniqueThemeId, validateThemeInput, validateThemePack }
 
 const THEME_CACHE_KEY = 'qzyrium:customThemeCache'
 
+const supportsCache = new Map<string, boolean>()
+let lastWrittenCache: string | null = null
+
+function supportsCssToken(key: string, value: string): boolean {
+  const prop = key === '--radius' ? 'border-radius' : 'color'
+  const cacheKey = `${prop}\0${value}`
+  let supported = supportsCache.get(cacheKey)
+  if (supported === undefined) {
+    supported = CSS.supports(prop, value)
+    supportsCache.set(cacheKey, supported)
+  }
+  return supported
+}
+
 function readCache(): CustomThemePack[] {
   try {
     const raw = localStorage.getItem(THEME_CACHE_KEY)
-    return raw ? validPacks(JSON.parse(raw)) : []
+    if (!raw) return []
+    lastWrittenCache = raw
+    return validPacks(JSON.parse(raw))
   } catch {
     return []
   }
@@ -28,7 +44,7 @@ function validPacks(value: unknown): CustomThemePack[] {
   return value.filter((pack): pack is CustomThemePack => {
     try {
       validateThemePack(pack)
-      if (Object.entries(pack.colors).some(([key, value]) => !CSS.supports(key === '--radius' ? 'border-radius' : 'color', value))) return false
+      if (Object.entries(pack.colors).some(([key, value]) => !supportsCssToken(key, value))) return false
       const id = pack.id.toLowerCase()
       if (seen.has(id)) return false
       seen.add(id)
@@ -39,7 +55,10 @@ function validPacks(value: unknown): CustomThemePack[] {
 
 function writeCache(value: CustomThemePack[]): void {
   try {
-    localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(value))
+    const serialized = JSON.stringify(value)
+    if (serialized === lastWrittenCache) return
+    lastWrittenCache = serialized
+    localStorage.setItem(THEME_CACHE_KEY, serialized)
   } catch {
     // Cache write failed
   }
