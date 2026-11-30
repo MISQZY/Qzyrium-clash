@@ -65,7 +65,9 @@ if (process.type === 'renderer') {
       await evaluate(`document.querySelector('[aria-label="Edit rules"]').click()`)
       await waitFor(`!!(${invalidRow})`)
       assert.ok(await evaluate(`${invalidRow}.classList.contains('grayscale')`), 'invalid rule is gray')
-      assert.ok(await evaluate(`Array.from(document.querySelectorAll('[role="dialog"] div.group')).every(row => row.getBoundingClientRect().height === 48)`), 'short, invalid, disabled and long rules have the same height')
+      const rowHeights = await evaluate(`Array.from(document.querySelectorAll('[role="dialog"] div.group[draggable]'), row => row.getBoundingClientRect().height)`)
+      assert.ok(rowHeights.length >= 3 && rowHeights[0] > 0 && Math.max(...rowHeights) - Math.min(...rowHeights) < 0.1,
+        'short, invalid, disabled and long rules have the same height: ' + rowHeights.join(', '))
       await evaluate(`${invalidRow}.querySelector('button[aria-label]').dispatchEvent(new FocusEvent('focusin', { bubbles: true }))`)
       await waitFor(`document.querySelector('[role="tooltip"]')?.textContent.includes('rules[1] proxy [Missing] not found')`)
       await evaluate(`${invalidRow}.querySelector('button[aria-label]').click()`)
