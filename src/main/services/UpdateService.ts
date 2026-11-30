@@ -7,6 +7,9 @@ import type { BaseService } from './BaseService'
 import { logger } from '../utils/logger'
 import { WhatsNewLoader } from '../core/WhatsNewLoader'
 
+const UPDATE_CHECK_RETRY_DELAYS = [2000, 4000]
+const TRANSIENT_UPDATE_CHECK_ERROR = /\bERR_(?:NETWORK_CHANGED|CONNECTION_ABORTED)\b/
+
 export interface UpdateProxyProvider {
   isCoreRunning: () => boolean
   startIdleCore: () => Promise<void>
@@ -184,7 +187,8 @@ export class UpdateService implements BaseService {
     this.checkInProgress = true
     this.checking = (async () => {
       let triedProxy = false
-      for (let attempt = 0; ; attempt++) {
+      let retries = 0
+      while (!this.lifetime.signal.aborted) {
         try {
           await autoUpdater.checkForUpdates()
           break
@@ -204,13 +208,15 @@ export class UpdateService implements BaseService {
               logger.warn(`Proxy fallback before update check failed: ${String(proxyError)}`)
             }
           }
-          // Starting TUN can change routes while the initial request is in flight.
-          if (attempt >= 2 || !(error instanceof Error) || !error.message.includes('ERR_NETWORK_CHANGED')) {
+          // Route changes, including a switch to the proxy, can abort a request.
+          const retryDelay = UPDATE_CHECK_RETRY_DELAYS[retries]
+          if (retryDelay === undefined || !(error instanceof Error) || !TRANSIENT_UPDATE_CHECK_ERROR.test(error.message)) {
             this.fail(error)
             break
           }
-          logger.warn('Network changed during update check; retrying after routes settle')
-          try { await delay(2000 * (attempt + 1), undefined, { signal: this.lifetime.signal }) } catch { break }
+          retries++
+          logger.warn('Connection interrupted during update check; retrying after routes settle')
+          try { await delay(retryDelay, undefined, { signal: this.lifetime.signal }) } catch { break }
         }
       }
       return this.status
