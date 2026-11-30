@@ -2,7 +2,7 @@
 .app-titlebar { flex: 0 0 auto; height: var(--app-titlebar-height); background: var(--sidebar); border-bottom: 1px solid var(--border); }
 .app-titlebar-content { display: flex; align-items: center; gap: 8px; height: 100%; padding-left: 14px; margin-left: env(titlebar-area-x, 0px); width: env(titlebar-area-width, 100%); user-select: none; }
 .app-workspace { display: flex; flex: 1 1 0%; min-width: 0; min-height: 0; overflow: hidden; }
-.app-sidebar { position: relative; display: flex; flex-direction: column; flex: 0 0 auto; width: 256px; min-width: 0; min-height: 0; padding: 0 8px; border-right: 1px solid var(--sidebar-border); background: var(--sidebar); transition-property: none; }
+.app-sidebar { position: relative; display: flex; flex-direction: column; flex: 0 0 auto; width: 256px; min-width: 0; min-height: 0; padding: 0 8px; border-right: 1px solid var(--sidebar-border); background: var(--sidebar); contain: layout style; transition-property: none; }
 @media (prefers-reduced-motion: no-preference) {
   .app-sidebar:is([data-position=left], [data-position=right]) {
     --sidebar-label-exit-duration: 120ms;
