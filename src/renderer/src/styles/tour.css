@@ -7,6 +7,7 @@
 .tour-spotlight-exit {
   position: fixed;
   pointer-events: none;
+  contain: layout style;
   border-radius: 12px;
   box-shadow: 0 0 0 2px var(--primary), 0 0 0 9999px rgb(0 0 0 / 65%);
 }
@@ -14,6 +15,7 @@
   position: fixed;
   z-index: 1001;
   pointer-events: auto;
+  contain: layout style;
   width: min(360px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
