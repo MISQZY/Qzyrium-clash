@@ -76,7 +76,7 @@ export const ProfilesPage: React.FC<ProfilesPageProps> = ({
     } finally {
       setSwitchingId(null)
     }
-  }, [switchingId, activeProfile?.id, onSwitchProfile])
+  }, [switchingId, activeProfile?.id, onSwitchProfile, setError])
 
   const handleToggleDisplayMode = useCallback(async (profile: ProfileItem) => {
     const currentMode = profile.displayMode ?? profile.serverDisplayMode ?? 'full'
@@ -87,7 +87,7 @@ export const ProfilesPage: React.FC<ProfilesPageProps> = ({
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
-  }, [onRefreshAll])
+  }, [onRefreshAll, setError])
 
   return (
     <div className={cn("page-scroll", viewMode === 'cards' && "page-scroll-cards")}>
