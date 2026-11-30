@@ -58,6 +58,7 @@ function TourStep({ index, next, back, stop }: { index: number; next: () => void
     const started = stableSince
     let fallback = false
     let timer: number | null = null
+    let rafId: number | null = null
     const observer = new ResizeObserver(() => wake())
     const same = (a: DOMRect | null, b: DOMRect | null) => !!a && !!b && (['left', 'top', 'width', 'height'] as const).every(key => Math.abs(a[key] - b[key]) < .5)
     const track = () => {
@@ -113,16 +114,22 @@ function TourStep({ index, next, back, stop }: { index: number; next: () => void
     }
     const wake = () => {
       if (timer === null) timer = window.setInterval(track, 50)
-      track()
+      if (rafId === null) {
+        rafId = requestAnimationFrame(() => {
+          rafId = null
+          track()
+        })
+      }
     }
     const mutations = new MutationObserver(wake)
-    mutations.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'open'], characterData: true })
+    mutations.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'open'] })
     wake()
     // Publish only settled geometry, rather than every intermediate loading frame.
     window.addEventListener('resize', wake)
     document.addEventListener('scroll', wake, true)
     return () => {
       if (timer !== null) window.clearInterval(timer)
+      if (rafId !== null) cancelAnimationFrame(rafId)
       observer.disconnect()
       mutations.disconnect()
       window.removeEventListener('resize', wake)
