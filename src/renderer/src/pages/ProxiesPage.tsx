@@ -15,8 +15,11 @@ import { Switch } from '../components/ui/switch'
 
 import { Card } from '../components/ui/card'
 import { SearchInput } from '../components/ui/search-input'
+import { VirtualList } from '../components/VirtualList'
 import { ProvidersDialog } from '../components/ProvidersDialog'
 import { cn } from '../lib/utils'
+
+const getGroupKey = (name: string) => name
 
 import { visibleProxyGroups, type ProxySortMode } from '../lib/proxies'
 export type { ProxySortMode } from '../lib/proxies'
@@ -159,6 +162,47 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
     })
   }, [groupNames, getDisplayGroup, proxies, trimmedQuery, onlyAvailable, filterDelays])
 
+  const renderGroupCard = useCallback((groupName: string) => (
+    <ProxyGroupCard
+      groupName={groupName}
+      group={getDisplayGroup(groupName)}
+      proxies={proxies}
+      delays={delays}
+      isExpanded={!!trimmedQuery || expandedGroups.has(groupName)}
+      trimmedQuery={trimmedQuery}
+      sortMode={sortMode}
+      onlyAvailable={onlyAvailable}
+      running={running}
+      testingGroups={testingGroups}
+      testingAll={testingAll}
+      testingNodes={testingNodes}
+      resultRevisions={resultRevisions}
+      onToggle={toggleGroup}
+      onTest={testGroup}
+      onSelect={onSelectNode}
+      onCheckServices={handleCheckServices}
+      protocolsHidden={protocolsHidden}
+    />
+  ), [
+    getDisplayGroup,
+    proxies,
+    delays,
+    trimmedQuery,
+    expandedGroups,
+    sortMode,
+    onlyAvailable,
+    running,
+    testingGroups,
+    testingAll,
+    testingNodes,
+    resultRevisions,
+    toggleGroup,
+    testGroup,
+    onSelectNode,
+    handleCheckServices,
+    protocolsHidden
+  ])
+
   return (
     <div className="page-scroll">
       {serviceCheckNode && serviceCheckNode.profileId === profileId && proxies[serviceCheckNode.name] &&
@@ -277,16 +321,7 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
 
       {/* List of Expandable Group Cards */}
       {filteredGroups.length > 0 ? (
-        <div className="flex flex-col gap-3">
-          {filteredGroups.map(groupName => <ProxyGroupCard key={groupName} groupName={groupName}
-            group={getDisplayGroup(groupName)} proxies={proxies} delays={delays}
-            isExpanded={!!trimmedQuery || expandedGroups.has(groupName)} trimmedQuery={trimmedQuery} sortMode={sortMode}
-            onlyAvailable={onlyAvailable}
-            running={running} testingGroups={testingGroups} testingAll={testingAll} testingNodes={testingNodes} resultRevisions={resultRevisions}
-            onToggle={toggleGroup} onTest={testGroup} onSelect={onSelectNode}
-            onCheckServices={handleCheckServices}
-            protocolsHidden={protocolsHidden} />)}
-        </div>
+        <VirtualList data={filteredGroups} itemKey={getGroupKey} gap={12} renderItem={renderGroupCard} />
       ) : groupNames.length > 0 ? (
         <Card className="page-scroll-fill min-h-40 p-8 text-center flex flex-col items-center justify-center gap-3 border-dashed">
           <div className="size-12 rounded-full bg-muted/60 flex items-center justify-center text-muted-foreground">
