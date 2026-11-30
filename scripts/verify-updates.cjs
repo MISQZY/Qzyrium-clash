@@ -18,7 +18,7 @@ function load(file, dependencies) {
   return exports
 }
 
-function fixture({ packaged = true, portable = false, lastVersion, version = '0.3.0', fetch, autoCheck = true, checkErrors = [], proxyFallback } = {}) {
+function fixture({ packaged = true, portable = false, lastVersion, version = '0.3.0', fetch, autoCheck = true, checkErrors = [], proxyFallback, waitForRetry } = {}) {
   const updater = new EventEmitter()
   let checks = 0, downloads = 0, installs = 0, recoveries = 0, prepared = false, saved = lastVersion
   const requests = [], statuses = [], errors = [], proxyChanges = []
@@ -41,10 +41,11 @@ function fixture({ packaged = true, portable = false, lastVersion, version = '0.
       return { ok: true, json: async () => fetch ? fetch(url, proxyChanges.at(-1)) : [] }
     } } },
     'electron-updater': { autoUpdater: updater },
+    ...(waitForRetry ? { 'node:timers/promises': { setTimeout: waitForRetry } } : {}),
     'node:fs': { readFileSync: () => JSON.stringify({ lastSeenVersion: saved }) },
     '../utils/paths': { getAppPaths: () => ({ userData: 'mock-data' }) },
     '../utils/atomicWrite': { writeFileAtomic: (_, data) => { saved = JSON.parse(data).lastSeenVersion } },
-    '../utils/logger': { logger: { error(...args) { errors.push(args) }, warn() {} } }
+    '../utils/logger': { logger: { error(...args) { errors.push(args) }, info() {}, warn() {} } }
   }
   const previousPortable = process.env.PORTABLE_EXECUTABLE_DIR
   if (portable) process.env.PORTABLE_EXECUTABLE_DIR = 'mock-portable'
@@ -105,6 +106,30 @@ async function verify() {
   assert.equal(persistent.counts().checks, 3, 'retry count is bounded')
   assert.equal(persistent.errors.length, 1, 'event and rejection log the final failure once')
   await persistent.service.dispose()
+
+  const connectionAborted = new Error('net::ERR_CONNECTION_ABORTED')
+  const retryDelays = []
+  const proxy = {
+    proxyFallback: { isCoreRunning: () => true, getMixedPort: async () => 7895 },
+    waitForRetry: async ms => { retryDelays.push(ms) }
+  }
+  const proxyRecovery = fixture({ ...proxy, checkErrors: [networkChanged, connectionAborted] })
+  await proxyRecovery.initialize()
+  assert.equal((await proxyRecovery.service.checkUpdates()).state, 'available', 'a connection abort after switching to the proxy can recover')
+  assert.equal(proxyRecovery.counts().checks, 3)
+  assert.deepEqual(retryDelays, [2000], 'switching to a proxy leaves the full retry budget')
+  assert.equal(proxyRecovery.proxyChanges.length, 1, 'the retry keeps the same proxy')
+  assert.ok(proxyRecovery.statuses.every(status => status.state !== 'error'), 'brief aborts do not display the sidebar error')
+  await proxyRecovery.service.dispose()
+
+  retryDelays.length = 0
+  const proxyFailure = fixture({ ...proxy, checkErrors: Array(4).fill(connectionAborted) })
+  await proxyFailure.initialize()
+  assert.deepEqual(await proxyFailure.service.checkUpdates(), { state: 'error', message: connectionAborted.message })
+  assert.equal(proxyFailure.counts().checks, 4, 'one direct check, one proxy check and two delayed retries')
+  assert.deepEqual(retryDelays, [2000, 4000])
+  assert.equal(proxyFailure.errors.length, 1)
+  await proxyFailure.service.dispose()
 
   const rejected = fixture({ checkErrors: [new Error('HTTP 404')] })
   await rejected.initialize()
