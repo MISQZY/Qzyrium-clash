@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useTranslations } from '../../i18n'
 import type { GlobeRoute } from '../../lib/globe'
 import { groupProjectedEndpoints, layoutEndpointLabels, type ProjectedRoute, type Viewport } from '../../lib/cobe-globe'
@@ -10,7 +10,7 @@ interface GlobeRouteOverlayProps {
   onPreview: (id: string) => void; onClearPreview: () => void; onToggleEndpoint: (ids: string[]) => void
 }
 
-export function GlobeRouteOverlay({ routes, projected, viewport, activeId, expandedId, linkedIds, family, onPreview, onClearPreview, onToggleEndpoint }: GlobeRouteOverlayProps) {
+export const GlobeRouteOverlay = memo(function GlobeRouteOverlay({ routes, projected, viewport, activeId, expandedId, linkedIds, family, onPreview, onClearPreview, onToggleEndpoint }: GlobeRouteOverlayProps) {
   const t = useTranslations('dashboard')
   const isGroupActive = linkedIds.length >= 2
   const containsActive = (ids: string[]) => linkedIds.some(id => ids.includes(id))
@@ -23,7 +23,10 @@ export function GlobeRouteOverlay({ routes, projected, viewport, activeId, expan
     () => groupProjectedEndpoints(projected).sort((a, b) => a.point.depth - b.point.depth || a.id.localeCompare(b.id)),
     [projected]
   )
-  const labels = layoutEndpointLabels(endpoints, viewport, activeId, text => measureGlobeLabel(text, family))
+  const labels = useMemo(
+    () => layoutEndpointLabels(endpoints, viewport, activeId, text => measureGlobeLabel(text, family)),
+    [endpoints, viewport, activeId, family]
+  )
 
   return (
     <svg className="globe-route-layer" width="100%" height="100%" aria-label={t('networkMap')}>
@@ -156,4 +159,4 @@ export function GlobeRouteOverlay({ routes, projected, viewport, activeId, expan
       })}
     </svg>
   )
-}
+})
