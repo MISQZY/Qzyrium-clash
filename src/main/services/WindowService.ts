@@ -400,6 +400,7 @@ export class WindowService implements BaseService {
       win.setPosition(x, y)
     }
     if (!win.isVisible()) {
+      win.webContents.setBackgroundThrottling(false)
       win.showInactive()
     }
   }
@@ -408,6 +409,9 @@ export class WindowService implements BaseService {
     if (sender !== this.trayWindow?.webContents) return
     this.trayContentReady = true
     this.revealTrayWindow()
+    if (this.trayWindow && !this.trayWindow.isDestroyed() && !this.trayWindow.isVisible()) {
+      this.trayWindow.webContents.setBackgroundThrottling(true)
+    }
   }
 
   async showTrayWindow(trayBounds: Rectangle): Promise<void> {
@@ -498,6 +502,7 @@ export class WindowService implements BaseService {
     this.trayWindowPendingBounds = null
     if (this.trayWindow && !this.trayWindow.isDestroyed() && this.trayWindow.isVisible()) {
       this.trayWindow.hide()
+      this.trayWindow.webContents.setBackgroundThrottling(true)
     }
   }
 
