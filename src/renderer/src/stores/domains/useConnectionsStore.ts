@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useCallback } from 'react'
 import { create } from 'zustand'
 import type { ConnectionsSnapshot } from '@shared/mihomo'
 import { EMPTY_CONNECTIONS, type StoreCoordinator } from './types'
@@ -37,10 +37,10 @@ export function useConnectionsSync(
   loading: boolean
 ): ConnectionsStoreState {
   const connectionRequest = useRef<Promise<ConnectionsSnapshot> | null>(null)
-  const [refreshTrigger, setRefreshTrigger] = useState(0)
+  const pollNowRef = useRef<(() => void) | null>(null)
 
   const refreshConnections = useCallback(() => {
-    setRefreshTrigger((v) => v + 1)
+    pollNowRef.current?.()
   }, [])
 
   useEffect(() => {
@@ -94,10 +94,10 @@ export function useConnectionsSync(
           !coord.actionInProgress.current &&
           revision === coord.statusRevision.current
         ) {
-          if (coord.coreStatus === 'running') {
-            useConnectionsStore.getState().setConnections(snapshot)
-          }
-          useConnectionsStore.getState().setSubscriptionTraffic(snapshot.subscriptionTraffic)
+          useConnectionsStore.setState((state) => ({
+            connections: coord.coreStatus === 'running' ? snapshot : state.connections,
+            subscriptionTraffic: snapshot.subscriptionTraffic
+          }))
         }
       } catch {
         /* A restarting core can briefly reject a snapshot. */
@@ -107,9 +107,14 @@ export function useConnectionsSync(
       }
     }
 
+    pollNowRef.current = () => {
+      clearTimeout(timer)
+      void poll()
+    }
     void poll()
     return () => {
       disposed = true
+      pollNowRef.current = null
       clearTimeout(timer)
     }
   }, [
@@ -120,7 +125,6 @@ export function useConnectionsSync(
     coord.visible,
     coord.activeTab,
     coord.dataRevision,
-    refreshTrigger,
     coord.settings.general.connectionInterval,
     coord.statusRevision,
     coord.actionInProgress

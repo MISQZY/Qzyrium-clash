@@ -174,9 +174,11 @@ function Workspace() {
     }
   }, [settings.general, themes])
 
+  const kernelRef = useRef(settings.kernel)
+  kernelRef.current = settings.kernel
   const handleUpdateMode = useCallback((mode: TunnelMode) => {
-    void saveSettingsRef.current({ kernel: { ...settings.kernel, mode } }).catch(() => {})
-  }, [settings.kernel])
+    void saveSettingsRef.current({ kernel: { ...kernelRef.current, mode } }).catch(() => {})
+  }, [])
 
   return <div className="app-shell">
     <TitleBar />
@@ -187,7 +189,7 @@ function Workspace() {
       sidebarPosition === 'top' && 'flex-col',
       sidebarPosition === 'bottom' && 'flex-col-reverse'
     )}>
-      <Sidebar position={sidebarPosition} activeTab={activeTab} onSelectTab={setActiveTab} coreStatus={coreStatus} open={sidebarOpen} onToggle={toggleSidebar} mode={settings.kernel.mode} captureEnabled={sysProxy.enabled || settings.kernel.tun.enable} tunEnabled={settings.kernel.tun.enable} busy={busy} onUpdateMode={handleUpdateMode} />
+      <Sidebar position={sidebarPosition} activeTab={activeTab} onSelectTab={setActiveTab} coreStatus={coreStatus} open={sidebarOpen} onToggle={toggleSidebar} mode={settings.kernel.mode} tunEnabled={settings.kernel.tun.enable} busy={busy} onUpdateMode={handleUpdateMode} />
       <main className="app-main relative">
         <header className="workspace-header">
           <nav aria-label={common('breadcrumb')} className="min-w-0"><ol className="flex min-w-0 items-center gap-2 text-xs"><li className="min-w-0 text-muted-foreground"><span className="truncate">{common(group.id)}</span></li><li aria-hidden="true"><ChevronRight className="size-3 shrink-0 text-muted-foreground/60" /></li><li aria-current="page" className="flex min-w-0 items-center gap-2 font-medium"><Icon className="size-3.5 shrink-0" /><span className="truncate">{common(activeTab)}</span></li></ol></nav>

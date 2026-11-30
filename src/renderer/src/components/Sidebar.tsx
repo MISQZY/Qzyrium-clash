@@ -1,7 +1,7 @@
 import { GlobalModeIcon, RulesIcon } from '../lib/icons'
 import { PanelLeft } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
-import { memo, useState, type ReactElement } from 'react'
+import { memo, useEffect, useState, type ReactElement } from 'react'
 import type { CoreState, TunnelMode } from '@shared/types'
 import { sidebarNavigation, type NavTab } from '../lib/navigation'
 import { useTranslations } from '../i18n'
@@ -19,7 +19,6 @@ interface SidebarProps {
   open: boolean
   onToggle: () => void
   mode: TunnelMode
-  captureEnabled: boolean
   busy: boolean
   onUpdateMode: (mode: TunnelMode) => void
   tunEnabled?: boolean
@@ -27,7 +26,9 @@ interface SidebarProps {
 
 function SidebarHint({ label, open, position = 'left', children }: { label: string; open: boolean; position?: SidebarPosition; children: ReactElement }) {
   const [isOpen, setIsOpen] = useState(false)
-  if (open && isOpen) setIsOpen(false)
+  useEffect(() => {
+    if (open) setIsOpen(false)
+  }, [open])
   const tooltipSide = position === 'right' ? 'left' : position === 'top' ? 'bottom' : position === 'bottom' ? 'top' : 'right'
   return (
     <Tooltip.Root open={!open && isOpen} onOpenChange={(nextOpen) => setIsOpen(!open && nextOpen)}>

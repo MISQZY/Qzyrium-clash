@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback } from 'react'
+import { useMemo, useRef, useState, useCallback } from 'react'
 import { AppConfig, DEFAULT_APP_CONFIG } from '@shared/app-config'
 import type { SysProxyStatus } from '@shared/ipc'
 import { selectedLocalization } from '@shared/custom-localization'
@@ -35,6 +35,11 @@ export function useSettingsStore(coord: Pick<StoreCoordinator, 'perform'>): Sett
     port: 7895
   })
 
+  const generalRef = useRef(settings.general)
+  generalRef.current = settings.general
+  const sysProxyEnabledRef = useRef(sysProxy.enabled)
+  sysProxyEnabledRef.current = sysProxy.enabled
+
   const saveSettings = useCallback(
     async (patch: Partial<AppConfig>) => {
       const success = await coord.perform(async () => {
@@ -44,21 +49,21 @@ export function useSettingsStore(coord: Pick<StoreCoordinator, 'perform'>): Sett
       if (!success) {
         throw new Error(
           translate(
-            settings.general.language,
+            generalRef.current.language,
             'common',
             'saveError',
             {},
-            selectedLocalization(settings.general)
+            selectedLocalization(generalRef.current)
           )
         )
       }
     },
-    [coord, settings.general]
+    [coord]
   )
 
   const toggleSysProxy = useCallback(() => {
-    return coord.perform(() => window.api.sysproxy.set(!sysProxy.enabled))
-  }, [coord, sysProxy.enabled])
+    return coord.perform(() => window.api.sysproxy.set(!sysProxyEnabledRef.current))
+  }, [coord])
 
   return useMemo(() => ({
     settings,

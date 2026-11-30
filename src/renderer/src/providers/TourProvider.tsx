@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigation } from '../stores/useAppStore'
 import type { NavTab } from '../lib/navigation'
 
@@ -36,13 +36,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
     start()
   }, [loading, start])
   const stop = useCallback(() => setIndex(null), [])
-  const move = (next: number) => {
-    if (next >= TOUR_STEPS.length) { stop(); return }
-    const clamped = Math.max(0, next)
+  const move = useCallback((nextIdx: number) => {
+    if (nextIdx >= TOUR_STEPS.length) { stop(); return }
+    const clamped = Math.max(0, nextIdx)
     setActiveTab(TOUR_STEPS[clamped].page)
     setIndex(clamped)
-  }
-  return <TourContext.Provider value={{ index, start, stop, next: () => move((index ?? 0) + 1), back: () => move((index ?? 0) - 1) }}>{children}</TourContext.Provider>
+  }, [setActiveTab, stop])
+  const next = useCallback(() => move((index ?? 0) + 1), [index, move])
+  const back = useCallback(() => move((index ?? 0) - 1), [index, move])
+  const value = useMemo(() => ({ index, start, stop, next, back }), [index, start, stop, next, back])
+  return <TourContext.Provider value={value}>{children}</TourContext.Provider>
 }
 
 export function useTour() {
