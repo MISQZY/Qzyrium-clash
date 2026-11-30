@@ -1,20 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ProxyNode } from '@shared/mihomo'
+import { isProxyGroup, type ProxyNode } from '@shared/mihomo'
 import { createLatencyTestPool, runLatencyTests } from '../lib/latency-tests'
 
 const idleTesting = () => ({ groups: new Set<string>(), all: false, nodes: new Set<string>(), resultRevisions: new Map<string, number>() })
-
-function hasCatalogChanged(prev: Record<string, unknown>, curr: Record<string, unknown>): boolean {
-  if (prev === curr) return false
-  const prevKeys = Object.keys(prev)
-  const currKeys = Object.keys(curr)
-  if (prevKeys.length === 0 || currKeys.length === 0) return true
-  if (prevKeys.length !== currKeys.length) return true
-  for (let i = 0; i < currKeys.length; i++) {
-    if (!Object.prototype.hasOwnProperty.call(prev, currKeys[i])) return true
-  }
-  return false
-}
 
 type TestSession = {
   controller: AbortController
@@ -22,8 +10,31 @@ type TestSession = {
   jobs: Map<string | null, Set<string>>
 }
 
+function lostTestTarget(
+  jobs: TestSession['jobs'],
+  proxies: Record<string, ProxyNode>
+): boolean {
+  const missingNodes = new Set<string>()
+  for (const [group, nodes] of jobs) {
+    if (group !== null && !Object.hasOwn(proxies, group)) return true
+    for (const node of nodes) {
+      if (!Object.hasOwn(proxies, node)) missingNodes.add(node)
+    }
+  }
+  if (!missingNodes.size) return false
+  // Live Mihomo groups can reference provider nodes that aren't top-level entries.
+  for (const proxy of Object.values(proxies)) {
+    if (isProxyGroup(proxy)) {
+      for (const node of proxy.all) missingNodes.delete(node)
+      if (!missingNodes.size) return false
+    }
+  }
+  return true
+}
+
 export function useProxyLatency(options: {
   running: boolean
+  profileId?: string
   proxies: Record<string, ProxyNode>
   delays?: Record<string, number>
   onUpdateDelays?: (delays: Record<string, number>) => void
@@ -34,7 +45,7 @@ export function useProxyLatency(options: {
   const pending = useRef<TestSession | null>(null)
   const publish = useRef(options.onUpdateDelays)
   publish.current = options.onUpdateDelays
-  const catalogRef = useRef(options.proxies)
+  const profileRef = useRef(options.profileId)
 
   useEffect(() => {
     if (!options.running) {
@@ -45,15 +56,17 @@ export function useProxyLatency(options: {
   }, [options.running])
 
   useEffect(() => {
-    if (hasCatalogChanged(catalogRef.current, options.proxies)) {
-      catalogRef.current = options.proxies
-      pending.current?.controller.abort()
+    const profileChanged = profileRef.current !== options.profileId
+    profileRef.current = options.profileId
+    const session = pending.current
+    // Starting the idle core replaces the cached catalog with live metadata.
+    // Keep the first probe when its targets still exist in the same profile.
+    if (profileChanged || (session && lostTestTarget(session.jobs, options.proxies))) {
+      session?.controller.abort()
       pending.current = null
       setTesting(idleTesting())
-    } else {
-      catalogRef.current = options.proxies
     }
-  }, [options.proxies])
+  }, [options.profileId, options.proxies])
 
   useEffect(() => {
     return () => {

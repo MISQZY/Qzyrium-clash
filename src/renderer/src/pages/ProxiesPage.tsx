@@ -58,7 +58,7 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
   const t = useTranslations('proxies')
 
   const { delays, testingGroups, testingAll, testingNodes, resultRevisions, testGroup, testAll } = useProxyLatency({
-    running, proxies, delays: externalDelays, onUpdateDelays, concurrency: testConcurrency
+    running, profileId, proxies, delays: externalDelays, onUpdateDelays, concurrency: testConcurrency
   })
 
   // Filter & collect proxy groups:

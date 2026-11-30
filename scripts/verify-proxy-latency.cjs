@@ -32,7 +32,8 @@ async function run() {
     return new Promise(resolve => requests.push({ name, resolve: value => { active--; resolve(value) } }))
   } } } }
   const { useProxyLatency } = loadTypeScript('src/renderer/src/hooks/useProxyLatency.ts', { react })
-  const options = { running: true, proxies: {}, concurrency: 2, onUpdateDelays: batch => updates.push(batch) }
+  const catalog = (...names) => Object.fromEntries(names.map(name => [name, { name, type: 'Http' }]))
+  const options = { running: true, profileId: 'profile-a', proxies: catalog('old-a'), concurrency: 2, onUpdateDelays: batch => updates.push(batch) }
   function render() {
     cursor = 0
     const result = useProxyLatency(options)
@@ -80,7 +81,7 @@ async function run() {
     options.proxies = {}
     render()
     view = render()
-    assert.equal(view.testingGroups.size, 0, 'changing the proxy catalog resets testing')
+    assert.equal(view.testingGroups.size, 0, 'removing a target from the proxy catalog resets testing')
     const fresh = view.testGroup('fresh', ['fresh'])
     const updateCount = updates.length
     finish('old-a', 100)
@@ -92,11 +93,31 @@ async function run() {
     finish('fresh', 60)
     await fresh
     options.running = false
+    const group = { type: 'Selector', all: ['offline'] }
+    options.proxies = { ...catalog('offline'), group }
     render()
-    const offline = render().testGroup('offline', ['offline'])
+    const offline = render().testGroup('group', ['offline'])
     assert.equal(requests.some(request => request.name === 'offline'), true, 'offline latency testing may start the idle core')
+    options.proxies = { ...catalog('offline', 'live-only'), group }
+    render()
+    assert.equal(render().testingNodes.has('offline'), true, 'loading the live catalog keeps the first offline test active')
+    options.proxies = { ...catalog('live-only'), group }
+    render()
+    assert.equal(render().testingNodes.has('offline'), true, 'a provider node can remain in a group without its own metadata')
     finish('offline', 70)
     await offline
+    assert.deepEqual(updates.at(-1), { offline: 70 })
+
+    options.proxies = catalog('same-name')
+    render()
+    const beforeProfileChange = render().testAll(['same-name'])
+    options.profileId = 'profile-b'
+    render()
+    assert.equal(render().testingAll, false, 'switching profiles cancels a test even if the catalog names match')
+    const beforeOldResult = updates.length
+    finish('same-name', 80)
+    await beforeProfileChange
+    assert.equal(updates.length, beforeOldResult, 'old results do not reach the new profile')
     for (const slot of slots) slot?.cleanup?.()
     console.log('PASS: concurrent groups, shared request limit, node deduplication, independent progress, test-all exclusion and stale-result protection')
   } finally {
