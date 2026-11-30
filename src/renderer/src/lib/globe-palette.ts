@@ -64,8 +64,16 @@ export function readGlobeColor(cssVar: string, fallback: [number, number, number
 
 export const DORMANT_COLOR_DARK: [number, number, number] = [0.72, 0.74, 0.78]
 export const DORMANT_COLOR_LIGHT: [number, number, number] = [0.30, 0.34, 0.37]
+const labelWidthCache = new Map<string, number>()
+
 export function measureGlobeLabel(text: string, family: string): number {
   if (!cachedCtx) return text.length * 9
+  const key = `${family}\0${text}`
+  const cached = labelWidthCache.get(key)
+  if (cached !== undefined) return cached
   cachedCtx.font = `700 10px ${family}`
-  return cachedCtx.measureText(text).width + text.length * 0.2
+  const width = cachedCtx.measureText(text).width + text.length * 0.2
+  if (labelWidthCache.size >= 500) labelWidthCache.clear()
+  labelWidthCache.set(key, width)
+  return width
 }
