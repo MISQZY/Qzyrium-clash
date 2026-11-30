@@ -74,17 +74,15 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const updateScroll = () => {
-      if (autoScroll) {
-        el.scrollTop = el.scrollHeight
-      } else {
-        el.scrollTop = scrollPosition.current || el.scrollTop
+    if (!autoScroll) {
+      if (scrollPosition.current) {
+        el.scrollTop = scrollPosition.current
       }
       scrollPosition.current = el.scrollTop
+      return
     }
-    updateScroll()
     const raf = requestAnimationFrame(() => {
-      if (autoScroll && scrollRef.current) {
+      if (scrollRef.current) {
         scrollRef.current.scrollTop = scrollRef.current.scrollHeight
         scrollPosition.current = scrollRef.current.scrollTop
       }
@@ -97,13 +95,22 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
     const el = scrollRef.current
     const content = contentRef.current
     if (!el || !content || !autoScroll) return
+    let rafId: number | null = null
     const observer = new ResizeObserver(() => {
-      el.scrollTop = el.scrollHeight
-      scrollPosition.current = el.scrollTop
+      if (rafId !== null) return
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        if (!scrollRef.current) return
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+        scrollPosition.current = scrollRef.current.scrollTop
+      })
     })
     observer.observe(el)
     observer.observe(content)
-    return () => observer.disconnect()
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId)
+      observer.disconnect()
+    }
   }, [autoScroll])
 
   const handleCopy = async () => {
