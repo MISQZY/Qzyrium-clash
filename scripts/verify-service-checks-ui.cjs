@@ -40,6 +40,11 @@ if (process.type === 'renderer') {
       throw new Error(`Timed out: ${code}`)
     }
     const button = text => `Array.from(document.querySelectorAll('button')).find(el => el.textContent.trim() === ${JSON.stringify(text)})`
+    const openEndpoints = async () => {
+      const selector = `Array.from(document.querySelectorAll('[role="dialog"] button')).find(el => el.textContent.startsWith('Endpoints'))`
+      await waitFor(selector)
+      await evaluate(`${selector}.click()`)
+    }
     const setInput = (label, value) => evaluate(`(() => { const input = document.querySelector('[aria-label="${label}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`)
     try {
       await win.webContents.session.clearStorageData()
@@ -88,10 +93,13 @@ if (process.type === 'renderer') {
       await waitFor(`document.querySelector('button[aria-label^="Check services via "]')`)
       const label = await evaluate(`document.querySelector('button[aria-label^="Check services via "]').getAttribute('aria-label')`)
       await evaluate(`document.querySelector('button[aria-label^="Check services via "]').click()`)
-      await waitFor(`document.querySelector('[role="dialog"]')?.textContent.includes('My endpoint')`)
+      await waitFor(`document.querySelector('[role="dialog"] h2')`)
       await new Promise(resolve => setTimeout(resolve, 250))
       assert.equal(await evaluate(`document.activeElement === document.querySelector('[role="dialog"] h2')`), true, 'opening focuses the title instead of the help trigger')
       assert.equal(await evaluate(`!!document.querySelector('[role="tooltip"]')`), false, 'help does not open automatically')
+      assert.equal(await evaluate(`document.querySelector('[role="dialog"]').textContent.includes('My endpoint')`), false, 'inactive endpoint rows are unmounted')
+      await openEndpoints()
+      await waitFor(`document.querySelector('[role="dialog"]')?.textContent.includes('My endpoint')`)
       await evaluate(`(() => { const help = document.querySelector('[role="dialog"] button[aria-label="About service checks"]'); help.focus(); help.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()`)
       await waitFor(`document.querySelector('[role="tooltip"]')`)
       await evaluate(`(() => { const help = document.querySelector('[role="dialog"] button[aria-label="About service checks"]'); help.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); document.querySelector('[role="dialog"] h2').focus(); })()`)
@@ -129,6 +137,7 @@ if (process.type === 'renderer') {
       await evaluate(`document.querySelector('[aria-label="Proxy groups"]').click()`)
       await waitFor(`document.querySelector('button[aria-label^="Check services via "]')`)
       await evaluate(`document.querySelector('button[aria-label^="Check services via "]').click()`)
+      await openEndpoints()
       await waitFor(`document.querySelectorAll('[data-service-check-row]').length === 7`)
       assert.equal(await evaluate(`(() => { const viewport = document.querySelector('[data-service-check-list] [data-radix-scroll-area-viewport]'); return viewport.scrollHeight > viewport.clientHeight; })()`), true, 'long list scrolls inside dialog')
       assert.equal(await evaluate(`(() => { const rect = document.querySelector('[role="dialog"]').getBoundingClientRect(); return rect.top >= 0 && rect.bottom <= innerHeight; })()`), true)

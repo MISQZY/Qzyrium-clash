@@ -17,6 +17,7 @@ const react = {
     const index = cursor++
     slots[index] ??= { value: initial }
     return [slots[index].value, value => {
+      if (typeof value === 'function') value = value(slots[index].value)
       if (!Object.is(slots[index].value, value)) { slots[index].value = value; dirty = true }
     }]
   },
@@ -66,6 +67,6 @@ assert.equal(metadata.projected[0].path, first.projected[0].path)
 render([{ ...route, to: [13.4, 52.5] }])
 assert.equal(projections, 2, 'changed coordinates invalidate the projection')
 const removed = render([])
-assert.equal(projections, 3)
+assert.equal(projections, 2, 'removing all routes clears the overlay without projecting an empty list')
 assert.deepEqual(removed.projected, [])
 console.log('PASS: globe geometry is reused for statistics and metadata; coordinates and removed routes invalidate projection')

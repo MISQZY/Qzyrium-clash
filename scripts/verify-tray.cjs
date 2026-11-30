@@ -351,7 +351,10 @@ app.whenReady().then(async () => {
       super()
       this.options = options
       this.bounds = options
-      this.webContents = { setWindowOpenHandler() {} }
+      this.webContents = {
+        setWindowOpenHandler() {},
+        setBackgroundThrottling: value => { this.backgroundThrottling = value }
+      }
       this.visible = false
       this.showCount = 0
     }
@@ -391,8 +394,10 @@ app.whenReady().then(async () => {
   windowHost.hideTrayWindow()
   windowHost.trayRendererReady(popup.webContents)
   assert.equal(popup.isVisible(), false, 'A cancelled hover cannot show a late frame')
+  assert.equal(popup.backgroundThrottling, true, 'the hidden popup is throttled')
   await windowHost.showTrayWindow(hoverShownBounds)
   assert.equal(popup.isVisible(), true)
+  assert.equal(popup.backgroundThrottling, false, 'the visible popup paints without throttling')
   windowHost.trayRendererReady(popup.webContents)
   await windowHost.showTrayWindow(hoverShownBounds)
   assert.equal(popup.showCount, 1, 'repeat renderer and hover notifications do not repeat the native show')

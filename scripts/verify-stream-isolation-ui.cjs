@@ -81,9 +81,10 @@ if (process.type === 'renderer') {
       await evaluate(`Array.from(document.querySelectorAll('button')).find(el => el.textContent.trim() === 'All connections').click()`)
       await waitFor(`document.querySelectorAll('[aria-label="Close connection"]').length > 1`)
       await evaluate(`document.querySelector('[aria-label="Pause live updates"]').click()`)
-      await waitFor(`!!document.querySelector('[aria-label="Resume live updates"]')`)
+      const pausedSwitch = '[role="switch"][aria-label="Pause live updates"][aria-checked="true"]'
+      await waitFor(`!!document.querySelector('${pausedSwitch}')`)
       await remember('otherConnection', `document.querySelectorAll('[aria-label="Close connection"]')[1]`)
-      await remember('toolbar', `document.querySelector('[aria-label="Resume live updates"]')`)
+      await remember('toolbar', `document.querySelector('${pausedSwitch}')`)
       const pausedPolls = await evaluate('window.api.uiTest.connectionPolls()')
       await evaluate('window.api.uiTest.increaseTraffic()')
       await waitFor(`window.api.uiTest.connectionPolls().then(count => count > ${pausedPolls})`)
