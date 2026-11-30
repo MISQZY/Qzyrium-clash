@@ -43,7 +43,7 @@
   --mascot-eye-white: color-mix(in oklab, var(--primary) 7%, #fff);
   --mascot-glitch: color-mix(in oklab, var(--primary) 45%, #547bb8);
   height: 154px; width: auto; color: var(--primary);
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 12%)) drop-shadow(0 0 3px color-mix(in oklab, var(--primary) 22%, transparent));
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 16%));
 }
 .dark .tour-mascot {
   --mascot-fur-top: color-mix(in oklab, var(--primary) 6%, #16102a);
