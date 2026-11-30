@@ -56,7 +56,6 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
   }
 
   useEffect(() => {
-    if (cachedIsElevated !== null) return
     let active = true
     if (!window.api?.app?.isElevated) {
       cachedIsElevated = false
