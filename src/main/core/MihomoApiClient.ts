@@ -255,8 +255,8 @@ export class MihomoApiClient extends EventEmitter {
     return res.data.rules || []
   }
 
-  checkProxyServices(name: string, targets: ServiceCheckTarget[]) {
-    return checkProxyServices(this.client, name, targets)
+  checkProxyServices(name: string, targets: ServiceCheckTarget[], concurrency?: number) {
+    return checkProxyServices(this.client, name, targets, undefined, concurrency)
   }
 
   async getConnections(): Promise<ConnectionsSnapshot> {

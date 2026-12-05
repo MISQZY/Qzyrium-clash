@@ -46,7 +46,7 @@ async function run() {
     return { data: { delay: 25 } }
   } }
   const results = await checkProxyServices(client, 'Host / #1', targets)
-  assert.equal(maximum, 3)
+  assert.equal(maximum, settings.general.delayTestConcurrency)
   assert.deepEqual(results.map(result => result.status), ['available', 'rejected', 'unreachable', 'available', 'available', 'unknown', 'unknown'])
   assert.deepEqual(results.map(result => result.id), targets.map(target => target.id))
   assert.ok(calls.every(call => call.endpoint.startsWith('/proxies/Host%20%2F%20%231')))
@@ -106,6 +106,33 @@ async function run() {
   assert.throws(() => validate([{ ...custom, kind: 'regional', preset: 'unknown' }]))
   const detailed = await checkProxyServices(null, 'Host', [content], async url => ({ status: 200, url, body: 'Welcome' }))
   assert.equal(detailed[0].status, 'available')
+
+  let releaseIp
+  const pendingIp = new Promise(resolve => { releaseIp = resolve })
+  const completed = []
+  active = 0
+  maximum = 0
+  const parallel = checkProxyServices(null, 'Host', targets, async url => {
+    if (url === 'https://api.ip.sb/geoip') {
+      await pendingIp
+      return { status: 200, url, body: '{"ip":"192.0.2.1"}' }
+    }
+    maximum = Math.max(maximum, ++active)
+    await new Promise(resolve => setImmediate(resolve))
+    active--
+    completed.push(url)
+    if (url === targets[2].url) throw new Error('timeout')
+    return { status: 200, url, body: '' }
+  }, 4)
+  await new Promise(resolve => setImmediate(resolve))
+  const completedBeforeIp = completed.length
+  releaseIp()
+  const parallelResults = await parallel
+  assert.equal(completedBeforeIp, 4, 'service checks proceed while the exit IP lookup is pending')
+  assert.equal(maximum, 4, 'service checks honor the configured concurrency')
+  assert.deepEqual(parallelResults.map(result => result.id), targets.map(target => target.id))
+  assert.equal(parallelResults[2].status, 'unreachable')
+  assert.ok(parallelResults.every(result => result.ipInfo?.ip === '192.0.2.1'))
 
   const { createServiceRequest } = load('src/main/core/service-request.ts')
   const abort = new AbortController()

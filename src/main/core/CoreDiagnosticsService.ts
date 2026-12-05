@@ -37,13 +37,14 @@ export class CoreDiagnosticsService {
       if (!Object.hasOwn(proxies, name) || !canCheckProxyServices(proxies[name])) {
         throw new Error('Select a proxy host to check services')
       }
+      const { general, kernel } = this.settingService.getSettings()
       const targets = (customTargets && customTargets.length > 0)
         ? customTargets
-        : structuredClone(this.settingService.getSettings().general.serviceCheckTargets ?? DEFAULT_SERVICE_CHECK_TARGETS)
+        : structuredClone(general.serviceCheckTargets ?? DEFAULT_SERVICE_CHECK_TARGETS)
       const paths = getAppPaths()
       try {
         return await withServiceCheckProxy({
-          binary: this.processManager?.getBinaryPath?.() ?? resolveCoreBinaryPath(this.settingService.getSettings().kernel.channel),
+          binary: this.processManager?.getBinaryPath?.() ?? resolveCoreBinaryPath(kernel.channel),
           configPath: paths.activeConfigPath,
           mihomoDir: paths.mihomoDir,
           name,
@@ -61,7 +62,8 @@ export class CoreDiagnosticsService {
               null,
               name,
               targets,
-              createServiceRequest(createElectronServiceFetch(transport), abort.signal)
+              createServiceRequest(createElectronServiceFetch(transport), abort.signal),
+              general.delayTestConcurrency
             )
           } finally {
             await transport.closeAllConnections()
@@ -70,7 +72,7 @@ export class CoreDiagnosticsService {
         })
       } catch (proxyError) {
         logger.warn(`Isolated service check proxy failed, falling back to Mihomo delay ping: ${proxyError}`)
-        return await this.apiClient.checkProxyServices(name, targets)
+        return await this.apiClient.checkProxyServices(name, targets, general.delayTestConcurrency)
       }
     } finally {
       if (this.abortController === abort) this.abortController = undefined
