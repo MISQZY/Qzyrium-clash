@@ -87,20 +87,11 @@ export class SubscriptionClient {
         }
         if (!REDIRECTS.has(response.status)) {
           const metadata = parseSubscriptionMetadata(response.headers, '')
-          // Only the original provider may request its origin-scoped device identity.
-          if (metadata.deviceStatus === 'required' && !sendHwid && target.origin === origin) {
-            try {
-              deviceHeaders = await withinSubscriptionDeadline(
-                (this.options.deviceHeaders ?? subscriptionDeviceHeaders)(origin), signal)
-            } catch { throw fail(signal.aborted ? 'timeout' : 'identity') }
-            sendHwid = true
-            continue
-          }
           // A device-limit response may be a placeholder rather than a working configuration.
-          if (metadata.deviceStatus) return { content: '', ...metadata, sendHwid }
+          if (metadata.deviceStatus) return { content: '', ...metadata }
           if (response.status >= 400) throw new SubscriptionDownloadError('http', settings.general, response.status)
           const content = typeof response.data === 'string' ? response.data : JSON.stringify(response.data)
-          return { content, ...parseSubscriptionMetadata(response.headers, content), sendHwid }
+          return { content, ...parseSubscriptionMetadata(response.headers, content) }
         }
         if (redirects >= 5 || typeof response.headers.location !== 'string') throw fail('redirect')
         let next: URL

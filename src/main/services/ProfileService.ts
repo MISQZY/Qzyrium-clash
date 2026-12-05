@@ -161,7 +161,6 @@ export class ProfileService implements BaseService {
     let deviceStatus: ProfileItem['deviceStatus']
     let displayMode: ProfileItem['displayMode']
     let protocolsHidden: boolean | undefined
-    let sendHwid = dto.sendHwid
 
     let targetUrl = dto.url?.trim()
     if (targetUrl) {
@@ -174,7 +173,7 @@ export class ProfileService implements BaseService {
 
     if (dto.type === 'remote' && targetUrl) {
       logger.info(`Fetching remote subscription from: ${sanitizeUrl(targetUrl)}`)
-      ;({ content, providerName, userInfo, profileLogo, announce, supportUrl, serverInterval, deviceStatus, sendHwid, displayMode, protocolsHidden } =
+      ;({ content, providerName, userInfo, profileLogo, announce, supportUrl, serverInterval, deviceStatus, displayMode, protocolsHidden } =
         await this.subscriptions.download(targetUrl, undefined, dto.updateViaProxy, dto.sendHwid))
       if (deviceStatus) throw new SubscriptionDownloadError(deviceStatus === 'limit' ? 'device-limit' : 'hwid-required', (this.settingService?.getSettings() ?? DEFAULT_APP_CONFIG).general)
     }
@@ -197,7 +196,7 @@ export class ProfileService implements BaseService {
       announce,
       supportUrl,
       serverInterval,
-      sendHwid: dto.type === 'remote' ? sendHwid : undefined,
+      sendHwid: dto.type === 'remote' ? dto.sendHwid : undefined,
       serverDisplayMode: displayMode,
       displayMode,
       serverProtocolsHidden: protocolsHidden,
@@ -225,7 +224,7 @@ export class ProfileService implements BaseService {
 
     if (item.type === 'remote' && item.url) {
       logger.info(`Updating remote profile ${item.name} from ${sanitizeUrl(item.url)}`)
-      const { content, providerName, userInfo, profileLogo, announce, supportUrl, serverInterval, deviceStatus, sendHwid, displayMode, protocolsHidden } =
+      const { content, providerName, userInfo, profileLogo, announce, supportUrl, serverInterval, deviceStatus, displayMode, protocolsHidden } =
         await this.subscriptions.download(item.url, item.customUA, item.updateViaProxy, item.sendHwid)
       // Discard responses after deletion or a change to the request parameters.
       if (!sameSubscription(this.repository.get(id), item)) return false
@@ -235,7 +234,6 @@ export class ProfileService implements BaseService {
           if (!sameSubscription(current, item)) return
           applied = true
           current.deviceStatus = deviceStatus
-          if (sendHwid) current.sendHwid = true
           if (supportUrl) current.supportUrl = supportUrl
           if (announce) current.announce = announce
         })
@@ -260,7 +258,6 @@ export class ProfileService implements BaseService {
         if (protocolsHidden !== undefined) {
           current.protocolsHidden = protocolsHidden
         }
-        if (sendHwid) current.sendHwid = true
         if (providerName && current.nameSource && current.nameSource !== 'manual') {
           current.name = providerName
           current.nameSource = 'subscription'
