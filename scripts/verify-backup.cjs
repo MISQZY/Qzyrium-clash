@@ -56,6 +56,15 @@ const fresh = () => ({ format: 'qzyrium-backup', version: 1, createdAt: new Date
   assert.equal(fs.readFileSync(path.join(directory, 'profiles', 'keep.txt'), 'utf8'), 'unrelated')
   assert.equal(await applyPendingBackup(directory), false, 'restore is consumed once')
 
+  for (const suffix of ['', '.bak']) {
+    fs.renameSync(path.join(directory, 'profiles', 'sample.yaml' + suffix), path.join(directory, 'profiles', 'SAMPLE.yaml' + suffix))
+  }
+  await stageBackupRestore(directory, backup)
+  assert.equal(await applyPendingBackup(directory), true)
+  for (const suffix of ['', '.bak']) {
+    assert.equal(fs.readFileSync(path.join(directory, 'profiles', 'sample.yaml' + suffix), 'utf8'), backup.profiles[0].content)
+  }
+
   // Inject a mid-transaction failure and verify all existing content survives.
   const previous = fs.readFileSync(path.join(directory, 'settings.json'), 'utf8')
   await stageBackupRestore(directory, fresh())

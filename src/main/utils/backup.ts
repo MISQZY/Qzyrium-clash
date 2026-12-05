@@ -125,7 +125,8 @@ export async function applyPendingBackup(root: string): Promise<boolean> {
   // Recovery copies belong to the imported snapshot too. Journal them together
   // with primary files so rollback cannot mix two generations of profiles.
   const files: FileRecord[] = primaryFiles.flatMap(file => [file, { ...file, name: `${file.name}.bak` }])
-  const included = new Set(files.map(file => file.name))
+  const fileKey = (name: string) => process.platform === 'win32' ? name.toLowerCase() : name
+  const included = new Set(files.map(file => fileKey(file.name)))
   for (const directory of ['profiles', 'themes']) {
     const names = await fs.readdir(path.join(root, directory)).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return []
@@ -134,7 +135,7 @@ export async function applyPendingBackup(root: string): Promise<boolean> {
     for (const name of names) {
       const relative = `${directory}/${name}`
       const primaryName = name.replace(/\.bak$/, '')
-      if (!primaryName.endsWith(directory === 'profiles' ? '.yaml' : '.json') || included.has(relative)) continue
+      if (!primaryName.endsWith(directory === 'profiles' ? '.yaml' : '.json') || included.has(fileKey(relative))) continue
       // Leave unrelated files alone, including names outside the managed ID format.
       try { target(root, relative) } catch { continue }
       files.push({ name: relative, content: null })
