@@ -80,6 +80,7 @@ export class NetworkModeController {
     let proxyDisabled = false
     let saved = false
     let startedCore = false
+    let restartAttempted = false
     try {
       if (candidate.kernel.tun.enable && (previous.sysProxy.enable || this.proxy.getStatus().enabled)) {
         await this.proxy.setSysProxy(false, false)
@@ -92,7 +93,10 @@ export class NetworkModeController {
       if (patch.general) await this.applyDesktop(candidate)
       const updated = await this.settings.updateSettings(patch)
       saved = true
-      if (kernelChanged && !modeOnly && running()) await this.kernel.restart()
+      if (kernelChanged && !modeOnly && running()) {
+        restartAttempted = true
+        await this.kernel.restart()
+      }
       if (startProxy && updated.sysProxy.enable) {
         if (this.kernel.getStatus() !== 'running') {
           startedCore = !running()
@@ -114,9 +118,15 @@ export class NetworkModeController {
           await this.proxy.setCoreRunning(false)
         }
         if (liveModeChanged && this.kernel.getStatus() === 'running') await this.kernel.patchConfigs({ mode: previous.kernel.mode })
-        if (saved && kernelChanged && !modeOnly && running()) await this.kernel.restart()
-        if (proxyDisabled || (saved && patch.sysProxy)) await this.proxy.setSysProxy(previous.sysProxy.enable, false)
-        if (patch.general) await this.applyDesktop(previous)
+        try {
+          if (restartAttempted) await this.kernel.restart()
+        } finally {
+          try {
+            if (proxyDisabled || (saved && patch.sysProxy)) await this.proxy.setSysProxy(previous.sysProxy.enable, false)
+          } finally {
+            if (patch.general) await this.applyDesktop(previous)
+          }
+        }
       }
       await recover().catch(recoveryError => logger.error('Failed to restore previous network settings', recoveryError))
       throw error

@@ -349,13 +349,23 @@ async function verifyHotReload() {
 async function verifyProxyActivation() {
   let config = structuredClone(load('src/shared/app-config.ts', {}).DEFAULT_APP_CONFIG)
   let state = 'stopped', coreReady = false, enabled = false, starts = 0, fail = false
+  const restartedPorts = []
   const { NetworkModeController } = load('src/main/services/NetworkModeController.ts', {
     '../utils/logger': { logger }, '../utils/elevation': { isProcessElevated: () => true }
   })
   const kernel = {
     getStatus: () => state,
     async start() { starts++; state = 'starting'; await Promise.resolve(); if (fail) { state = 'error'; throw new Error('core failed') } state = 'running' },
-    async stop() { state = 'stopped' }, async restart() { state = 'running' }, async patchConfigs() {}
+    async stop() { state = 'stopped' },
+    async restart() {
+      restartedPorts.push(config.kernel.mixedPort)
+      if (config.kernel.mixedPort === 17777) {
+        state = 'error'
+        throw new Error('port unavailable')
+      }
+      state = 'running'
+    },
+    async patchConfigs() {}
   }
   const proxy = {
     getStatus: () => ({ enabled }),
@@ -376,6 +386,11 @@ async function verifyProxyActivation() {
   fail = false
   await commands.setSystemProxy(true)
   assert.equal(state, 'running'); assert.equal(enabled, true, 'a failed start does not poison later activation')
+  const oldPort = config.kernel.mixedPort
+  await assert.rejects(commands.updateSettings({ kernel: { ...config.kernel, mixedPort: 17777 } }), /port unavailable/)
+  assert.deepEqual(restartedPorts, [17777, oldPort])
+  assert.equal(config.kernel.mixedPort, oldPort)
+  assert.equal(state, 'running', 'rollback restarts the previous configuration after a failed restart')
 }
 
 Promise.resolve().then(verifyRestart).then(verifyLinuxLaunch).then(verifyModeUpdates).then(verifyWakeRecovery).then(verifyHotReload).then(verifyProxyActivation).then(() => console.log('PASS: process lifecycle, Linux supervision, API readiness, network modes, proxy activation, cancellable wake recovery and safe hot reload')).catch(error => { console.error(error); process.exitCode = 1 })
