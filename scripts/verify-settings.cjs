@@ -32,9 +32,9 @@ const flush = () => new Promise(resolve => setImmediate(resolve))
 const startup = fs.readFileSync('src/main/index.ts', 'utf8')
 assert.ok(!/appendSwitch\(['"]disable-gpu-compositing['"]/.test(startup),
   'normal startup must not disable GPU compositing: it breaks interactive Windows resizing')
-const { renderingSwitches } = load('src/shared/rendering-policy.ts')
+const { renderingSwitches, usesSoftwareRendering } = load('src/shared/rendering-policy.ts')
 assert.ok([false, true].every(lowMemory => renderingSwitches('win32', lowMemory).every(([name]) =>
-  !['disable-gpu-compositing', 'disable-gpu', 'disable-gpu-rasterization'].includes(name))),
+  !['disable-gpu-compositing', 'disable-gpu'].includes(name))),
   'the shared rendering policy must preserve hardware composition in normal mode')
 for (const lowMemory of [false, true]) {
   assert.ok(renderingSwitches('win32', lowMemory).some(([name]) => name === 'in-process-gpu'),
@@ -51,9 +51,10 @@ assert.ok(!renderingSwitches('win32', false, true).some(([name]) => name === 'in
 assert.ok(!renderingSwitches('win32', false, true).some(([name]) => name === 'disable-direct-composition'),
   'isolated GPU mode preserves direct composition on Windows')
 const startupAst = ts.createSourceFile('index.ts', startup, ts.ScriptTarget.Latest, true)
-const { renderingSwitches: fixtureSwitches } = require('./fixtures/rendering.cjs')
+const { renderingSwitches: fixtureSwitches, usesSoftwareRendering: fixtureSoftwareRendering } = require('./fixtures/rendering.cjs')
 for (const platform of ['win32', 'linux', 'darwin']) {
   for (const compact of [false, true]) {
+    assert.equal(fixtureSoftwareRendering(platform, compact), usesSoftwareRendering(platform, compact))
     for (const isolated of [false, true]) {
       assert.deepEqual(fixtureSwitches(platform, compact, isolated, ''), renderingSwitches(platform, compact, isolated),
         'Electron fixtures must match the production GPU policy')
@@ -83,16 +84,16 @@ function runGraphicsBoot(app, readFileSync, argv = []) {
     electron: { app },
     'node:fs': { readFileSync },
     '@shared/settings-config': { normalizeSettings },
-    '@shared/rendering-policy': { renderingSwitches }
+    '@shared/rendering-policy': { renderingSwitches, usesSoftwareRendering }
   }, { process: { platform: 'win32', argv } })
   applyBootRenderingSwitches()
 }
 for (const [saved, expected] of [
   [null, false], ['{invalid', false], ['{}', false],
   ['null', false],
-  [JSON.stringify({ general: { lowMemoryMode: true } }), false],
+  [JSON.stringify({ general: { lowMemoryMode: true } }), true],
   [JSON.stringify({ general: { lowMemoryMode: false } }), false],
-  [JSON.stringify({ general: { lowMemoryMode: true, disableGpu: false } }), false],
+  [JSON.stringify({ general: { lowMemoryMode: true, disableGpu: false } }), true],
   [JSON.stringify({ general: { lowMemoryMode: false, disableGpu: true } }), true]
 ]) {
   let disabled = false

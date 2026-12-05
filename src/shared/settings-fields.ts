@@ -177,8 +177,8 @@ export const generalFields: SettingsField[] = [
     'Проверять обновления при запуске приложения. Ручная проверка остаётся доступной.'
   )),
   field('lowMemoryMode', 'Reduce memory usage', 'Экономия памяти', 'boolean', desc(
-    'Reduce rendering caches while keeping GPU acceleration. Restart required.',
-    'Уменьшить кэши отрисовки, сохраняя аппаратное ускорение. Нужен перезапуск.'
+    'Use software rendering on Windows to reduce memory usage. Resizing can be less smooth. Restart required.',
+    'Программная отрисовка в Windows снижает расход памяти. Изменение размера окна может стать менее плавным. Нужен перезапуск.'
   )),
   field('autoStart', 'Start with Windows', 'Запускать вместе с Windows', 'boolean', desc(
     'Launch the application automatically when logging into Windows.',

@@ -11,9 +11,11 @@ new Function('exports', 'require', ts.transpileModule(fs.readFileSync(path.resol
 }).outputText)(scale, require)
 
 const dpi = process.env.UI_DISPLAY_SCALE || '1'
-if (process.env.UI_SOFTWARE === '1') app.disableHardwareAcceleration()
-const { renderingSwitches } = require('./fixtures/rendering.cjs')
-for (const [name, value] of renderingSwitches(process.platform, process.env.UI_LOW_MEMORY === '1')) app.commandLine.appendSwitch(name, value)
+const { renderingSwitches, usesSoftwareRendering } = require('./fixtures/rendering.cjs')
+const lowMemoryMode = process.env.UI_LOW_MEMORY === '1'
+const software = usesSoftwareRendering(process.platform, lowMemoryMode, process.env.UI_SOFTWARE === '1')
+if (software) app.disableHardwareAcceleration()
+for (const [name, value] of renderingSwitches(process.platform, lowMemoryMode)) app.commandLine.appendSwitch(name, value)
 app.commandLine.appendSwitch('force-device-scale-factor', dpi)
 app.setPath('userData', path.resolve(__dirname, `../artifacts/display-ui-check/dpi-${dpi}`))
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -133,7 +135,7 @@ app.whenReady().then(async () => {
     await evaluate(`Array.from(document.querySelectorAll('[role="alertdialog"] button')).find(button => button.textContent.trim() === 'Cancel').click()`)
     await waitFor(`!document.querySelector('[role="alertdialog"]')`)
     await navigate('Home')
-    if (process.env.UI_SOFTWARE !== '1') {
+    if (!software) {
       assert.equal(app.getGPUFeatureStatus().gpu_compositing, 'enabled', 'live resize needs normal GPU compositing')
     }
     // Exercise successive native sizes without waiting for the usual 300ms

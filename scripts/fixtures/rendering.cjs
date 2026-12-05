@@ -13,4 +13,7 @@ function renderingSwitches(platform, lowMemoryMode = false, isolateGpu = process
     .map(([name, value]) => [name, value])
 }
 
-module.exports = { renderingSwitches }
+const usesSoftwareRendering = (platform, lowMemoryMode, disableGpu = false) =>
+  disableGpu || (lowMemoryMode && policy.softwareLowMemoryPlatforms.includes(platform))
+
+module.exports = { renderingSwitches, usesSoftwareRendering }

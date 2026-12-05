@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { AppConfig } from '@shared/app-config'
-import { renderingSwitches } from '@shared/rendering-policy'
+import { renderingSwitches, usesSoftwareRendering } from '@shared/rendering-policy'
 import { normalizeSettings } from '@shared/settings-config'
 import { SUBSCRIPTION_IMPORT_SCHEMES } from '@shared/clash-url'
 import { logger } from './logger'
@@ -50,8 +50,7 @@ export function applyBootRenderingSwitches(): AppConfig | undefined {
     bootSettings = readBootSettings()
     lowMemoryMode = bootSettings?.general.lowMemoryMode === true
     isolateGpu = bootSettings?.general.isolateGpu === true || (typeof process !== 'undefined' && process.argv?.includes('--isolate-gpu'))
-    // Memory saving must retain GPU composition for interactive Windows resize.
-    if (bootSettings?.general.disableGpu === true) {
+    if (usesSoftwareRendering(process.platform, lowMemoryMode, bootSettings?.general.disableGpu === true)) {
       app.disableHardwareAcceleration()
     }
   } catch {

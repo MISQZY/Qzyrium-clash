@@ -32,8 +32,10 @@ if (process.type === 'renderer') {
   const scriptIndex = process.argv.findIndex(argument => path.basename(argument) === path.basename(__filename))
   const label = process.argv.slice(scriptIndex + 1).find(argument => !argument.startsWith('--')) || 'sample'
   if (!/^[\w.-]+$/.test(label)) throw Error('Benchmark label must be a file name without path separators')
-  const software = process.env.MEMORY_SOFTWARE === '1' || process.argv.includes('--software')
   const lowMemoryMode = process.argv.includes('--low-memory')
+  const { renderingSwitches, usesSoftwareRendering } = require('./fixtures/rendering.cjs')
+  const software = usesSoftwareRendering(process.platform, lowMemoryMode,
+    process.env.MEMORY_SOFTWARE === '1' || process.argv.includes('--software'))
   const budgetArgument = process.argv.find(argument => argument.startsWith('--budget-mib='))
   const budgetMiB = budgetArgument ? Number(budgetArgument.slice('--budget-mib='.length)) : null
   const residentArgument = process.argv.find(argument => argument.startsWith('--budget-resident-mib='))
@@ -47,9 +49,7 @@ if (process.type === 'renderer') {
   const output = path.resolve(__dirname, '../artifacts/memory')
   fs.mkdirSync(output, { recursive: true })
   app.setPath('userData', path.join(output, `user-data-${label}`))
-  // Match production: memory saving retains acceleration; software is explicit.
   if (software) app.disableHardwareAcceleration()
-  const { renderingSwitches } = require('./fixtures/rendering.cjs')
   for (const [name, value] of renderingSwitches(process.platform, lowMemoryMode)) app.commandLine.appendSwitch(name, value)
   app.commandLine.appendSwitch('enable-precise-memory-info')
   const extraSwitches = JSON.parse(process.env.MEMORY_SWITCHES || '{}')

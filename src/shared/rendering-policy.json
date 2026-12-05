@@ -7,8 +7,12 @@
   ],
   "win32": [
     ["in-process-gpu"],
-    ["disable-direct-composition"]
+    ["disable-direct-composition"],
+    ["disable-gpu-rasterization"],
+    ["force-gpu-mem-available-mb", "32"],
+    ["force-gpu-mem-discardable-limit-mb", "16"]
   ],
+  "softwareLowMemoryPlatforms": ["win32"],
   "compact": [
     ["js-flags", "--max-old-space-size=256"],
     ["enable-low-end-device-mode"],

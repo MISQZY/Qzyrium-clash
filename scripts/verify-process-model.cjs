@@ -11,8 +11,9 @@ const label = `${isolateGpu ? 'process-model-isolated' : 'process-model'}${lowMe
 const directory = path.resolve(__dirname, '../artifacts', label)
 fs.mkdirSync(directory, { recursive: true })
 app.setPath('userData', path.join(directory, 'user-data'))
-if (process.argv.includes('--software')) app.disableHardwareAcceleration()
-const { renderingSwitches } = require('./fixtures/rendering.cjs')
+const { renderingSwitches, usesSoftwareRendering } = require('./fixtures/rendering.cjs')
+const software = usesSoftwareRendering(process.platform, lowMemoryMode, process.argv.includes('--software'))
+if (software) app.disableHardwareAcceleration()
 for (const [name, value] of renderingSwitches(process.platform, lowMemoryMode, isolateGpu)) app.commandLine.appendSwitch(name, value)
 const filename = path.join(directory, 'index.html')
 fs.writeFileSync(filename, '<!doctype html><canvas width="64" height="64"></canvas>')
@@ -37,11 +38,11 @@ app.whenReady().then(async () => {
       if (process.platform === 'win32' && !isolateGpu) {
         assert.ok(!metrics.some(metric => metric.type === 'GPU' && metric.pid !== process.pid),
           'GPU must not create a separate process/application group on Windows')
-      } else {
+      } else if (!software) {
         assert.ok(metrics.some(metric => metric.type === 'GPU' && metric.pid !== process.pid && metric.pid !== win.webContents.getOSProcessId()), 'GPU process stays isolated')
       }
       assert.ok(!(await win.webContents.capturePage()).isEmpty(), 'window still paints after cache release')
-      if (!process.argv.includes('--software')) {
+      if (!software) {
         assert.equal(app.getGPUFeatureStatus().gpu_compositing, 'enabled',
           'normal mode must retain GPU compositing for live Windows resizing')
       }
