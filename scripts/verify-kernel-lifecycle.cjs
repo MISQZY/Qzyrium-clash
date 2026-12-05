@@ -325,6 +325,27 @@ async function verifyHotReload() {
   failure = Object.assign(new Error('rejected'), { isAxiosError: true, response: { status: 400 } })
   await assert.rejects(kernel.reloadConfig(), { reason: 'configuration' })
   assert.equal(disk, 'previous'); assert.equal(restarts, 0, 'invalid configs preserve the working core and file')
+  assert.equal(kernel.hasPendingConfigReload(), true)
+  failure = undefined
+  let savedContent = 'saved'
+  const handlers = new Map()
+  const { IPC_CHANNELS } = load('src/shared/ipc.ts', {})
+  const { registerProfileHandlers } = load('src/main/ipc/profile-handlers.ts', { '../utils/activate-profile': {} })
+  registerProfileHandlers((channel, handler) => handlers.set(channel, handler), {
+    kernelService: kernel,
+    profileService: {
+      getActiveProfile: () => ({ id: 'active' }),
+      async saveProfileContent(_id, content) {
+        const changed = savedContent !== content
+        savedContent = content
+        return changed
+      }
+    }
+  })
+  await handlers.get(IPC_CHANNELS.PROFILE_SAVE_RAW_CONFIG)(null, 'active', 'saved')
+  assert.equal(disk, 'candidate', 'saving the same profile again retries the previously rejected reload')
+  assert.equal(kernel.hasPendingConfigReload(), false)
+  disk = 'previous'
   failure = undefined; buildFailure = new Error('invalid YAML')
   await assert.rejects(kernel.reloadConfig(), { reason: 'configuration' })
   assert.equal(disk, 'previous'); assert.equal(restarts, 0)

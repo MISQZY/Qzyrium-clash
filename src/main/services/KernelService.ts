@@ -45,11 +45,14 @@ export class KernelService implements BaseService {
   private diagnosticsService: CoreDiagnosticsService
   private binaryManager: CoreBinaryManager
   private isIdleCoreRunning = false
+  private configReloadPending = false
   private idleStartPromise: Promise<void> | null = null
 
   isProcessRunning(): boolean {
     return this.processManager?.getState?.() === 'running'
   }
+
+  hasPendingConfigReload(): boolean { return this.configReloadPending }
 
   async checkProxyServices(name: string, customTargets?: ServiceCheckTarget[]) {
     return this.diagnosticsService.check(name, customTargets)
@@ -286,6 +289,7 @@ export class KernelService implements BaseService {
       throw error
     }
     if (!this.isProcessRunning()) return
+    this.configReloadPending = false
     this.warnInvalidRules(activeProfile?.id)
     await restoreProxySelection(activeProfile, this.apiClient).catch(() => {})
   }
@@ -328,6 +332,7 @@ export class KernelService implements BaseService {
     if (this.isIdleCoreRunning && this.isProcessRunning()) {
       try {
         await this.apiClient.reloadConfig(paths.activeConfigPath, true)
+        this.configReloadPending = false
         this.isIdleCoreRunning = false
         this.sessionStartedAt = Date.now()
         this.warnInvalidRules(activeProfile?.id)
@@ -352,6 +357,7 @@ export class KernelService implements BaseService {
     )
     this.warnInvalidRules(activeProfile?.id)
     if (this.isProcessRunning()) {
+      this.configReloadPending = false
       await restoreProxySelection(activeProfile, this.apiClient)
         .catch(error => logger.warn(`Could not restore proxy selections after startup: ${String(error)}`))
     }
@@ -449,6 +455,7 @@ export class KernelService implements BaseService {
     return this.enqueueLifecycle(async () => {
       // Recheck after queued start/stop operations: applying a profile never starts a stopped core.
       if (!this.isProcessRunning()) return
+      this.configReloadPending = true
       this.failure = null
       this.invalidateGlobe()
       const configPath = getAppPaths().activeConfigPath
@@ -489,6 +496,7 @@ export class KernelService implements BaseService {
         return
       }
       logger.info('Mihomo configuration reloaded on the fly via REST API')
+      this.configReloadPending = false
       this.warnInvalidRules(activeProfile?.id)
       // Selection restoration must not turn an applied configuration into a failed reload.
       await restoreProxySelection(activeProfile, this.apiClient)

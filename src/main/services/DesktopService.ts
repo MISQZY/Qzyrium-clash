@@ -130,7 +130,7 @@ export class DesktopService implements BaseService {
       this.profileUpdateTimes.set(profile.id, Date.now())
       try {
         const changed = await this.profiles.updateProfile(profile.id)
-        if (changed && this.profiles.getActiveProfile()?.id === profile.id) changedActive = true
+        if ((changed || this.kernel.hasPendingConfigReload?.()) && this.profiles.getActiveProfile()?.id === profile.id) changedActive = true
       } catch (err) { logger.warn(`Background subscription update failed: ${profile.id}: ${err instanceof Error ? err.message : String(err)}`) }
     }
     if (this.disposed) return

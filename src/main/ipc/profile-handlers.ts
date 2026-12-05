@@ -10,9 +10,10 @@ export function registerProfileHandlers(
 ): void {
   const profileUpdates = new Map<string, Promise<void>>()
 
-  const applyActiveProfile = async (id: string | undefined): Promise<void> => {
+  const applyActiveProfile = async (id: string, changed = true): Promise<void> => {
     const isRunning = services.kernelService.isProcessRunning?.() || ['running', 'starting'].includes(services.kernelService.getStatus())
-    if (id && services.profileService.getActiveProfile()?.id === id && isRunning) {
+    if (isRunning && services.profileService.getActiveProfile()?.id === id &&
+      (changed || services.kernelService.hasPendingConfigReload?.())) {
       await services.kernelService.reloadConfig()
     }
   }
@@ -56,7 +57,7 @@ export function registerProfileHandlers(
   handle(
     IPC_CHANNELS.PROFILE_SAVE_CUSTOM_RULES,
     async (_, id: string, rules: CustomRuleItem[]) => {
-      if (await services.profileService.saveCustomRules(id, rules)) await applyActiveProfile(id)
+      await applyActiveProfile(id, await services.profileService.saveCustomRules(id, rules))
     }
   )
 
@@ -65,7 +66,7 @@ export function registerProfileHandlers(
   })
 
   handle(IPC_CHANNELS.PROFILE_SAVE_RAW_CONFIG, async (_, id: string, content: string) => {
-    if (await services.profileService.saveProfileContent(id, content)) await applyActiveProfile(id)
+    await applyActiveProfile(id, await services.profileService.saveProfileContent(id, content))
   })
 
   handle(IPC_CHANNELS.PROFILE_UPDATE_INFO, async (_, id: string, patch: ProfileInfoPatch) => {
@@ -76,7 +77,7 @@ export function registerProfileHandlers(
     const pending = profileUpdates.get(id)
     if (pending) return pending
     const update = (async () => {
-      if (await services.profileService.updateProfile(id)) await applyActiveProfile(id)
+      await applyActiveProfile(id, await services.profileService.updateProfile(id))
     })().finally(() => profileUpdates.delete(id))
     profileUpdates.set(id, update)
     return update
