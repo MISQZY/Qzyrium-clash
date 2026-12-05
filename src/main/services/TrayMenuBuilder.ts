@@ -1,7 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron'
 import type { AppConfig } from '@shared/app-config'
 import type { SysProxyStatus } from '@shared/ipc'
-import { createProxyGroupComparator, isProxyGroup, type ProxyNode } from '@shared/mihomo'
+import { getSelectableProxyGroups, type ProxyNode } from '@shared/mihomo'
 import type { ProfileItem } from '@shared/profile'
 import type { CoreState, RoutingType, TunnelMode } from '@shared/types'
 import { getRoutingType } from '@shared/vpn-status'
@@ -119,34 +119,8 @@ export function buildProxyGroupMenus(
 ): MenuItemConstructorOptions[] {
   if (!isRunning) return []
 
-  const eligibleGroupNames: string[] = []
-  for (const [name, node] of Object.entries(cachedProxies)) {
-    if (!isProxyGroup(node) || node.all.length === 0) continue
-    if (node.hidden) continue
-    const rawType = (node.type || '').toLowerCase()
-    if (rawType !== 'selector' && rawType !== 'select') continue
-    if (name === 'GLOBAL' && currentMode !== 'global') continue
-    eligibleGroupNames.push(name)
-  }
-
-  if (eligibleGroupNames.length === 0 && cachedProxies['GLOBAL']) {
-    const g = cachedProxies['GLOBAL']
-    if (isProxyGroup(g)) {
-      const rawType = (g.type || '').toLowerCase()
-      if ((rawType === 'selector' || rawType === 'select') && g.all.length > 0) {
-        eligibleGroupNames.push('GLOBAL')
-      }
-    }
-  }
-
-  if (eligibleGroupNames.length === 0) return []
-
-  eligibleGroupNames.sort(createProxyGroupComparator(cachedProxies, currentMode))
-
-  return eligibleGroupNames.map((groupName) => {
-    const group = cachedProxies[groupName]
-    const groupAll = isProxyGroup(group) ? group.all : []
-    const groupNow = isProxyGroup(group) ? group.now : ''
+  return getSelectableProxyGroups(cachedProxies, currentMode).map(([groupName, group]) => {
+    const { all: groupAll, now: groupNow } = group
     const activeNode = groupNow ? truncateLabel(groupNow, 30) : ''
     const groupLabel = activeNode ? `${groupName}: ${activeNode}` : groupName
 

@@ -14,6 +14,13 @@ app.whenReady().then(async () => {
   let trayReady
   let rendererReadyCalls = 0
   const routingCommands = []
+  const proxyCommands = []
+  let selectedNode = 'Server A'
+  const proxies = () => ({
+    Secondary: { type: 'Selector', now: 'Backup', all: ['Backup'] },
+    Primary: { type: 'Selector', now: selectedNode, all: ['Server A', 'Server B'] },
+    GLOBAL: { type: 'Selector', now: 'Primary', all: ['Primary', 'Secondary'] }
+  })
   for (const [channel, handler] of Object.entries({
     'app:get-boot-snapshot': event => event.senderFrame.url.includes('?window=tray') ? traySnapshot() : pending(),
     'app:get-settings': pending, 'theme:get-custom-themes': pending,
@@ -25,6 +32,8 @@ app.whenReady().then(async () => {
     'window:set-titlebar-overlay': () => {}, 'app:get-app-version': () => 'test',
     'app:import-renderer-ready': () => { rendererReadyCalls++ },
     'app:tray-renderer-ready': () => trayReady(),
+    'mihomo:get-proxies': proxies,
+    'mihomo:select-proxy': (_, group, node) => { proxyCommands.push([group, node]); selectedNode = node },
     'app:tray-set-routing-type': (_, type) => { routingCommands.push(type) },
     'app:tray-set-routing-mode': (_, mode) => { routingCommands.push(mode) }
   })) ipcMain.handle(channel, handler)
@@ -64,7 +73,7 @@ app.whenReady().then(async () => {
     let ready = false
     trayReady = () => { ready = true }
     const transparent = process.platform !== 'win32'
-    const tray = new BrowserWindow({ show: false, frame: false, thickFrame: false, transparent, resizable: false, width: 304, height: 276,
+    const tray = new BrowserWindow({ show: false, frame: false, thickFrame: false, transparent, resizable: false, width: 304, height: 256,
       backgroundColor: transparent ? undefined : background,
       webPreferences: { ...webPreferences, backgroundThrottling: false } })
     const trayEval = code => tray.webContents.executeJavaScript(code)
@@ -77,7 +86,7 @@ app.whenReady().then(async () => {
       assert.equal(ready, false, 'tray must wait for the initial VPN state')
       assert.equal(await trayEval('getComputedStyle(document.documentElement).backgroundColor'), 'rgba(0, 0, 0, 0)')
       const snapshot = {
-        settings: { general: { theme: theme.id, language: mode === 'dark' ? 'ru' : 'en' }, kernel: { mode: 'global', tun: { enable: true } } },
+        settings: { general: { theme: theme.id, language: mode === 'dark' ? 'ru' : 'en' }, kernel: { mode: mode === 'dark' ? 'global' : 'rule', tun: { enable: true } } },
         coreStatus: mode === 'dark' ? 'running' : 'stopped',
         sysProxy: { enabled: false, mode: 'manual', port: 7895 },
         activeProfile: { name: 'A long profile name for checking tray layout '.repeat(3) }
@@ -99,12 +108,13 @@ app.whenReady().then(async () => {
           hasIcon: !!power.querySelector('svg'),
           hasOverflow: main.scrollHeight > main.clientHeight || main.scrollWidth > main.clientWidth,
           fitsLabels: [...main.querySelectorAll('button span')].every(label => label.scrollWidth <= label.clientWidth),
+          fitsStatus: [...main.querySelectorAll('header .truncate')].slice(1).every(label => label.scrollWidth <= label.clientWidth),
           selected: [...main.querySelectorAll('button[aria-pressed="true"]')].map(button => button.textContent.trim())
         }
       })()`)
       assert.deepEqual(layout, {
         powerText: '', powerLabel: mode === 'dark' ? 'Остановить ядро' : 'Start core', hasIcon: true,
-        hasOverflow: false, fitsLabels: true, selected: ['TUN', mode === 'dark' ? 'Глобальный' : 'Global']
+        hasOverflow: false, fitsLabels: true, fitsStatus: true, selected: ['TUN', mode === 'dark' ? 'Глобальный' : 'Rules']
       })
       const rippleAnimation = await trayEval(`getComputedStyle(document.querySelector('.sidebar-vpn-dot'), '::after').animationName`)
       const reduceMotion = await trayEval(`matchMedia('(prefers-reduced-motion: reduce)').matches`)
@@ -118,11 +128,27 @@ app.whenReady().then(async () => {
       for (let attempt = 0; await trayEval(`${choices}[3].matches(":disabled")`) && attempt < 100; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 50))
       }
-      await trayEval(`${choices}[3].click()`)
+      await trayEval(`${choices}[${mode === 'dark' ? 3 : 4}].click()`)
       for (let attempt = 0; routingCommands.length < 2 && attempt < 100; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 50))
       }
-      assert.deepEqual(routingCommands.splice(0), ['sysproxy', 'rule'], 'the tray sends routing commands through the shared handlers')
+      assert.deepEqual(routingCommands.splice(0), ['sysproxy', mode === 'dark' ? 'rule' : 'global'], 'the tray sends routing commands through the shared handlers')
+      const proxy = 'document.querySelector("#tray-proxy")'
+      for (let attempt = 0; await trayEval(`${proxy}.disabled`) && attempt < 100; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      assert.equal(await trayEval(`document.querySelector('label[for="tray-proxy"]').textContent`), mode === 'dark' ? 'GLOBAL' : 'Primary')
+      assert.equal(await trayEval(`${proxy}.textContent`), mode === 'dark' ? 'Primary' : 'Server A')
+      if (mode === 'light') {
+        const enter = 'new KeyboardEvent("keydown", { key: "Enter", bubbles: true })'
+        await trayEval(`${proxy}.dispatchEvent(${enter})`)
+        await trayEval(`Array.from(document.querySelectorAll('[role="option"]')).find(el => el.textContent === 'Server B').dispatchEvent(${enter})`)
+        for (let attempt = 0; await trayEval(`${proxy}.textContent !== 'Server B'`) && attempt < 100; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 50))
+        }
+        assert.deepEqual(proxyCommands, [['Primary', 'Server B']])
+        assert.equal(await trayEval(`${proxy}.textContent`), 'Server B')
+      }
     } finally { tray.destroy() }
   }
   assert.deepEqual(errors, [])

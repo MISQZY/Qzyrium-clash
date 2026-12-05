@@ -115,6 +115,24 @@ export function createProxyGroupComparator(
   return (a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity)
 }
 
+export function getSelectableProxyGroups(proxies: Record<string, ProxyNode>, mode: string): Array<[string, ProxyGroup]> {
+  const isSelectable = (node: ProxyNode | undefined): node is ProxyGroup =>
+    isProxyGroup(node) && node.all.length > 0 && ['selector', 'select'].includes(node.type?.toLowerCase())
+
+  const groups = Object.entries(proxies).filter(
+    (entry): entry is [string, ProxyGroup] => {
+      const [name, node] = entry
+      return isSelectable(node) && !node.hidden && (name !== 'GLOBAL' || mode === 'global')
+    }
+  )
+
+  const global = proxies.GLOBAL
+  if (groups.length === 0 && isSelectable(global)) return [['GLOBAL', global]]
+
+  const compare = createProxyGroupComparator(proxies, mode)
+  return groups.sort(([a], [b]) => compare(a, b))
+}
+
 export interface MihomoRule {
   type: string
   payload: string

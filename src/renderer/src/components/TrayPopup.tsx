@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, LogOut, RotateCw } from 'lucide-react'
 import { DEFAULT_APP_CONFIG, type AppConfig } from '@shared/app-config'
 import { formatBytes } from '@shared/format'
 import type { SysProxyStatus } from '@shared/ipc'
+import { getSelectableProxyGroups, type ProxyNode } from '@shared/mihomo'
 import type { ProfileItem } from '@shared/profile'
 import type { CoreState, TrafficStats } from '@shared/types'
 import { getRoutingType, getVpnStatus } from '@shared/vpn-status'
@@ -16,6 +17,7 @@ import { CorePowerIcon } from './CorePowerIcon'
 import { EmojiText } from './EmojiText'
 import { VpnStatusDot } from './VpnStatusDot'
 import { Button } from './ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 export function TrayPopup() {
   const [settings, setSettings] = useState<AppConfig>(() => {
@@ -123,7 +125,33 @@ function TrayPopupContent({
   const locale = useLocale()
   const customLocalization = useCustomLocalization()
   const [busy, setBusy] = useState(false)
+  const [proxies, setProxies] = useState<Record<string, ProxyNode>>({})
   useDocumentTheme(settings.general.theme, customThemes, false)
+
+  useEffect(() => {
+    let revision = 0
+    const refreshProxies = async () => {
+      const request = ++revision
+      try {
+        const next = await window.api.mihomo.getProxies()
+        if (request === revision) setProxies(next)
+      } catch (error) {
+        if (request === revision) {
+          setProxies({})
+          console.error('Failed to load tray proxy groups:', error)
+        }
+      }
+    }
+    const onVisibilityChange = () => {
+      if (!document.hidden) void refreshProxies()
+    }
+    void refreshProxies()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      revision++
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [settings, coreStatus, activeProfile])
 
   useLayoutEffect(() => {
     // Let Chromium paint the themed UI while the native window is still hidden.
@@ -140,6 +168,7 @@ function TrayPopupContent({
   const isStarting = coreStatus === 'starting'
   const routingType = getRoutingType(Boolean(settings.kernel?.tun?.enable), Boolean(sysProxy.enabled || settings.sysProxy?.enable))
   const mode = settings.kernel?.mode ?? 'rule'
+  const [proxyGroup] = useMemo(() => getSelectableProxyGroups(proxies, mode), [proxies, mode])
 
   const statusText =
     vpnStatus === 'on'
@@ -168,46 +197,49 @@ function TrayPopupContent({
 
   return (
     <main
-      className="flex h-dvh flex-col gap-3 overflow-y-auto border border-border bg-background p-3 font-[family-name:system-ui] text-foreground"
+      className="flex h-dvh flex-col gap-2 overflow-y-auto border border-border bg-background p-2 font-[family-name:system-ui] text-foreground"
       style={{ borderRadius: TRAY_POPUP_RADIUS }}
     >
-      <header className="flex shrink-0 flex-col gap-2">
-        <div className="flex min-w-0 items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm leading-5 font-medium" title={profileLabel}>
-              <EmojiText text={profileLabel} />
-            </p>
-            <p role="status" className="flex items-center gap-1 text-xs leading-4 text-muted-foreground">
+      <header className="flex min-w-0 shrink-0 items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm leading-5 font-medium" title={profileLabel}>
+            <EmojiText text={profileLabel} />
+          </p>
+          <div className="flex items-center gap-x-1 text-muted-foreground max-[292px]:flex-wrap">
+            <p role="status" title={statusText} className="flex min-w-0 items-center gap-1 text-[11px] leading-4 [&_.sidebar-vpn-dot-wrapper]:w-3">
               <VpnStatusDot status={vpnStatus} mode={routingType} />
               <span className="truncate">{statusText}</span>
             </p>
+            <div className="grid min-w-0 max-w-full shrink-0 grid-cols-[repeat(2,minmax(0,4rem))] gap-1 border-l border-border/60 pl-1 text-[11px] leading-4 tabular-nums max-[292px]:border-0 max-[292px]:pl-0">
+              {([
+                [ArrowDown, 'download', traffic.down],
+                [ArrowUp, 'upload', traffic.up]
+              ] as const).map(([Icon, label, value]) => {
+                const rate = dash('rate', { value: formatBytes(isRunning ? value : 0, locale) })
+                return (
+                  <span key={label} className="flex min-w-0 items-center gap-0.5" title={`${dash(label)} ${rate}`}>
+                    <Icon aria-hidden="true" className="size-3 shrink-0" />
+                    <span className="sr-only">{dash(label)}</span>
+                    <span className="truncate">{rate}</span>
+                  </span>
+                )
+              })}
+            </div>
           </div>
-          <Button
-            type="button"
-            size="icon"
-            variant={isRunning ? 'default' : 'secondary'}
-            disabled={busy || isStarting}
-            onClick={() => void runCommand(isRunning ? window.api.kernel.stop : window.api.kernel.start)}
-            className="size-9"
-            aria-label={powerLabel}
-            aria-busy={isStarting}
-            title={powerLabel}
-          >
-            <CorePowerIcon pending={isStarting} className="size-4" />
-          </Button>
         </div>
-        <div className="grid grid-cols-2 divide-x divide-border/60 rounded-md bg-muted/55 py-1 text-xs leading-5 text-muted-foreground tabular-nums">
-          {([
-            [ArrowDown, 'download', traffic.down],
-            [ArrowUp, 'upload', traffic.up]
-          ] as const).map(([Icon, label, value]) => (
-            <span key={label} className="flex min-w-0 items-center gap-2 px-2" title={dash(label)}>
-              <Icon aria-hidden="true" className="size-4 shrink-0" />
-              <span className="sr-only">{dash(label)}</span>
-              <span className="truncate">{dash('rate', { value: formatBytes(isRunning ? value : 0, locale) })}</span>
-            </span>
-          ))}
-        </div>
+        <Button
+          type="button"
+          size="icon"
+          variant={isRunning ? 'default' : 'secondary'}
+          disabled={busy || isStarting}
+          onClick={() => void runCommand(isRunning ? window.api.kernel.stop : window.api.kernel.start)}
+          className="size-9"
+          aria-label={powerLabel}
+          aria-busy={isStarting}
+          title={powerLabel}
+        >
+          <CorePowerIcon pending={isStarting} className="size-4" />
+        </Button>
       </header>
 
       <div className="grid shrink-0 gap-2">
@@ -233,6 +265,36 @@ function TrayPopupContent({
           disabled={busy}
           onChange={next => runCommand(() => window.api.app.traySetRoutingMode(next))}
         />
+        <div className="grid min-w-0 gap-0.5">
+          <label htmlFor="tray-proxy" title={proxyGroup?.[0]} className="truncate text-xs leading-4 text-muted-foreground">
+            {proxyGroup ? <EmojiText text={proxyGroup[0]} /> : dash('proxyGroup')}
+          </label>
+          <Select
+            value={proxyGroup?.[1].now || ''}
+            disabled={busy || isStarting || !proxyGroup}
+            onValueChange={(node) => {
+              if (!proxyGroup) return
+              const [name, group] = proxyGroup
+              void runCommand(async () => {
+                await window.api.mihomo.selectProxy(name, node)
+                setProxies(current => current[name] === group
+                  ? { ...current, [name]: { ...group, now: node } }
+                  : current)
+              })
+            }}
+          >
+            <SelectTrigger id="tray-proxy" className="h-7 w-full min-w-0 px-2 font-[family-name:system-ui]">
+              <SelectValue placeholder={proxyGroup ? dash('proxyGroup') : dash('noProxies')} />
+            </SelectTrigger>
+            <SelectContent align="start" side="top" className="max-h-(--radix-select-content-available-height) w-(--radix-select-trigger-width) min-w-0 font-[family-name:system-ui]">
+              {proxyGroup?.[1].all.map(node => (
+                <SelectItem key={node} value={node}>
+                  <span className="block truncate" title={node}><EmojiText text={node} /></span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <footer className="mt-auto flex shrink-0 items-center gap-1 border-t border-border/60 pt-2">
@@ -241,14 +303,14 @@ function TrayPopupContent({
           variant="ghost"
           size="sm"
           onClick={() => void window.api.app.showMainWindow?.()}
-          className="mr-auto min-w-0 justify-start px-2 text-foreground"
+          className="mr-auto h-7 min-w-0 justify-start px-2 text-foreground"
         >
           <span className="truncate">{common('trayOpenApp')}</span>
         </Button>
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           disabled={busy || isStarting}
           onClick={() => void runCommand(window.api.kernel.restart)}
           aria-label={dash('restartCore')}
@@ -259,7 +321,7 @@ function TrayPopupContent({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           onClick={() => void window.api.app.quit?.()}
           className="hover:text-destructive"
           aria-label={net('closeQuit')}
@@ -281,8 +343,8 @@ function TraySwitch<T extends string>({ label, value, options, disabled, onChang
 }) {
   return (
     <fieldset disabled={disabled} className="min-w-0">
-      <legend className="mb-1 text-xs leading-4 text-muted-foreground">{label}</legend>
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+      <legend className="mb-0.5 text-xs leading-4 text-muted-foreground">{label}</legend>
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-0.5">
         {options.map((option) => (
           <Button
             key={option.id}
@@ -291,7 +353,7 @@ function TraySwitch<T extends string>({ label, value, options, disabled, onChang
             variant="ghost"
             aria-pressed={value === option.id}
             onClick={() => { if (value !== option.id) void onChange(option.id) }}
-            className="h-6 min-w-0 rounded-md px-1 aria-pressed:bg-background aria-pressed:text-foreground"
+            className="h-5 min-w-0 rounded-md px-1 aria-pressed:bg-background aria-pressed:text-foreground"
           >
             <span className="truncate" title={option.label}>{option.label}</span>
           </Button>

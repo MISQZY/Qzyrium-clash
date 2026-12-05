@@ -68,6 +68,7 @@ export class TrayService implements BaseService {
       this.cachedProxies[group].now = proxy
     }
     this.updateContextMenu()
+    this.windowService.broadcast?.(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, null)
   }
 
   private lastToolTipUpdate = 0
@@ -352,7 +353,6 @@ export class TrayService implements BaseService {
               await this.kernelService.selectProxy(groupName, nodeName)
             }
             this.setProxySelection(groupName, nodeName)
-            this.windowService.broadcast?.(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, null)
           } catch (err) {
             console.error(`Failed to select proxy ${nodeName} in group ${groupName}:`, err)
           }

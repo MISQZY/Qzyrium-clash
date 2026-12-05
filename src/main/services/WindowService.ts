@@ -8,14 +8,13 @@ import { SettingService } from './SettingService'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type { ThemeStore } from './ThemeStore'
 import { bootAppearance } from '@shared/appearance'
-import { TRAY_POPUP_SIZE } from '@shared/tray-popup'
 import { watchWindowScale } from '../utils/window-scale'
 import { trimProcessMemory } from '../utils/memory'
 import { ProfileImportQueue } from '../utils/profile-import-queue'
 import { LogBatcher } from '../utils/log-batcher'
 import { WindowAutoReleaseScheduler } from '../utils/window-auto-release'
 import { attachWindowSecurityGuards } from '../utils/window-security'
-import { computeTrayPopupPosition, trayPopupShape } from '../utils/tray-popup-position'
+import { getTrayPopupBounds, trayPopupShape } from '../utils/tray-popup-position'
 import type { LogEntry } from '@shared/types'
 
 export class WindowService implements BaseService {
@@ -391,11 +390,11 @@ export class WindowService implements BaseService {
     return url.toString()
   }
 
-  private getTrayWindowPosition(trayBounds: Rectangle): { x: number; y: number } {
+  private getTrayWindowBounds(trayBounds: Rectangle): Rectangle {
     const display = trayBounds.width > 0 && trayBounds.height > 0
       ? screen.getDisplayMatching(trayBounds)
       : screen.getPrimaryDisplay()
-    return computeTrayPopupPosition(trayBounds, TRAY_POPUP_SIZE, display.workArea)
+    return getTrayPopupBounds(trayBounds, display.workArea)
   }
 
   private revealTrayWindow(): void {
@@ -404,15 +403,18 @@ export class WindowService implements BaseService {
     if (!trayBounds || !win || win.isDestroyed() || this.isQuitting ||
         !this.trayWindowReady || !this.trayContentReady) return
     this.trayWindowPendingBounds = null
-    const { x, y } = this.getTrayWindowPosition(trayBounds)
+    const bounds = this.getTrayWindowBounds(trayBounds)
     const current = win.getBounds()
-    if (current.x !== x || current.y !== y) {
-      win.setPosition(x, y)
+    if (current.x !== bounds.x || current.y !== bounds.y ||
+        current.width !== bounds.width || current.height !== bounds.height) {
+      win.setBounds(bounds)
     }
+    win.setAlwaysOnTop(true, 'pop-up-menu')
     if (!win.isVisible()) {
       win.webContents.setBackgroundThrottling(false)
       win.showInactive()
     }
+    win.moveTop()
   }
 
   trayRendererReady(sender: WebContents): void {
@@ -440,8 +442,7 @@ export class WindowService implements BaseService {
 
     const win = this.trayWindow = new BrowserWindow({
       title: 'Qzyrium-clash',
-      ...TRAY_POPUP_SIZE,
-      ...this.getTrayWindowPosition(trayBounds),
+      ...this.getTrayWindowBounds(trayBounds),
       show: false,
       frame: false,
       thickFrame: false, // Disable the Windows entrance animation for this fixed-size popup.
@@ -471,8 +472,7 @@ export class WindowService implements BaseService {
     })
 
     if (process.platform === 'win32' || process.platform === 'linux') {
-      const shape = trayPopupShape()
-      const applyShape = () => win.setShape(shape)
+      const applyShape = () => win.setShape(trayPopupShape(win.getBounds()))
       applyShape()
       win.on('resize', applyShape)
       win.on('move', applyShape)

@@ -6,9 +6,19 @@ export interface PopupSize {
   height: number
 }
 
-export function trayPopupShape(): Rectangle[] {
-  const { width, height } = TRAY_POPUP_SIZE
-  const radius = TRAY_POPUP_RADIUS
+const POPUP_MARGIN = 8
+
+export function getTrayPopupBounds(trayBounds: Rectangle, workArea: Rectangle): Rectangle {
+  const margin = Math.max(0, Math.min(POPUP_MARGIN, Math.floor((Math.min(workArea.width, workArea.height) - 1) / 2)))
+  const size = {
+    width: Math.min(TRAY_POPUP_SIZE.width, workArea.width - margin * 2),
+    height: Math.min(TRAY_POPUP_SIZE.height, workArea.height - margin * 2)
+  }
+  return { ...computeTrayPopupPosition(trayBounds, size, workArea, margin), ...size }
+}
+
+export function trayPopupShape({ width, height }: PopupSize): Rectangle[] {
+  const radius = Math.min(TRAY_POPUP_RADIUS, Math.floor((Math.min(width, height) - 1) / 2))
   const shape = [{ x: 0, y: radius, width, height: height - radius * 2 }]
   for (let y = 0; y < radius; y++) {
     const dy = radius - y - 0.5
@@ -32,7 +42,7 @@ export function computeTrayPopupPosition(
   trayBounds: Rectangle,
   popupSize: PopupSize,
   workArea: Rectangle,
-  margin = 8
+  margin = POPUP_MARGIN
 ): { x: number; y: number } {
   const { width, height } = popupSize
 

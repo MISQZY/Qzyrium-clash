@@ -350,7 +350,8 @@ app.whenReady().then(async () => {
     constructor(options) {
       super()
       this.options = options
-      this.bounds = options
+      const { x, y, width, height } = options
+      this.bounds = { x, y, width, height }
       this.webContents = {
         setWindowOpenHandler() {},
         setBackgroundThrottling: value => { this.backgroundThrottling = value }
@@ -361,16 +362,19 @@ app.whenReady().then(async () => {
     getBounds() { return this.bounds }
     isDestroyed() { return false }
     isVisible() { return this.visible }
-    setPosition(x, y) { this.bounds = { ...this.bounds, x, y } }
+    setBounds(bounds) { this.bounds = bounds; this.emit('resize') }
+    setAlwaysOnTop(flag, level) { this.topmost = flag && level }
+    moveTop() { this.raiseCount = (this.raiseCount ?? 0) + 1 }
     setShape(shape) { this.shape = shape }
     showInactive() { this.visible = true; this.showCount++ }
     hide() { this.visible = false }
     destroy() { this.emit('closed') }
     async loadFile() {}
   }
+  const smallWorkArea = { x: -250, y: 0, width: 250, height: 210 }
   const { WindowService } = load('src/main/services/WindowService.ts', {
     electron: { app: { isPackaged: true }, BrowserWindow: FixtureWindow, nativeTheme: { shouldUseDarkColors: true },
-      screen: { getDisplayMatching: () => ({ workArea }) } },
+      screen: { getDisplayMatching: bounds => ({ workArea: bounds.x < 0 ? smallWorkArea : workArea }) } },
     '../utils/window-scale': { watchWindowScale() {} },
     '../utils/window-security': { attachWindowSecurityGuards() {} }
   })
@@ -397,12 +401,22 @@ app.whenReady().then(async () => {
   assert.equal(popup.backgroundThrottling, true, 'the hidden popup is throttled')
   await windowHost.showTrayWindow(hoverShownBounds)
   assert.equal(popup.isVisible(), true)
+  assert.equal(popup.topmost, 'pop-up-menu', 'the popup uses the popup-menu level on reveal')
   assert.equal(popup.backgroundThrottling, false, 'the visible popup paints without throttling')
   windowHost.trayRendererReady(popup.webContents)
   await windowHost.showTrayWindow(hoverShownBounds)
   assert.equal(popup.showCount, 1, 'repeat renderer and hover notifications do not repeat the native show')
+  assert.equal(popup.raiseCount, 2, 'show requests raise the existing popup')
   popup.emit('blur')
   assert.equal(popup.isVisible(), true, 'A delayed native blur must not close a new hover')
+  const originalBounds = popup.getBounds()
+  windowHost.hideTrayWindow()
+  await windowHost.showTrayWindow({ x: -24, y: 210, width: 24, height: 24 })
+  assert.deepEqual(popup.getBounds(), { x: -242, y: 8, width: 234, height: 194 })
+  if (popup.shape) assert.equal(Math.max(...popup.shape.map(row => row.y + row.height)), 194)
+  windowHost.hideTrayWindow()
+  await windowHost.showTrayWindow(hoverShownBounds)
+  assert.deepEqual(popup.getBounds(), originalBounds, 'reopening restores the size for the target monitor')
   windowHost.destroyTrayWindow()
 
   console.log('PASS: VPN state, rounded transparent corners, four colors, DPI scales and live tray updates')
