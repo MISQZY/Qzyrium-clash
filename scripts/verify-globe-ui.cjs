@@ -29,6 +29,11 @@ app.whenReady().then(async () => {
   const screenshot = async name => fs.writeFileSync(path.join(output, `${name}.png`), (await win.webContents.capturePage()).toPNG())
   try {
     await win.loadFile(path.resolve(__dirname, '../out/renderer/index.html'))
+    await evaluate(`(async () => {
+      await window.api.sysproxy.set(true)
+      window.api.uiTest.emitSettingsChanged()
+    })()`)
+    await waitFor(`document.querySelector('.sidebar-vpn-badge')?.dataset.state === 'on'`)
     await waitFor(`document.querySelector('.globe-route-endpoint') && document.querySelector('.globe-route-origin')`)
     await evaluate('document.fonts.ready')
     await delay(1000)
