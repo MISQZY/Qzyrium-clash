@@ -163,11 +163,12 @@ function TrayPopupContent({
     return () => cancelAnimationFrame(frame)
   }, [])
 
-  const vpnStatus = getVpnStatus(coreStatus)
   const isRunning = coreStatus === 'running'
   const isStarting = coreStatus === 'starting'
   const routingType = getRoutingType(Boolean(settings.kernel?.tun?.enable), Boolean(sysProxy.enabled || settings.sysProxy?.enable))
   const mode = settings.kernel?.mode ?? 'rule'
+  const activeRouting = getRoutingType(Boolean(settings.kernel?.tun?.enable), sysProxy.enabled)
+  const vpnStatus = getVpnStatus(coreStatus, activeRouting, mode)
   const [proxyGroup] = useMemo(() => getSelectableProxyGroups(proxies, mode), [proxies, mode])
 
   const statusText =
@@ -207,7 +208,7 @@ function TrayPopupContent({
           </p>
           <div className="flex items-center gap-x-1 text-muted-foreground max-[292px]:flex-wrap">
             <p role="status" title={statusText} className="flex min-w-0 items-center gap-1 text-[11px] leading-4 [&_.sidebar-vpn-dot-wrapper]:w-3">
-              <VpnStatusDot status={vpnStatus} mode={routingType} />
+              <VpnStatusDot status={vpnStatus} mode={activeRouting} />
               <span className="truncate">{statusText}</span>
             </p>
             <div className="grid min-w-0 max-w-full shrink-0 grid-cols-[repeat(2,minmax(0,4rem))] gap-1 border-l border-border/60 pl-1 text-[11px] leading-4 tabular-nums max-[292px]:border-0 max-[292px]:pl-0">

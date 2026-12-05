@@ -5,7 +5,7 @@ import { memo, useEffect, useState, type ReactElement } from 'react'
 import type { CoreState, TunnelMode } from '@shared/types'
 import { sidebarNavigation, type NavTab } from '../lib/navigation'
 import { useTranslations } from '../i18n'
-import { getVpnStatus } from '@shared/vpn-status'
+import { getRoutingType, getVpnStatus } from '@shared/vpn-status'
 import { UpdateIndicator } from './UpdateIndicator'
 import { VpnStatusDot } from './VpnStatusDot'
 
@@ -22,6 +22,7 @@ interface SidebarProps {
   busy: boolean
   onUpdateMode: (mode: TunnelMode) => void
   tunEnabled?: boolean
+  sysProxyEnabled: boolean
 }
 
 function SidebarHint({ label, open, position = 'left', children }: { label: string; open: boolean; position?: SidebarPosition; children: ReactElement }) {
@@ -45,11 +46,11 @@ function SidebarHint({ label, open, position = 'left', children }: { label: stri
   )
 }
 
-export const Sidebar = memo(function Sidebar({ position = 'left', activeTab, onSelectTab, coreStatus, open, onToggle, mode, busy, onUpdateMode, tunEnabled }: SidebarProps) {
+export const Sidebar = memo(function Sidebar({ position = 'left', activeTab, onSelectTab, coreStatus, open, onToggle, mode, busy, onUpdateMode, tunEnabled, sysProxyEnabled }: SidebarProps) {
   const t = useTranslations('common')
-  const vpnStatus = getVpnStatus(coreStatus)
+  const connectionMode = getRoutingType(Boolean(tunEnabled), sysProxyEnabled)
+  const vpnStatus = getVpnStatus(coreStatus, connectionMode, mode)
   const vpnEnabled = vpnStatus === 'on'
-  const connectionMode = tunEnabled ? 'tun' : 'sysproxy'
   const isHorizontal = position === 'top' || position === 'bottom'
   const effectiveOpen = isHorizontal ? false : open
   const ToggleIcon = PanelLeft

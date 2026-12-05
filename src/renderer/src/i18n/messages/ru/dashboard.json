@@ -7,6 +7,7 @@
   "bypassProxyNodes": "Подключаться напрямую",
   "connectToSeeRoutes": "Подключитесь, чтобы увидеть маршруты на планете.",
   "connectedState": "Подключено",
+  "coreRunningState": "Ядро запущено",
   "connectionControls": "Управление подключением",
   "connectionSettings": "Настройки подключения",
   "connectionStatus": "Состояние подключения",

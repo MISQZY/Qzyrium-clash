@@ -225,11 +225,12 @@ if (process.type === 'renderer') {
           assert.ok(fits, `capture notice buttons fit at ${width}px in ${language}`)
         }
       }
-      // The settings can arrive before the effective proxy status during startup.
+      // The setting can be enabled while the OS proxy is still inactive.
       await evaluate(`window.api.uiTest.setReportedProxyEnabled(false); document.querySelector('.overview-capture-actions button').click()`)
-      await waitFor(`!document.querySelector('.overview-capture-notice') && !document.querySelector('${headerRefresh}').disabled`)
-      assert.equal(await evaluate(`window.api.uiTest.getSettings().sysProxy.enable`), true, 'capture notice enables the system proxy and disappears')
-      await evaluate(`window.api.uiTest.setReportedProxyEnabled(undefined)`)
+      await waitFor(`window.api.uiTest.getSettings().sysProxy.enable && !document.querySelector('${headerRefresh}').disabled`)
+      assert.equal(await evaluate(`!!document.querySelector('.overview-capture-notice')`), true)
+      await evaluate(`window.api.uiTest.setReportedProxyEnabled(undefined); window.api.uiTest.emitSettingsChanged()`)
+      await waitFor(`!document.querySelector('.overview-capture-notice')`)
       await evaluate(`(async () => { await window.api.sysproxy.set(false); document.querySelector('${headerRefresh}').click() })()`)
       await waitFor(`document.querySelector('.overview-capture-notice') && !document.querySelector('${headerRefresh}').disabled`)
       result.checks.push('Capture notice fits narrow panels in Russian and English and disappears when the system proxy is enabled')
@@ -250,7 +251,7 @@ if (process.type === 'renderer') {
       await waitFor(`!document.querySelector('${headerRefresh}').disabled`)
       assert.equal(await evaluate(`document.querySelector('${headerProfile} > span').textContent`), profileLabel, 'subscription label returns after updating')
       result.checks.push('Header subscription loading is scoped to its update action, independent of settings changes')
-      assert.equal(await evaluate(`document.querySelector('.overview-power-section [role="status"]').textContent`), 'Connected')
+      assert.equal(await evaluate(`document.querySelector('.overview-power-section [role="status"]').textContent`), 'Core running')
       assert.ok(await evaluate(`document.querySelector('.overview-power').getBoundingClientRect().width >= 128`))
       assert.equal(await evaluate(`document.querySelector('.overview-panel-section').textContent.includes('Connections')`), false)
       assert.equal(await evaluate(`document.querySelector('.overview-power-section .overview-status-detail')`), null)
@@ -633,11 +634,12 @@ if (process.type === 'renderer') {
         const badge = document.querySelector('.sidebar-vpn-badge'), dot = document.querySelector('.sidebar-vpn-dot');
         return { left: badge.getBoundingClientRect().left, modesLeft: document.querySelector('.sidebar-routing').getBoundingClientRect().left,
           dotWidth: dot.getBoundingClientRect().width, animation: getComputedStyle(dot, '::after').animationName,
-          border: getComputedStyle(badge).borderTopWidth, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches };
+          border: getComputedStyle(badge).borderTopWidth, state: badge.dataset.state,
+          reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches };
       })()`)
       assert.ok(sidebarStatus.left < sidebarStatus.modesLeft, 'VPN status stays left of routing modes')
       assert.ok(sidebarStatus.dotWidth >= 9, 'VPN status dot stays visible')
-      assert.equal(sidebarStatus.animation, sidebarStatus.reducedMotion ? 'none' : 'vpn-ripple', 'VPN status animation respects system motion preferences')
+      assert.equal(sidebarStatus.animation, sidebarStatus.state === 'on' && !sidebarStatus.reducedMotion ? 'vpn-ripple' : 'none', 'VPN animation follows capture and motion preferences')
       assert.equal(sidebarStatus.border, '0px')
       result.checks.push('Session clock survives navigation/focus; sidebar state stays left of modes and respects reduced motion')
       await navigate('Proxy groups')
@@ -739,6 +741,7 @@ if (process.type === 'renderer') {
       result.checks.push('Icon sidebar preserves navigation and expands correctly')
       assert.equal(await evaluate(`document.querySelector('.sidebar-footer [aria-label="Interface language"]')`), null)
       assert.equal(await evaluate(`document.querySelector('.sidebar-footer [aria-label="Collapse sidebar"]')`), null)
+      await evaluate(`(async () => { await window.api.sysproxy.set(true); window.api.uiTest.emitSettingsChanged() })()`)
       await waitFor(`document.querySelector('.sidebar-vpn-badge').dataset.state === 'on'`)
       await evaluate(`document.querySelector('.sidebar-mode[aria-label="Global"]').click()`)
       await waitFor(`document.querySelector('.sidebar-mode[aria-label="Global"]').getAttribute('aria-pressed') === 'true'`)
@@ -747,8 +750,9 @@ if (process.type === 'renderer') {
       await navigate('System proxy')
       await evaluate(`(() => { const control = document.querySelector('[role="switch"][aria-label="System proxy enabled"]'); if (control.getAttribute('aria-checked') === 'true') control.click(); })()`)
       await waitFor(`document.querySelector('[role="switch"][aria-label="System proxy enabled"]').getAttribute('aria-checked') === 'false'`)
-      await waitFor(`document.querySelector('.sidebar-vpn-badge').dataset.state === 'on'`)
+      await waitFor(`document.querySelector('.sidebar-vpn-badge').dataset.state === 'off'`)
       await navigate('Home')
+      assert.equal(await evaluate(`document.querySelector('.overview-power-section [role="status"]').textContent`), 'Core running')
       await evaluate(`document.querySelector('button[aria-label="Stop core"]').click()`)
       await waitFor(`document.querySelector('.sidebar-vpn-badge').dataset.state === 'off'`)
       await waitFor(`document.querySelector('.overview-power-section').dataset.powerState === 'stopped'`)
@@ -770,7 +774,7 @@ if (process.type === 'renderer') {
       await waitFor(`getComputedStyle(document.querySelector('.overview-session-duration')).visibility === 'visible'`)
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('.overview-session-duration')).visibility`), 'visible', 'timer becomes visible after reconnecting')
       assert.equal(await evaluate(`document.querySelector('.overview-duration-slot').getAttribute('aria-hidden')`), 'false', 'connected timer is accessible again')
-      result.checks.push('Rules/Global keep the running core indicator on, including without capture; stopping turns it off')
+      result.checks.push('VPN status follows traffic capture while the power control follows the running core')
       for (const [reason, text] of [['configuration', 'Check the active profile'], ['port-in-use', 'port is already in use'],
         ['permission', 'does not have permission'], ['watchdog', 'watchdog could not supervise']]) {
         await evaluate(`window.api.uiTest.emitCoreFailure(${JSON.stringify(reason)})`)

@@ -5,6 +5,7 @@ import type { CoreState } from '@shared/types'
 import type { ProfileItem } from '@shared/profile'
 import type { AppConfig } from '@shared/app-config'
 import type { SysProxyStatus } from '@shared/ipc'
+import { getRoutingType, getVpnStatus } from '@shared/vpn-status'
 import type { NavTab } from '../lib/navigation'
 import { Button } from '../components/ui/button'
 import { CorePowerIcon } from '../components/CorePowerIcon'
@@ -43,8 +44,9 @@ export function DashboardPage({
   const switching = busy || connecting
   const powerState = switching ? 'pending' : coreStatus === 'error' ? 'error' : running ? 'running' : 'stopped'
   const liteMode = Boolean(settings.general.liteDashboard)
-  // The core can be running before the configured system proxy finishes enabling.
-  const isTrafficUnprotected = running && !switching && !settings.kernel.tun.enable && !settings.sysProxy.enable && !sysProxy.enabled
+  const routing = getRoutingType(settings.kernel.tun.enable, sysProxy.enabled)
+  const isTrafficUnprotected = running && !switching && routing === 'off'
+  const vpnStatus = getVpnStatus(coreStatus, routing, settings.kernel.mode)
   const statusLabel =
     connecting || (busy && !running)
       ? t('pleaseWait')
@@ -53,7 +55,7 @@ export function DashboardPage({
       : coreStatus === 'error'
       ? t('connectionError')
       : running
-      ? t('connectedState')
+      ? t(vpnStatus === 'on' ? 'connectedState' : 'coreRunningState')
       : t('disconnectedState')
 
   const announcePill = activeProfile?.announce ? (

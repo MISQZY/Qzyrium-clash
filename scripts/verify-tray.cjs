@@ -27,11 +27,13 @@ function load(file, dependencies = {}) {
 }
 
 app.whenReady().then(async () => {
-  const { getVpnStatus } = load('src/shared/vpn-status.ts')
-  assert.equal(getVpnStatus('running'), 'on')
-  assert.equal(getVpnStatus('stopped'), 'off')
-  assert.equal(getVpnStatus('starting'), 'starting')
-  assert.equal(getVpnStatus('error'), 'error')
+  const { getVpnStatus, getRoutingType } = load('src/shared/vpn-status.ts')
+  assert.equal(getVpnStatus('running', 'tun', 'rule'), 'on')
+  assert.equal(getVpnStatus('running', 'off', 'rule'), 'off')
+  assert.equal(getVpnStatus('running', 'sysproxy', 'direct'), 'off')
+  assert.equal(getVpnStatus('stopped', 'tun', 'rule'), 'off')
+  assert.equal(getVpnStatus('starting', 'tun', 'rule'), 'starting')
+  assert.equal(getVpnStatus('error', 'tun', 'rule'), 'error')
   const { createTrayIcon } = load('src/main/utils/tray-icon.ts')
   const logo = nativeImage.createFromPath(path.resolve('resources/icon.png'))
   const backgrounds = new Set()
@@ -65,7 +67,7 @@ app.whenReady().then(async () => {
     'node:process': trayProcess,
     electron: { app: { getAppPath: () => process.cwd() }, nativeImage, Tray: FixtureTray,
       screen: { getCursorScreenPoint: () => cursor }, Menu: { buildFromTemplate: menu => menu } },
-    '@shared/vpn-status': { getVpnStatus }, '../utils/tray-icon': { createTrayIcon },
+    '@shared/vpn-status': { getVpnStatus, getRoutingType }, '../utils/tray-icon': { createTrayIcon },
     '@shared/locales/en.json': require('../src/shared/locales/en.json'), '@shared/locales/ru.json': require('../src/shared/locales/ru.json')
   })
   let coreOnly = false
@@ -83,8 +85,7 @@ app.whenReady().then(async () => {
   const off = currentTray.image
   core = 'running'
   service.updateContextMenu()
-  assert.notEqual(currentTray.image, off, 'running core without capture must be on')
-  const on = currentTray.image
+  assert.equal(currentTray.image, off, 'running core without capture must show VPN off')
   const routingTypeMenu = currentTray.menu.find(item => item.label?.startsWith('Routing type'))
   assert.ok(routingTypeMenu, 'Routing type menu item must exist')
   assert.equal(routingTypeMenu.submenu.length, 3, 'Must have 3 routing type options')
@@ -104,7 +105,7 @@ app.whenReady().then(async () => {
   await routingTypeMenu.submenu.find(item => item.label?.startsWith('System proxy')).click()
   settings.kernel.mode = 'direct'
   service.updateContextMenu()
-  assert.equal(currentTray.image, on, 'Direct must keep the running core indicator on')
+  assert.equal(currentTray.image, off, 'direct mode must show VPN off')
   settings.kernel.mode = 'global'
   proxy = false
   settings.kernel.tun.enable = true
@@ -335,13 +336,13 @@ app.whenReady().then(async () => {
   hoverSettings.general.trayHoverMode = 'tooltip'
   hoverTrayService.updateContextMenu()
   assert.ok(hoverHiddenCount > hideCount, 'Switching to tooltip mode must hide tray popup window')
-  assert.match(currentTray.tooltip, /VPN on \(running\)/i, 'Switching to tooltip mode must restore tooltip text')
+  assert.match(currentTray.tooltip, /VPN off \(running\)/i, 'Switching to tooltip mode must restore tooltip text')
   await hoverTrayService.dispose()
 
   trayProcess.platform = 'linux'
   hoverSettings.general.trayHoverMode = 'window'
   await hoverTrayService.initialize()
-  assert.match(currentTray.tooltip, /VPN on \(running\)/i, 'Linux keeps tooltip text even with a saved window preference')
+  assert.match(currentTray.tooltip, /VPN off \(running\)/i, 'Linux keeps tooltip text even with a saved window preference')
   currentTray.listeners.get('mouse-enter')()
   assert.equal(hoverShowCount, 2, 'Linux never requests a hover window')
   await hoverTrayService.dispose()

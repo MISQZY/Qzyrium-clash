@@ -9,7 +9,7 @@ import { WindowService } from './WindowService'
 import { SettingService } from './SettingService'
 import type { ProfileService } from './ProfileService'
 import { nativeMessages } from '@shared/localization'
-import { getVpnStatus, type VpnStatus } from '@shared/vpn-status'
+import { getRoutingType, getVpnStatus, type VpnStatus } from '@shared/vpn-status'
 import { IPC_CHANNELS } from '@shared/ipc'
 import { supportsTrayHoverWindow } from '@shared/tray-popup'
 import { createTrayIcon } from '../utils/tray-icon'
@@ -139,7 +139,8 @@ export class TrayService implements BaseService {
     const settings = this.settingService.getSettings()
     const messages = nativeMessages(settings.general)
     const locale = settings.general?.language === 'ru' ? 'ru' : 'en'
-    const status = getVpnStatus(coreStatus)
+    const routing = getRoutingType(settings.kernel.tun.enable, this.sysProxyService.getStatus().enabled)
+    const status = getVpnStatus(coreStatus, routing, settings.kernel.mode)
     const statusMessage = messages[status === 'on' ? 'vpnOn' : status === 'off' ? 'vpnOff' : status]
 
     if (coreStatus !== 'running') {
@@ -302,7 +303,8 @@ export class TrayService implements BaseService {
     const sysProxyStatus = this.sysProxyService.getStatus()
     const settings = this.settingService.getSettings()
     const messages = nativeMessages(settings.general)
-    const status = getVpnStatus(coreStatus)
+    const routing = getRoutingType(settings.kernel.tun.enable, sysProxyStatus.enabled)
+    const status = getVpnStatus(coreStatus, routing, settings.kernel.mode)
     this.tray.setImage(this.statusIcons[status]!)
 
     if (coreStatus === 'running' && Object.keys(this.cachedProxies).length === 0 && !this.isRefreshingProxies) {
