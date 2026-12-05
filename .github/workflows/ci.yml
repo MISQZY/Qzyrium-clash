@@ -32,6 +32,28 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm audit --audit-level high
+
+  linux-network:
+    name: Linux proxy and TUN recovery
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Load the TUN device
+        run: test -c /dev/net/tun || sudo modprobe tun
+      - run: pnpm test:network:container
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: linux-network-reports
+          path: artifacts/container-network/**/report.json
+          if-no-files-found: ignore
 
   functional:
     name: Functional and Electron UI checks
@@ -143,7 +165,7 @@ jobs:
 
   release-linux:
     name: Build Linux releases (AppImage, deb, rpm, tar.gz)
-    needs: [checks, functional]
+    needs: [checks, functional, linux-network]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 45
