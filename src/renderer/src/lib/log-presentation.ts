@@ -32,7 +32,10 @@ function highlightConnection(message: string): LogMessagePart[] | undefined {
     const [start, end] = range
     if (offset < start) parts.push({ text: message.slice(offset, start) })
     if (kind === 'node' && !/\s/.test(message[start - 1])) parts.push({ text: ' ' })
-    parts.push({ kind: kind as ConnectionPart, text: kind === 'arrow' ? '→' : message.slice(start, end) })
+    const text = kind === 'arrow' ? '→' : message.slice(start, end)
+    for (const [index, segment] of text.split(/([()[\]]+)/).entries()) {
+      if (segment) parts.push({ text: segment, kind: index % 2 === 0 ? kind as ConnectionPart : undefined })
+    }
     offset = end
   }
   if (offset < message.length) parts.push({ text: message.slice(offset) })

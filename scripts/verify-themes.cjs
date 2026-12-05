@@ -32,6 +32,7 @@ const { BUILTIN_THEMES, DEFAULT_DARK_THEME_ID } = load('src/shared/theme.ts')
 const { cssColorToHex, deriveTitleBarOverlay } = load('src/renderer/src/lib/color.ts')
 const { slugify, uniqueUrlKey } = load('src/renderer/src/lib/slug.ts')
 const { deepMerge, normalizeThemePack, resolveTheme } = load('src/renderer/src/lib/theme.ts')
+const { parseThemeFile } = load('src/renderer/src/lib/theme-template.ts')
 const { validateThemePack, validateThemeInput, uniqueThemeId } = load('src/shared/theme-validation.ts')
 
 // 1. Test color utilities
@@ -68,11 +69,18 @@ const pack = {
 }
 const normalized = normalizeThemePack(pack)
 validateThemePack(pack)
+const logColorKeys = ['--log-debug', '--log-info', '--log-warning', '--log-error',
+  '--log-source', '--log-arrow', '--log-destination', '--log-rule', '--log-proxy', '--log-node']
 assert.equal(normalized.colors['--globe-active'], 'var(--primary)', 'old themes retain their active globe accent')
 assert.equal(normalized.colors['--globe-inactive'], 'var(--muted-foreground)', 'old themes retain their inactive globe color')
 for (const mode of ['dark', 'light']) {
   const legacy = normalizeThemePack({ ...pack, mode })
-  assert.equal(legacy.colors['--globe-surface'], BUILTIN_THEMES.find(theme => theme.mode === mode).colors['--globe-surface'])
+  const defaults = BUILTIN_THEMES.find(theme => theme.mode === mode).colors
+  assert.equal(legacy.colors['--globe-surface'], defaults['--globe-surface'])
+  for (const key of logColorKeys) {
+    assert.ok(defaults[key], `${mode} palette defines ${key}`)
+    assert.equal(legacy.colors[key], defaults[key], `old ${mode} themes inherit ${key}`)
+  }
 }
 const globePack = { ...pack, colors: { ...pack.colors, '--globe-active': '#50d776', '--globe-inactive': '#a1b3c9', '--globe-surface': '#1f2f42' } }
 validateThemePack(globePack)
@@ -144,7 +152,7 @@ async function verifyImports() {
   global.localStorage = { getItem: () => '{}', setItem: () => {} }
   global.window = { api: { theme: {
     openConfigFile: async () => ({ content: fileContent }),
-    saveConfigFile: async (_name, content) => { example = JSON.parse(content); return true },
+    saveConfigFile: async (name, content) => { example = { name, content }; return true },
     saveCustomTheme: async pack => { saved = pack; return [pack] }
   } } }
   const { CustomThemesProvider } = load('src/renderer/src/providers/CustomThemesProvider.tsx', {
@@ -155,13 +163,36 @@ async function verifyImports() {
   const context = CustomThemesProvider({ children: null }).props.value
   assert.deepEqual(context.customThemes, [], 'non-array cache must not crash startup')
   assert.equal(await context.downloadExampleTheme(), true)
-  validateThemePack(example)
-  assert.equal(example.colors['--globe-active'], 'var(--primary)', 'generated example includes active globe fallback')
-  assert.equal(example.colors['--globe-inactive'], 'var(--muted-foreground)', 'generated example includes inactive globe fallback')
-  assert.ok(example.colors['--globe-surface'], 'generated example includes globe background')
-  fileContent = JSON.stringify(globePack)
+  assert.equal(example.name, 'example-theme.jsonc')
+  const parsedExample = parseThemeFile(example.content)
+  validateThemePack(parsedExample)
+  assert.equal(parsedExample.titleBarOverlay, undefined)
+  const optionalColors = ['--globe-active', '--globe-inactive', '--globe-surface', ...logColorKeys]
+  for (const key of optionalColors) {
+    assert.ok(example.content.includes(`// "${key}":`), `generated example documents ${key}`)
+    assert.equal(parsedExample.colors[key], undefined, `generated example keeps ${key} commented out`)
+  }
+  fileContent = example.content
+  assert.equal(await context.uploadTheme(), 'ok', 'the downloaded template imports as-is')
+  for (const key of optionalColors) assert.equal(saved.colors[key], BUILTIN_THEMES[0].colors[key])
+  fileContent = example.content
+    .replace('// "--globe-active": "var(--primary)",', '"--globe-active": "#50d776",')
+    .replace('// "--log-info": "var(--primary)",', '"--log-info": "#005f80",')
+    .replace('"exampleThemeName"', '"Example // with /* literal */ markers"')
+  assert.equal(await context.uploadTheme(), 'ok', 'individual optional colors may be uncommented')
+  assert.equal(saved.colors['--globe-active'], '#50d776')
+  assert.equal(saved.colors['--log-info'], '#005f80')
+  assert.equal(saved.name, 'Example // with /* literal */ markers')
+  fileContent = '/* Light theme */ {"mode":"light"}'
+  assert.equal(await context.uploadTheme(), 'ok')
+  assert.equal(saved.colors['--log-node'], BUILTIN_THEMES.find(theme => theme.mode === 'light').colors['--log-node'])
+  fileContent = '{"mode":"dark"} /* unclosed comment'
+  assert.equal(await context.uploadTheme(), 'invalid')
+  const logOverrides = { '--log-info': '#005f80', '--log-proxy': 'var(--log-info)' }
+  fileContent = JSON.stringify({ ...globePack, colors: { ...globePack.colors, ...logOverrides } })
   assert.equal(await context.uploadTheme(), 'ok')
   for (const key of ['--globe-active', '--globe-inactive', '--globe-surface']) assert.equal(saved.colors[key], globePack.colors[key], 'import preserves ' + key)
+  for (const [key, color] of Object.entries(logOverrides)) assert.equal(saved.colors[key], color, 'import preserves ' + key)
   fileContent = JSON.stringify({ id: 'Dark', mode: 'dark', colors: { '--primary': '#123456' } })
   assert.equal(await context.uploadTheme(), 'ok')
   assert.equal(saved.id, 'dark-2')

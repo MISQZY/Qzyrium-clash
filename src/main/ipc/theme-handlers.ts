@@ -33,7 +33,7 @@ export function registerThemeHandlers(
     if (!win) return null
     const result = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: nativeMessage(services.settingService.getSettings().general.language, 'jsonConfig', services.settingService.getSettings().general), extensions: ['json'] }]
+      filters: [{ name: nativeMessage(services.settingService.getSettings().general.language, 'jsonConfig', services.settingService.getSettings().general), extensions: ['json', 'jsonc'] }]
     })
     if (result.canceled || result.filePaths.length === 0) return null
     const filePath = result.filePaths[0]
@@ -61,7 +61,7 @@ export function registerThemeHandlers(
     if (!win) return false
     const result = await dialog.showSaveDialog(win, {
       defaultPath: defaultFileName,
-      filters: [{ name: nativeMessage(services.settingService.getSettings().general.language, 'jsonConfig', services.settingService.getSettings().general), extensions: ['json'] }]
+      filters: [{ name: nativeMessage(services.settingService.getSettings().general.language, 'jsonConfig', services.settingService.getSettings().general), extensions: [defaultFileName.endsWith('.jsonc') ? 'jsonc' : 'json'] }]
     })
     if (result.canceled || !result.filePath) return false
     await writeFile(result.filePath, content, 'utf-8')

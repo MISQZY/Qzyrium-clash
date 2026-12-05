@@ -57,8 +57,14 @@ const record = (id, source = 'app') => ({ time: '2026-01-01T00:00:00Z', payload:
     }]
   ]) {
     const item = present({ ...record('connection', 'mihomo'), payload })
-    assert.deepEqual(Object.fromEntries(item.parts.filter(part => part.kind).map(part => [part.kind, part.text])),
-      { ...expected, arrow: '\u2192' })
+    const highlighted = {}
+    for (const { kind, text } of item.parts) {
+      if (!kind) continue
+      assert.doesNotMatch(text, /[()[\]]/, `brackets in ${kind} use the default text color`)
+      highlighted[kind] = (highlighted[kind] ?? '') + text
+    }
+    assert.deepEqual(highlighted, Object.fromEntries(Object.entries({ ...expected, arrow: '\u2192' })
+      .map(([kind, text]) => [kind, text.replace(/[()[\]]/g, '')])))
     assert.equal(item.parts.map(part => part.text).join(''), spacedPayload.replace('-->', '\u2192'))
     assert.equal(item.message, payload)
     assert.equal(item.searchText, payload.toLocaleLowerCase())

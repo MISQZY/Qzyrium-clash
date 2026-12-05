@@ -17,6 +17,16 @@ export interface ThemeDefinition {
   colors: Record<string, string>
 }
 
+const LOG_COLOR_DEFAULTS = {
+  '--log-debug': 'var(--muted-foreground)',
+  '--log-info': 'var(--primary)',
+  '--log-warning': 'var(--warning)',
+  '--log-error': 'var(--destructive)',
+  '--log-arrow': 'var(--muted-foreground)',
+  '--log-destination': 'var(--success)',
+  '--log-rule': 'var(--warning)'
+}
+
 export const LIGHT_THEME_COLORS: Record<string, string> = {
   '--background': 'oklch(0.975 0.002 160)',
   '--globe-active': 'var(--primary)',
@@ -42,6 +52,10 @@ export const LIGHT_THEME_COLORS: Record<string, string> = {
   '--destructive-foreground': 'oklch(0.99 0.005 27)',
   '--success': 'oklch(0.58 0.11 178)',
   '--warning': 'oklch(0.68 0.15 62)',
+  ...LOG_COLOR_DEFAULTS,
+  '--log-source': 'oklch(0.60 0.18 250)',
+  '--log-proxy': 'oklch(49.1% 0.27 292.581)',
+  '--log-node': 'oklch(51.4% 0.222 16.935)',
   '--border': 'oklch(0.91 0.003 160)',
   '--input': 'oklch(0.91 0.003 160)',
   '--ring': 'oklch(0.6 0.19 149)',
@@ -81,6 +95,10 @@ export const DARK_THEME_COLORS: Record<string, string> = {
   '--destructive-foreground': 'oklch(0.12 0.02 22)',
   '--success': 'oklch(0.76 0.11 178)',
   '--warning': 'oklch(0.8 0.15 75)',
+  ...LOG_COLOR_DEFAULTS,
+  '--log-source': 'oklch(0.70 0.18 250)',
+  '--log-proxy': 'oklch(81.1% 0.111 293.571)',
+  '--log-node': 'oklch(81% 0.117 11.638)',
   '--border': 'oklch(1 0 0 / 8%)',
   '--input': 'oklch(1 0 0 / 12%)',
   '--ring': 'oklch(0.76 0.19 149)',

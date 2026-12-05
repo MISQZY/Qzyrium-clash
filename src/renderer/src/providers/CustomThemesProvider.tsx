@@ -9,6 +9,7 @@ import {
   type CustomThemePack
 } from '../lib/theme'
 import { deriveTitleBarOverlay } from '../lib/color'
+import { formatThemeTemplate, parseThemeFile } from '../lib/theme-template'
 import { MAX_THEME_BYTES, uniqueThemeId, validateThemeInput, validateThemePack } from '@shared/theme-validation'
 
 const THEME_CACHE_KEY = 'qzyrium:customThemeCache'
@@ -139,7 +140,7 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
     let parsed: unknown
     try {
       if (new TextEncoder().encode(file.content).length > MAX_THEME_BYTES) return 'invalid'
-      parsed = JSON.parse(file.content)
+      parsed = parseThemeFile(file.content)
       validateThemeInput(parsed)
       for (const [key, value] of Object.entries(parsed.colors ?? {})) {
         if (!CSS.supports(key === '--radius' ? 'border-radius' : 'color', value)) return 'invalid'
@@ -179,13 +180,7 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
   const downloadExampleTheme = useCallback(async (): Promise<boolean> => {
     if (!window.api?.theme?.saveConfigFile) return false
     const darkTheme = BUILTIN_THEMES.find((t) => t.id === 'dark') ?? BUILTIN_THEMES[0]
-    const payload: CustomThemePack = {
-      id: 'example-theme',
-      name: t('exampleThemeName'),
-      mode: darkTheme.mode,
-      colors: darkTheme.colors
-    }
-    return window.api.theme.saveConfigFile('example-theme.json', JSON.stringify(payload, null, 2))
+    return window.api.theme.saveConfigFile('example-theme.jsonc', formatThemeTemplate(darkTheme, t('exampleThemeName')))
   }, [t])
 
   const value = useMemo<CustomThemesContextValue>(
