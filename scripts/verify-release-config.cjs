@@ -9,6 +9,7 @@ const libraryRoot = path.dirname(builderRequire.resolve('app-builder-lib/package
 const { validateConfiguration } = require(path.join(libraryRoot, 'out/util/config/config.js'))
 const FpmTarget = require(path.join(libraryRoot, 'out/targets/FpmTarget.js')).default
 const { FileMatcher, getFileMatchers } = require(path.join(libraryRoot, 'out/fileMatcher.js'))
+const { WinPackager } = require(path.join(libraryRoot, 'out/winPackager.js'))
 const config = yaml.parse(fs.readFileSync('electron-builder.yml', 'utf8'))
 
 async function verify() {
@@ -44,6 +45,12 @@ async function verify() {
   assert.ok(config.rpm.depends.includes('libayatana-appindicator-gtk3'))
   assert.ok(!config.rpm.depends.includes('libayatana-appindicator3-1'))
   const metadata = require('../package.json')
+  const signs = filename => WinPackager.prototype.shouldSignFile.call({ platformSpecificBuildOptions: config.win }, filename)
+  for (const filename of ['mihomo.exe', 'qzyrium-run.exe', 'qzyrium-watchdog.exe']) {
+    assert.equal(signs(filename), false, 'signing must preserve the hash of each pinned runtime binary')
+  }
+  assert.equal(signs('Qzyrium-clash.exe'), true)
+  assert.equal(signs('Qzyrium-clash_0.6.3_x64_setup.exe'), true)
   assert.equal(metadata.homepage, `https://github.com/${config.publish.owner}/${config.publish.repo}`,
     'Linux packages must declare the project homepage in the application manifest')
   for (const target of ['deb', 'rpm']) {

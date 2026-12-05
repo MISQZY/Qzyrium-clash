@@ -37,6 +37,11 @@ protocols:
     - 'mihomo'
     - 'qzyrium'
 win:
+  # Their exact bytes are pinned in app.asar before packaging.
+  signExts:
+    - '!mihomo.exe'
+    - '!qzyrium-run.exe'
+    - '!qzyrium-watchdog.exe'
   extraResources:
     - from: './extra/'
       to: ''
