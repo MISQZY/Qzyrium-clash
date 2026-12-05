@@ -21,7 +21,7 @@ assert.ok(Number.isInteger(stressDuration) && stressDuration >= 1000 && stressDu
 const output = path.resolve(__dirname, '../artifacts/packaged-ui', `${Date.now()}-${portable ? 'portable' : installerPayload ? 'installer' : 'unpacked'}-${stress ? 'stress' : process.argv.includes('--silent') ? 'silent' : 'normal'}`)
 fs.mkdirSync(output, { recursive: true })
 fs.writeFileSync(path.join(output, 'settings.json'), JSON.stringify({ general: { autoConnect: false, autoStart: false,
-  autoCheckUpdates: false, updateProfilesOnStart: false, autoUpdateProfiles: false, theme: 'one-dark', language: 'ru',
+  autoCheckUpdates: false, updateProfilesOnStart: false, autoUpdateProfiles: false, theme: 'one-dark', language: 'ru', trayHoverMode: 'tooltip',
   lowMemoryMode: false, disableGpu: false, shortcuts: {}, silentStart: process.argv.includes('--silent') }, kernel: { tun: { enable: false } }, sysProxy: { enable: false } }))
 let addressResolve, addressReject
 const address = new Promise((resolve, reject) => { addressResolve = resolve; addressReject = reject })
@@ -160,11 +160,14 @@ let applicationPid
   if (!process.argv.includes('--with-onboarding')) {
     await evaluate(`smokeServices.windowService.getMainWindow().webContents.executeJavaScript("localStorage.setItem('qzyrium:onboarding-shown','1');document.querySelector('.tour-close')?.click()")`)
   }
-  await evaluate(`(() => { globalThis.menuShows=0; globalThis.menuCloses=0; globalThis.leftClicks=0; globalThis.rightClicks=0; const tray=smokeServices.trayService.tray;
+  const tooltipMarker = await evaluate(`(() => { globalThis.menuShows=0; globalThis.menuCloses=0; globalThis.leftClicks=0; globalThis.rightClicks=0; const tray=smokeServices.trayService.tray;
+    const marker = 'Qzyrium test ' + process.pid
+    const setToolTip = tray.setToolTip.bind(tray)
+    tray.setToolTip = text => setToolTip(marker + ' ' + text)
     tray.on('click',()=>leftClicks++);tray.on('right-click',()=>rightClicks++);
     const original=tray.setContextMenu.bind(tray); tray.setContextMenu=menu=>{ globalThis.trayMenu=menu; menu.on('menu-will-show',()=>{menuShows++}); menu.on('menu-will-close',()=>{menuCloses++}); original(menu) };
-    smokeServices.trayService.updateContextMenu(); return true; })()`)
-  const pointer = action => execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-File', path.resolve('scripts/fixtures/tray-pointer.ps1'), 'Qzyrium-clash', action], { windowsHide: true, timeout: 15000 })
+    smokeServices.trayService.updateContextMenu(); return marker; })()`)
+  const pointer = action => execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-File', path.resolve('scripts/fixtures/tray-pointer.ps1'), tooltipMarker, action], { windowsHide: true, timeout: 15000 })
   const check = async (name, fn) => { await fn(); report.push({ name, status: 'passed' }); console.log('PASS:', name) }
   let watchdogPid
   if (lifecycleOnly) {
@@ -188,7 +191,9 @@ let applicationPid
       assert.equal(runtime.core, 'stopped')
       assert.equal(runtime.proxy, false)
       assert.equal(runtime.portable, portable)
-      const { publisherName } = portable ? {} : require('yaml').parse(fs.readFileSync(path.join(runtime.resources, 'app-update.yml'), 'utf8'))
+      const updateConfig = path.join(runtime.resources, 'app-update.yml')
+      const publisherName = !portable && fs.existsSync(updateConfig)
+        ? require('yaml').parse(fs.readFileSync(updateConfig, 'utf8')).publisherName : undefined
       assert.equal(runtime.updater, portable || !publisherName ? 'unsupported' : 'idle')
       verifyRuntimeResources(runtime.resources)
       for (const helper of ['qzyrium-run.exe', 'qzyrium-watchdog.exe']) {

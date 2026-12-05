@@ -20,6 +20,7 @@ if ($Action -eq 'escape') {
   exit
 }
 $rootElement = [System.Windows.Automation.AutomationElement]::RootElement
+[TrayPointer]::SetProcessDPIAware() | Out-Null
 function Find-TrayIcon {
   foreach ($window in $rootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
     if ($window.Current.ClassName -notin @('Shell_TrayWnd', 'TopLevelWindowForOverflowXamlIsland', 'NotifyIconOverflowWindow')) { continue }
@@ -29,29 +30,35 @@ function Find-TrayIcon {
     }
   }
 }
-$icon = Find-TrayIcon
-if (!$icon) {
-  $taskbar = $rootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')))
-  $overflow = $taskbar.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match 'hidden icons|\u0441\u043a\u0440\u044b\u0442\u044b\u0435' } | Select-Object -First 1
-  if (!$overflow) { throw 'Cannot find notification overflow button' }
-  $openPanel = $rootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'TopLevelWindowForOverflowXamlIsland')))
-  if (!$openPanel -or ![TrayPointer]::IsWindowVisible([IntPtr]$openPanel.Current.NativeWindowHandle)) {
-    $overflow.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-  }
-  Start-Sleep -Milliseconds 500
-  $icon = Find-TrayIcon
+function Click-TrayElement($element, [bool]$rightClick) {
+  $bounds = $element.Current.BoundingRectangle
+  if ($bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0) { throw 'Tray element is offscreen' }
+  [TrayPointer]::SetCursorPos([int]($bounds.X + $bounds.Width / 2), [int]($bounds.Y + $bounds.Height / 2)) | Out-Null
+  $down = if ($rightClick) { 8 } else { 2 }
+  $up = if ($rightClick) { 16 } else { 4 }
+  [TrayPointer]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
+  [TrayPointer]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
 }
-if (!$icon) { throw "Cannot find tray icon: $Tooltip" }
-$bounds = $icon.Current.BoundingRectangle
-Write-Output "$Action $($icon.Current.Name) at $bounds"
 $original = New-Object TrayPointer+POINT
 [TrayPointer]::GetCursorPos([ref]$original) | Out-Null
 try {
-  [TrayPointer]::SetCursorPos([int]($bounds.X + $bounds.Width / 2), [int]($bounds.Y + $bounds.Height / 2)) | Out-Null
-  $down = if ($Action -eq 'right') { 8 } else { 2 }
-  $up = if ($Action -eq 'right') { 16 } else { 4 }
-  [TrayPointer]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
-  [TrayPointer]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
+  $icon = Find-TrayIcon
+  if (!$icon) {
+    $taskbar = $rootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'Shell_TrayWnd')))
+    $overflow = $taskbar.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object {
+      $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and !$_.Current.IsOffscreen -and
+      $_.Current.Name -match 'hidden icons|\u0441\u043a\u0440\u044b\u0442\u044b\u0435'
+    } | Select-Object -First 1
+    if (!$overflow) { throw 'Cannot find notification overflow button' }
+    Click-TrayElement $overflow $false
+    for ($attempt = 0; !$icon -and $attempt -lt 20; $attempt++) {
+      Start-Sleep -Milliseconds 100
+      $icon = Find-TrayIcon
+    }
+  }
+  if (!$icon) { throw "Cannot find tray icon: $Tooltip" }
+  Write-Output "$Action $($icon.Current.Name) at $($icon.Current.BoundingRectangle)"
+  Click-TrayElement $icon ($Action -eq 'right')
   Start-Sleep -Milliseconds 350
 } finally {
   [TrayPointer]::SetCursorPos($original.X, $original.Y) | Out-Null
