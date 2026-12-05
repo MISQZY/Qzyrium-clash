@@ -55,7 +55,7 @@ if (process.type === 'renderer') {
       assert.equal(await evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).some(item => item.textContent.includes('Clash'))`), false, 'profile menu has no Clash copy action')
       await evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.trim() === 'Edit file').click()`)
       await waitFor(`document.querySelector('[role="dialog"] .monaco-editor textarea')`)
-      assert.equal(await evaluate(`getComputedStyle(document.querySelector('.file-editor-overlay')).backdropFilter`), 'none',
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('.app-dialog-overlay[data-state="open"]')).backdropFilter`), 'none',
         'the full-screen editor uses a dim overlay without allocating a blurred backdrop')
       assert.equal(await evaluate(`document.querySelector('[role="dialog"]').textContent.includes('Monaco Editor (VS Code)')`), false, 'editor guidance row is removed')
       assert.equal(await evaluate(`document.querySelector('[role="dialog"]').textContent.includes('Mihomo YAML:')`), false, 'YAML guidance row is removed')

@@ -128,7 +128,7 @@
   --app-titlebar-height: calc(env(titlebar-area-height, 36px) + 1px);
   --dialog-available-height: calc(100dvh - var(--app-titlebar-height) - 32px);
   --dialog-motion-duration: 180ms;
-  --dialog-blur-duration: 260ms;
+  --dialog-overlay-duration: 260ms;
   --vpn-ripple-duration: 2.8s;
   --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
 }

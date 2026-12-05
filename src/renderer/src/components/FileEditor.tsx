@@ -13,7 +13,7 @@ export function FileEditorDialogContent({ children, onCloseAutoFocus }: {
   children: ReactNode
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus']
 }) {
-  return <DialogContent overlayClassName="file-editor-overlay" className="w-[96vw] max-w-6xl h-[92dvh] min-h-0 flex flex-col p-4 sm:p-5 gap-3 overflow-hidden" onCloseAutoFocus={onCloseAutoFocus}>
+  return <DialogContent className="w-[96vw] max-w-6xl h-[92dvh] min-h-0 flex flex-col p-4 sm:p-5 gap-3 overflow-hidden" onCloseAutoFocus={onCloseAutoFocus}>
     {children}
   </DialogContent>
 }

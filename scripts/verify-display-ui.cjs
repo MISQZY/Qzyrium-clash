@@ -47,9 +47,10 @@ app.whenReady().then(async () => {
     const bounds = await evaluate(`(() => {
       const r = document.querySelector('[role="dialog"]').getBoundingClientRect();
       const title = document.querySelector('.app-titlebar').getBoundingClientRect();
-      const overlay = document.querySelector('.app-dialog-overlay').getBoundingClientRect();
+      const overlay = document.querySelector('.app-dialog-overlay[data-state="open"]');
       return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, titleBottom: title.bottom,
-        overlayTop: overlay.top, width: innerWidth, height: innerHeight,
+        overlayTop: overlay.getBoundingClientRect().top, backdropFilter: getComputedStyle(overlay).backdropFilter,
+        width: innerWidth, height: innerHeight,
         centerY: (r.top + r.bottom) / 2 };
     })()`)
     assert.ok(bounds.top >= bounds.titleBottom + 15 && bounds.bottom <= bounds.height - 15,
@@ -57,6 +58,7 @@ app.whenReady().then(async () => {
     assert.ok(bounds.left >= 15 && bounds.right <= bounds.width - 15, `${label} keeps horizontal margins`)
     assert.ok(Math.abs(bounds.centerY - (bounds.height + bounds.titleBottom) / 2) < 2, `${label} centers in the workspace`)
     assert.ok(Math.abs(bounds.overlayTop - bounds.titleBottom) < 2, `${label} overlay starts below the titlebar`)
+    assert.equal(bounds.backdropFilter, 'none', `${label} dims the workspace without sampling a blurred backdrop`)
   }
   const closeDialog = async () => {
     await evaluate(`document.querySelector('[role="dialog"] button .sr-only').parentElement.click()`)
@@ -122,6 +124,14 @@ app.whenReady().then(async () => {
       await checkDialogBounds(`rules editor at ${width}x${height}`)
       await closeDialog()
     }
+    await evaluate(`document.querySelector('[aria-label="More actions"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, ctrlKey: false }))`)
+    await waitFor(`Array.from(document.querySelectorAll('[role="menuitem"]')).some(item => item.textContent.trim() === 'Delete Profile')`)
+    await evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.trim() === 'Delete Profile').click()`)
+    await waitFor(`document.querySelector('[role="alertdialog"]')`)
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.app-dialog-overlay[data-state="open"]')).backdropFilter`),
+      'none', 'confirmation dialogs also use the dim overlay')
+    await evaluate(`Array.from(document.querySelectorAll('[role="alertdialog"] button')).find(button => button.textContent.trim() === 'Cancel').click()`)
+    await waitFor(`!document.querySelector('[role="alertdialog"]')`)
     await navigate('Home')
     if (process.env.UI_SOFTWARE !== '1') {
       assert.equal(app.getGPUFeatureStatus().gpu_compositing, 'enabled', 'live resize needs normal GPU compositing')

@@ -37,8 +37,7 @@
 }
 
 /* Portaled dialogs stay inside the workspace, including at Chromium zoom. */
-.app-dialog-overlay { top: var(--app-titlebar-height); backdrop-filter: blur(5px); }
-.app-dialog-overlay.file-editor-overlay { backdrop-filter: none; }
+.app-dialog-overlay { top: var(--app-titlebar-height); }
 .app-dialog-content {
   top: calc(50% + var(--app-titlebar-height) / 2);
   max-height: var(--dialog-available-height);
@@ -69,7 +68,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .app-dialog-overlay {
-    transition: opacity var(--dialog-blur-duration) ease-in-out;
+    transition: opacity var(--dialog-overlay-duration) ease-in-out;
   }
   .app-dialog-overlay[data-state=open] { transition-delay: var(--dialog-motion-duration); }
   .app-dialog-content {
@@ -79,11 +78,11 @@
   .app-dialog-overlay[data-state=closed],
   .app-dialog-content[data-state=closed] {
     opacity: 0;
-    animation: dialog-exit calc(var(--dialog-blur-duration) + var(--dialog-motion-duration));
+    animation: dialog-exit calc(var(--dialog-overlay-duration) + var(--dialog-motion-duration));
   }
   .app-dialog-content[data-state=closed] {
     scale: 0.97;
-    transition-delay: var(--dialog-blur-duration);
+    transition-delay: var(--dialog-overlay-duration);
     interactivity: inert;
   }
   @starting-style {
