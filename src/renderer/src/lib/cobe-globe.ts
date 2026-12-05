@@ -15,6 +15,10 @@ export interface ProjectedRoute {
   endpoint?: ProjectedPoint
   endpoints: { x: number; y: number }[]
 }
+export interface RouteProjectionFrame {
+  routes: ProjectedRoute[]
+  paint?: (routes: ProjectedRoute[]) => void
+}
 type Vector = [number, number, number]
 const radians = Math.PI / 180
 const vector = ([lon, lat]: Coordinate): Vector => [Math.cos(lat * radians) * Math.cos(lon * radians), Math.sin(lat * radians), -Math.cos(lat * radians) * Math.sin(lon * radians)]
@@ -143,11 +147,11 @@ export function globeLayout(camera: Camera, viewport: Viewport) {
   return { cx, cy, scale, radius: viewport.height * 0.4 * scale, offset: [(cx - viewport.width / 2) * 2 / scale, (cy - viewport.height / 2) * 2 / scale] as [number, number] }
 }
 
-// Surface dots and route endpoints share the same camera and unit sphere.
 export function projectRoutes(routes: GlobeRoute[], camera: Camera, viewport: Viewport, samples?: Float32Array): ProjectedRoute[] {
-  const project = globeProjection(camera, globeLayout(camera, viewport))
-  const sinPhi = Math.sin(camera.phi), cosPhi = Math.cos(camera.phi)
-  const sinTheta = Math.sin(camera.theta), cosTheta = Math.cos(camera.theta)
+  return prepareRouteProjection(routes, samples)(camera, globeLayout(camera, viewport))
+}
+
+export function prepareRouteProjection(routes: GlobeRoute[], samples?: Float32Array) {
   // Group by geographic coordinates before projection, never by screen proximity.
   const coordinateKey = ([lon, lat]: Coordinate) => `${(((lon + 180) % 360 + 360) % 360 - 180).toFixed(3)},${lat.toFixed(3)}`
   const groups = new Map<string, GlobeRoute[]>()
@@ -157,46 +161,54 @@ export function projectRoutes(routes: GlobeRoute[], camera: Camera, viewport: Vi
     if (group) group.push(route)
     else groups.set(key, [route])
   }
-  return [...groups.values()].map((members) => {
+  const prepared = [...groups.values()].map((members) => {
     const route = members[0]
     const a = surfacePoint(route.from, samples), b = surfacePoint(route.to, samples)
     const sx = a[0] + b[0], sy = a[1] + b[1], sz = a[2] + b[2]
     const length = Math.hypot(sx, sy, sz)
-    const upx = sinPhi * sinTheta, upy = cosTheta, upz = -cosPhi * sinTheta
-    // Endpoints sit exactly on the surface, with a small lift along the arc.
     const rMid = length > 0.001 ? Math.max(1.03, 2.0725 - 0.5 * length) : 1.03
-    const mx = length > 0.001 ? (sx / length) * rMid + upx * 0.015 : 0
-    const my = length > 0.001 ? (sy / length) * rMid + upy * 0.015 : 0.825
-    const mz = length > 0.001 ? (sz / length) * rMid + upz * 0.015 : 0
-    let path = '', previousVisible = false
-    const curvePt: Vector = [0, 0, 0]
-    for (let i = 0; i <= 32; i++) {
-      const t = i / 32, u = 1 - t
-      const uu = u * u, ut2 = 2 * u * t, tt = t * t
-      curvePt[0] = uu * a[0] + ut2 * mx + tt * b[0]
-      curvePt[1] = uu * a[1] + ut2 * my + tt * b[1]
-      curvePt[2] = uu * a[2] + ut2 * mz + tt * b[2]
-      const p = project(curvePt)
-      if (p.visible) path += `${previousVisible ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)} `
-      previousVisible = p.visible
-    }
-    const originPoint = project(a)
-    const endpoint = project(b)
-    endpoint.visible = endpoint.depth >= 0
-    originPoint.visible = originPoint.depth >= 0
+    const midpoint = length > 0.001 ? rMid / length : 0
     return {
-      id: route.id,
-      routeIds: members.map((member) => member.id),
-      locationKey: coordinateKey(route.to),
-      path,
-      color: route.color,
-      country: route.country,
-      connecting: members.every((member) => member.connecting),
-      originPoint,
-      endpoint,
-      endpoints: [originPoint, endpoint].filter((p) => p.visible)
+      a, b, lift: length > 0.001 ? 0.015 : 0,
+      mx: sx * midpoint, my: length > 0.001 ? sy * midpoint : 0.825, mz: sz * midpoint,
+      route: {
+        id: route.id,
+        routeIds: members.map((member) => member.id),
+        locationKey: coordinateKey(route.to),
+        color: route.color,
+        country: route.country,
+        connecting: members.every((member) => member.connecting)
+      }
     }
   })
+
+  return (camera: Camera, layout: { cx: number; cy: number; radius: number }): ProjectedRoute[] => {
+    // Both layers use the interpolated radius, including during window resize.
+    const project = globeProjection(camera, layout)
+    const sinPhi = Math.sin(camera.phi), cosPhi = Math.cos(camera.phi)
+    const sinTheta = Math.sin(camera.theta), cosTheta = Math.cos(camera.theta)
+    const upx = sinPhi * sinTheta, upy = cosTheta, upz = -cosPhi * sinTheta
+    const curvePt: Vector = [0, 0, 0]
+    return prepared.map(({ a, b, lift, mx, my, mz, route }) => {
+      const midX = mx + upx * lift, midY = my + upy * lift, midZ = mz + upz * lift
+      let path = '', previousVisible = false
+      for (let i = 0; i <= 32; i++) {
+        const t = i / 32, u = 1 - t
+        const uu = u * u, ut2 = 2 * u * t, tt = t * t
+        curvePt[0] = uu * a[0] + ut2 * midX + tt * b[0]
+        curvePt[1] = uu * a[1] + ut2 * midY + tt * b[1]
+        curvePt[2] = uu * a[2] + ut2 * midZ + tt * b[2]
+        const p = project(curvePt)
+        if (p.visible) path += `${previousVisible ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)} `
+        previousVisible = p.visible
+      }
+      const originPoint = project(a)
+      const endpoint = project(b)
+      endpoint.visible = endpoint.depth >= 0
+      originPoint.visible = originPoint.depth >= 0
+      return { ...route, path, originPoint, endpoint, endpoints: [originPoint, endpoint].filter((p) => p.visible) }
+    })
+  }
 }
 
 export interface ProjectedEndpoint {

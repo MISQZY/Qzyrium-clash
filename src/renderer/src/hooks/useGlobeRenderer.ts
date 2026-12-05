@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import createGlobe, { landPoints, type Globe } from '../lib/canvas-globe'
 import type { GlobeRoute } from '../lib/globe'
-import { defaultCamera, getSavedCamera, saveGlobeCamera, globeLayout, projectRoutes, type Viewport, type ProjectedRoute } from '../lib/cobe-globe'
+import { getSavedCamera, saveGlobeCamera, globeLayout, prepareRouteProjection, type Viewport, type ProjectedRoute, type RouteProjectionFrame } from '../lib/cobe-globe'
 import { readGlobeColor, DORMANT_COLOR_DARK, DORMANT_COLOR_LIGHT } from '../lib/globe-palette'
 
 const IGNITION_DURATION = 950
@@ -15,7 +15,6 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
   const renderedCamera = useRef({ ...camera.current })
   const velocity = useRef({ phi: 0, theta: 0 })
   const viewport = useRef<Viewport>({ width: 1, height: 1, reserved: 0 })
-  const renderedScaleRef = useRef(camera.current.scale)
   const surface = useRef<Float32Array | undefined>(undefined)
   const routesRef = useRef(routes)
   routesRef.current = routes
@@ -24,6 +23,8 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
   const prevRunning = useRef(running)
   const ignitionStart = useRef(0)
   const invalidate = useRef(() => {})
+  const projectionDirty = useRef(true)
+  const routeFrame = useRef<RouteProjectionFrame>({ routes: [] })
   const [projectedGeometry, setProjected] = useState<ProjectedRoute[]>([])
   const [surfaceReady, setSurfaceReady] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
@@ -65,6 +66,7 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     let lastFrameTime = 0
     let lastProjectedAt = 0
     let hasPendingProjection = false
+    let project: ReturnType<typeof prepareRouteProjection> | undefined
     let wasVelocityActive = false
 
     let saveTimeout: ReturnType<typeof setTimeout> | null = null
@@ -143,9 +145,6 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
           renderedTheta = camera.current.theta
         }
       }
-      renderedCamera.current.phi = renderedPhi
-      renderedCamera.current.theta = renderedTheta
-
       // 3. Smooth radius / scale interpolation
       const resized = sizedWidth !== view.width || sizedHeight !== view.height || lastDpr !== window.devicePixelRatio
       if (resized || frames < 4) {
@@ -169,8 +168,6 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         }
       }
       renderedScale = renderedRadius / (view.height * 0.4)
-      renderedScaleRef.current = renderedScale
-      renderedCamera.current.scale = renderedScale
 
       const activeRadius = renderedRadius
       const activeOffset: [number, number] = [
@@ -221,7 +218,9 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         Math.hypot(lastColor[0] - targetColor[0], lastColor[1] - targetColor[1], lastColor[2] - targetColor[2]) > 0.005 ||
         Math.abs(lastBrightness - targetBrightness) > 0.02
 
-      if (frames < 4 || resized || cameraChanged || themeChanged || colorChanged) {
+      const redraw = frames < 4 || resized || cameraChanged || themeChanged || colorChanged
+      const projectionChanged = redraw && (resized || lastPhi !== renderedPhi || lastTheta !== renderedTheta || lastScale !== renderedScale)
+      if (redraw) {
         globe.update({
           phi: renderedPhi,
           theta: renderedTheta,
@@ -241,6 +240,9 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         lastScale = renderedScale
         lastColor = targetColor
         lastBrightness = targetBrightness
+        renderedCamera.current.phi = renderedPhi
+        renderedCamera.current.theta = renderedTheta
+        renderedCamera.current.scale = renderedScale
 
         if (lastCssCx !== layout.cx) {
           lastCssCx = layout.cx
@@ -262,19 +264,29 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
         }
       }
 
-      if (frames < 4 || resized || cameraChanged || (hasPendingProjection && rAfId === null)) {
-        if (surface.current && routesRef.current.length > 0) {
-          if (frames < 4 || resized || rAfId === null || now - lastProjectedAt >= 32) {
-            lastProjectedAt = now
-            hasPendingProjection = false
-            setProjected(projectRoutes(routesRef.current, { phi: renderedPhi, theta: renderedTheta, scale: renderedScale }, view, surface.current))
-          } else {
-            hasPendingProjection = true
-          }
-        } else {
-          hasPendingProjection = false
-          setProjected((prev) => prev.length ? [] : prev)
+      const routesChanged = projectionDirty.current
+      if (routesChanged) {
+        projectionDirty.current = false
+        project = surface.current && routesRef.current.length
+          ? prepareRouteProjection(routesRef.current, surface.current)
+          : undefined
+      }
+      const frame = routeFrame.current
+      if (routesChanged || (projectionChanged && project)) {
+        if (project || frame.routes.length) {
+          frame.routes = project?.(renderedCamera.current, {
+            cx: layout.cx, cy: layout.cy, radius: view.height * 0.4 * renderedCamera.current.scale
+          }) ?? []
+          frame.paint?.(frame.routes)
+          hasPendingProjection = true
         }
+      }
+      // Move existing SVG nodes in the canvas frame. React only needs snapshots
+      // for visibility, label placement and interaction layers.
+      if (hasPendingProjection && (routesChanged || resized || rAfId === null || now - lastProjectedAt >= 32)) {
+        lastProjectedAt = now
+        hasPendingProjection = false
+        setProjected(frame.routes)
       }
     }
 
@@ -288,7 +300,7 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
       if (disposed) return
       surface.current = points
       setSurfaceReady(true)
-      setProjected(projectRoutes(routesRef.current, { ...renderedCamera.current }, viewport.current, points))
+      projectionDirty.current = true
       schedule()
     }).catch(() => {
       if (!disposed) setUnavailable(true)
@@ -374,14 +386,8 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
 
   // Latency, counters and labels do not change the spherical geometry.
   useEffect(() => {
+    projectionDirty.current = true
     invalidate.current()
-    if (viewport.current.width > 1 && viewport.current.height > 1) {
-      if (surface.current && routesRef.current.length > 0) {
-        setProjected(projectRoutes(routesRef.current, { ...renderedCamera.current }, viewport.current, surface.current))
-      } else {
-        setProjected((prev) => prev.length ? [] : prev)
-      }
-    }
   }, [geometryKey])
 
   const projected = useMemo(() => {
@@ -394,5 +400,5 @@ export function useGlobeRenderer(running: boolean, routes: GlobeRoute[]) {
     })
   }, [projectedGeometry, routes])
 
-  return { hostRef, sceneRef, camera, renderedCamera, viewport, projected, surfaceReady, unavailable, invalidate, velocity }
+  return { hostRef, sceneRef, camera, renderedCamera, viewport, projected, routeFrame, surfaceReady, unavailable, invalidate, velocity }
 }

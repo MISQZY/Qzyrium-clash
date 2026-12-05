@@ -101,6 +101,32 @@ app.whenReady().then(async () => {
     await delay(50)
     assert.ok(await evaluate(`document.querySelector('.globe-route-glow')`), 'explicitly pinned route survives dragging')
     await evaluate(`document.querySelector('.globe-route-summary').click()`)
+    const motionFrames = await evaluate(`new Promise(resolve => {
+      const scene = document.querySelector('.globe-scene');
+      const canvas = scene.querySelector('.globe-canvas');
+      const path = scene.querySelector('.globe-route-track');
+      const label = scene.querySelector('.globe-endpoint-text');
+      const readFrame = () => ({
+        frame: canvas.dataset.frameCount, path: path.getAttribute('d'),
+        label: [label?.getAttribute('x'), label?.getAttribute('y')].join(',')
+      });
+      const frames = [readFrame()];
+      scene.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      const sample = () => {
+        frames.push(readFrame());
+        if (frames.length < 7) requestAnimationFrame(sample);
+        else resolve(frames);
+      };
+      requestAnimationFrame(sample);
+    })`)
+    const movingFrames = motionFrames.slice(1).filter((frame, i) => frame.frame !== motionFrames[i].frame)
+    assert.ok(movingFrames.length >= 3, 'rotation draws multiple canvas frames')
+    for (let i = 1; i < motionFrames.length; i++) {
+      const [previous, current] = [motionFrames[i - 1], motionFrames[i]]
+      if (current.frame === previous.frame) continue
+      assert.notEqual(current.path, previous.path, 'tunnel path advances on each canvas frame')
+      assert.notEqual(current.label, previous.label, 'tunnel label advances on each canvas frame')
+    }
     for (let rotation = 0; rotation < 4; rotation++) {
       assert.ok(await evaluate(`(() => {
         const canvas = document.querySelector('.globe-canvas'), ctx = canvas.getContext('2d');

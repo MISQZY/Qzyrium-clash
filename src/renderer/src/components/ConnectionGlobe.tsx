@@ -41,7 +41,7 @@ export function ConnectionGlobe({
   pendingNodes?: string[]
 }) {
   const t = useTranslations('dashboard')
-  const { hostRef, sceneRef, camera, renderedCamera, viewport, projected, surfaceReady, unavailable, invalidate, velocity } = useGlobeRenderer(running, routes)
+  const { hostRef, sceneRef, camera, renderedCamera, viewport, projected, routeFrame, surfaceReady, unavailable, invalidate, velocity } = useGlobeRenderer(running, routes)
   const drag = useRef<{
     x: number
     y: number
@@ -183,7 +183,7 @@ export function ConnectionGlobe({
         <div className={`globe-solid-surface ${running ? 'is-running' : ''}`} aria-hidden="true" />
         <div className="globe-canvas-layer" ref={hostRef} />
         {!surfaceReady && !unavailable && <GlobeLoadingPlaceholder />}
-        <GlobeRouteOverlay routes={routes} projected={projected} viewport={viewport.current}
+        <GlobeRouteOverlay routes={routes} projected={projected} routeFrame={routeFrame} viewport={viewport.current}
           activeId={activeId} expandedId={expandedId} linkedIds={linkedIds} family={family}
           onPreview={previewRoute} onClearPreview={clearPreview} onToggleEndpoint={toggleEndpoint} />
         {unavailable && <p className="globe-unavailable" role="status">{t('globeUnavailable')}</p>}
