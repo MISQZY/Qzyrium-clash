@@ -14,12 +14,13 @@ async function verify() {
   const state = load('src/main/utils/restart-state.ts', {
     electron: { app: { getPath: () => 'fixture' } },
     'node:fs': { readFileSync: () => stored, unlinkSync: () => { stored = undefined; deleted++ } },
-    './atomicWrite': { writeFileAtomic: (_, data) => { stored = data } },
-    './executable-security': { getVerifiedCoreDigests: () => [], registerVerifiedCoreDigest: () => {} }
+    './atomicWrite': { writeFileAtomic: (_, data) => { stored = data } }
   })
   const running = { running: true, visible: true, elevated: true }
   state.saveRestartState(running)
   assert.deepEqual(state.readRestartState(), running, 'update/admin restart restores the active session and window')
+  stored = JSON.stringify({ ...running, verifiedCoreDigests: ['a'.repeat(64)], createdAt: Date.now() })
+  assert.deepEqual(state.readRestartState(), running, 'legacy restart state restores only session preferences')
   state.clearRestartState()
   assert.equal(state.readRestartState(), null, 'restart state is consumed once')
   stored = JSON.stringify({ ...running, createdAt: Date.now() - 11 * 60_000 })
