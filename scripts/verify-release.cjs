@@ -23,6 +23,12 @@ if (stage === 'version') {
 } else if (stage === 'assets') {
   const config = yaml.parse(fs.readFileSync('electron-builder.yml', 'utf8'))
   if (process.platform === 'win32') {
+    if (process.argv.includes('--require-windows-publisher')) {
+      const { publisherName } = yaml.parse(fs.readFileSync('dist/win-unpacked/resources/app-update.yml', 'utf8'))
+      const publishers = Array.isArray(publisherName) ? publisherName : [publisherName]
+      assert.ok(publishers.length && publishers.every(name => typeof name === 'string' && name.trim()),
+        'The Windows package must declare its update signing publisher')
+    }
     const values = { productName: config.productName, version, arch: 'x64', ext: 'exe' }
     const expand = pattern => pattern.replace(/\$\{(productName|version|arch|ext)\}/g, (_, key) => values[key])
     const installer = expand(config.nsis.artifactName)
