@@ -50,9 +50,17 @@ export function createLogPresenter() {
     const cached = cache.get(entry)
     if (cached) return cached
     const message = cleanLogMessage(entry.payload)
-    const value = { id: `log-${sequence++}`, time: entry.time, level: normalizeLogLevel(entry.type),
-      message, parts: entry.source === 'mihomo' ? highlightConnection(message) : undefined,
-      searchText: message.toLocaleLowerCase() }
+    const isMihomo = entry.source === 'mihomo'
+    let parts: LogMessagePart[] | null | undefined
+    const value: PresentedLog = {
+      id: `log-${sequence++}`, time: entry.time, level: normalizeLogLevel(entry.type),
+      message, searchText: message.toLocaleLowerCase(),
+      get parts() {
+        if (!isMihomo) return undefined
+        if (parts === undefined) parts = highlightConnection(message) ?? null
+        return parts ?? undefined
+      }
+    }
     cache.set(entry, value)
     return value
   }

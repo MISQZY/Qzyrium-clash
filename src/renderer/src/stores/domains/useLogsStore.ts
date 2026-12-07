@@ -1,22 +1,19 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import { create } from 'zustand'
 import type { LogEntry } from '@shared/types'
-import { LogBuffer } from '@shared/log-buffer'
+import { LogBuffer, type LogSource } from '@shared/log-buffer'
 import type { StoreCoordinator } from './types'
 
+const EMPTY_LOGS: Record<LogSource, readonly LogEntry[]> = { app: [], mihomo: [] }
+
 export interface LogsStoreState {
-  logs: LogEntry[]
-  setLogs: (logs: LogEntry[] | ((prev: LogEntry[]) => LogEntry[])) => void
-  clearLogs: (source?: 'app' | 'mihomo') => void
+  logs: Record<LogSource, readonly LogEntry[]>
+  clearLogs: (source?: LogSource) => void
 }
 
 export const useLogsStore = create<LogsStoreState>((set) => ({
-  logs: [],
-  setLogs: (logs) =>
-    set((state) => ({
-      logs: typeof logs === 'function' ? logs(state.logs) : logs
-    })),
-  clearLogs: () => set({ logs: [] })
+  logs: EMPTY_LOGS,
+  clearLogs: () => set({ logs: EMPTY_LOGS })
 }))
 
 export type LogsStore = LogsStoreState
@@ -28,7 +25,10 @@ export const useLogs = useLogsStore
  * Prevents high-frequency log streams from causing cascading re-renders in useAppStoreInternal.
  */
 export function useLogsSync(coord: StoreCoordinator): LogsStoreState {
-  const logBuffer = useRef(new LogBuffer(coord.settings.general.maxLogs ?? 300))
+  const [logBuffer] = useState(() => new LogBuffer(coord.settings.general.maxLogs ?? 300))
+  const publish = useCallback(() => useLogsStore.setState({
+    logs: { app: logBuffer.sourceSnapshot('app'), mihomo: logBuffer.sourceSnapshot('mihomo') }
+  }), [logBuffer])
   const activeView = useRef({ activeTab: coord.activeTab, visible: coord.visible })
   activeView.current = { activeTab: coord.activeTab, visible: coord.visible }
   const maxLogsRef = useRef(coord.settings.general.maxLogs)
@@ -36,52 +36,51 @@ export function useLogsSync(coord: StoreCoordinator): LogsStoreState {
 
   useEffect(() => {
     const limit = coord.settings.general.maxLogs ?? 300
-    logBuffer.current.resize(limit)
+    logBuffer.resize(limit)
     if (activeView.current.activeTab === 'logs' && activeView.current.visible) {
-      useLogsStore.getState().setLogs(logBuffer.current.snapshot())
+      publish()
     }
-  }, [coord.settings.general.maxLogs])
+  }, [coord.settings.general.maxLogs, logBuffer, publish])
 
   useEffect(() => {
     if (!window.api?.events?.onLogs && !window.api?.events?.onLog) return
     const append = (batch: LogEntry[], replace?: boolean) => {
-      logBuffer.current.resize(maxLogsRef.current ?? 300)
-      if (replace) logBuffer.current.clear()
-      for (const log of batch) logBuffer.current.push(log)
+      logBuffer.resize(maxLogsRef.current ?? 300)
+      if (replace) logBuffer.clear()
+      for (const log of batch) logBuffer.push(log)
     }
     const unsub = window.api.events.onLogs
       ? window.api.events.onLogs(append)
       : window.api.events.onLog((log) => append([log]))
     return unsub
-  }, [])
+  }, [logBuffer])
 
   useEffect(() => {
     if (!coord.visible || coord.activeTab !== 'logs') {
-      useLogsStore.getState().setLogs([])
+      useLogsStore.setState({ logs: EMPTY_LOGS })
       return
     }
-    let revision = logBuffer.current.revision
+    let revision = logBuffer.revision
     const flush = () => {
-      if (revision === logBuffer.current.revision) return
-      revision = logBuffer.current.revision
-      useLogsStore.getState().setLogs(logBuffer.current.snapshot())
+      if (revision === logBuffer.revision) return
+      revision = logBuffer.revision
+      publish()
     }
     // Publish the accumulated buffer immediately when returning to the logs page.
-    useLogsStore.getState().setLogs(logBuffer.current.snapshot())
-    revision = logBuffer.current.revision
+    publish()
     void window.api?.app?.syncLogHistory?.().catch(coord.reportError)
     const timer = setInterval(flush, 250)
     return () => clearInterval(timer)
-  }, [coord.activeTab, coord.visible, coord.reportError, coord.settings.general.maxLogs])
+  }, [coord.activeTab, coord.visible, coord.reportError, coord.settings.general.maxLogs, logBuffer, publish])
 
-  const clearLogs = useCallback((source?: 'app' | 'mihomo') => {
+  const clearLogs = useCallback((source?: LogSource) => {
     if (source && window.api?.app?.syncLogHistory) {
       void window.api.app.syncLogHistory(source).catch(coord.reportError)
       return
     }
-    logBuffer.current.clear(source)
-    useLogsStore.getState().setLogs(logBuffer.current.snapshot())
-  }, [coord.reportError])
+    logBuffer.clear(source)
+    publish()
+  }, [coord.reportError, logBuffer, publish])
 
   useEffect(() => {
     useLogsStore.setState({ clearLogs })

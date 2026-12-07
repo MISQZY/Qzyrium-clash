@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { useTranslations } from '../i18n'
 import { useNavigation, useKernel, useSettings, useProfiles, useProxies,
-  useConnections, useRules, useLogs, useRefreshAll } from '../stores/useAppStore'
+  useConnections, useRules, useRefreshAll } from '../stores/useAppStore'
 import type { SettingsSection } from '@shared/settings-config'
 import { DashboardPage } from './DashboardPage'
 import { NetworkSettingsPage } from './NetworkSettingsPage'
@@ -71,12 +71,6 @@ function RulesContent() {
   return <RulesPage rules={rules} running={coreStatus === 'running'} busy={busy} onRefresh={refreshAll} profileId={activeProfile?.id} />
 }
 
-function LogsContent() {
-  const logs = useLogs((state) => state.logs)
-  const clearLogs = useLogs((state) => state.clearLogs)
-  return <LogsPage logs={logs} onClear={clearLogs} />
-}
-
 function SettingsContent({ section }: { section: SettingsSection }) {
   const { settings, sysProxy, saveSettings, toggleSysProxy } = useSettings()
   const { busy, setActiveTab } = useNavigation()
@@ -103,7 +97,7 @@ export function PageContent(props: ImportProps) {
     case 'profiles': page = <ProfilesContent {...props} />; break
     case 'connections': page = <ConnectionsContent />; break
     case 'rules': page = <RulesContent />; break
-    case 'logs': page = <LogsContent />; break
+    case 'logs': page = <LogsPage />; break
     case 'settings': case 'tun': case 'sysproxy': case 'mihomo': page = <SettingsContent section={activeTab} />; break
     case 'dns': case 'sniffer': case 'resources': page = <ConfigContent section={activeTab} />; break
   }

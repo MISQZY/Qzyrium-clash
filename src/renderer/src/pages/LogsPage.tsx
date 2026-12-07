@@ -1,34 +1,32 @@
 import { useTranslations, useLocale } from '../i18n'
-import React, { useCallback, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
+import { useCallback, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { Trash2, Copy, Check } from 'lucide-react'
 import { LogEntry } from '@shared/types'
+import { normalizeLogLevel } from '@shared/logs'
 import { Button } from '../components/ui/button'
 import { SearchInput } from '../components/ui/search-input'
 import { SelectField } from '../components/ui/select'
 import { Switch } from '../components/ui/switch'
 import { VirtualList } from '../components/VirtualList'
-import { createLogPresenter, formatLogTime, type PresentedLog } from '../lib/log-presentation'
+import { createLogPresenter, formatLogTime } from '../lib/log-presentation'
 import { LogRow } from '../components/logs/LogRow'
 import { copyToClipboard } from '../lib/clipboard'
 import { cn } from '../lib/utils'
-
-interface LogsPageProps {
-  logs: LogEntry[]
-  onClear: (source: 'app' | 'mihomo') => void
-}
+import { useLogs } from '../stores/useAppStore'
 
 const logLevels = ['all', 'debug', 'info', 'warning', 'error'] as const
-const getLogKey = (item: PresentedLog) => item.id
 
 function readPreference(key: string): string | null {
   try { return localStorage.getItem(key) } catch { return null }
 }
 
-export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
+export function LogsPage() {
   const t = useTranslations('logs')
   const common = useTranslations('common')
   const locale = useLocale()
   const [source, setSource] = useState<'app' | 'mihomo'>(() => readPreference('logs_source') === 'app' ? 'app' : 'mihomo')
+  const sourceLogs = useLogs(state => state.logs[source])
+  const onClear = useLogs(state => state.clearLogs)
 
   const [levelFilter, setLevelFilter] = useState<string>(() => {
     const saved = readPreference('logs_level_filter')
@@ -65,11 +63,13 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
     second: '2-digit',
     hour12: false
   }), [locale])
-  const sourceLogs = useMemo(() => logs.filter(log => (log.source ?? 'app') === source).map(presentLog), [logs, source, presentLog])
   const searchQuery = search.trim().toLocaleLowerCase()
-  const filteredLogs = useMemo(() => sourceLogs.filter(item =>
-    (levelFilter === 'all' || item.level === levelFilter) && item.searchText.includes(searchQuery)),
-  [sourceLogs, levelFilter, searchQuery])
+  const filteredLogs = useMemo(() => {
+    if (levelFilter === 'all' && !searchQuery) return sourceLogs
+    return sourceLogs.filter(entry =>
+      (levelFilter === 'all' || normalizeLogLevel(entry.type) === levelFilter) &&
+      (!searchQuery || presentLog(entry).searchText.includes(searchQuery)))
+  }, [sourceLogs, levelFilter, searchQuery, presentLog])
 
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -116,6 +116,7 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
   const handleCopy = async () => {
     if (!filteredLogs.length) return
     const text = filteredLogs
+      .map(presentLog)
       .map(
         (item) =>
           `[${formatLogTime(item.time, timeFormatter)}] [${item.level.toUpperCase()}] ${item.message}`
@@ -129,9 +130,10 @@ export const LogsPage: React.FC<LogsPageProps> = ({ logs, onClear }) => {
     }
   }
 
-  const renderLogRow = useCallback((item: PresentedLog) => (
-    <LogRow item={item} formatter={timeFormatter} />
-  ), [timeFormatter])
+  const getLogKey = useCallback((entry: LogEntry) => presentLog(entry).id, [presentLog])
+  const renderLogRow = useCallback((entry: LogEntry) => (
+    <LogRow item={presentLog(entry)} formatter={timeFormatter} />
+  ), [presentLog, timeFormatter])
 
   return (
     <section className="page-scroll page-scroll-cards">
