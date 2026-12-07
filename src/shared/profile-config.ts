@@ -1,9 +1,9 @@
 import yaml from 'yaml'
-import { convertSubscriptionToClashYaml } from './subscription-converter'
+import { normalizeSubscription } from './subscription-converter'
 
 export function parseProfileConfig(content: string): Record<string, unknown> {
-  const normalized = convertSubscriptionToClashYaml(content)
-  const config: unknown = yaml.parse(normalized)
+  const normalized = normalizeSubscription(content)
+  const config: unknown = normalized.config ?? yaml.parse(normalized.content)
   if (!config || typeof config !== 'object' || Array.isArray(config) || Object.keys(config).length === 0) {
     throw new Error('Profile must contain a non-empty Clash/Mihomo YAML object')
   }

@@ -109,17 +109,21 @@ export function deduplicateProxyNames(nodes: ProxyNodeConfig[]): void {
 }
 
 export function convertSubscriptionToClashYaml(content: string): string {
-  if (!content || typeof content !== 'string') return content
+  return normalizeSubscription(content).content
+}
+
+export function normalizeSubscription(content: string): { content: string; config?: Record<string, unknown> } {
+  if (!content || typeof content !== 'string') return { content }
 
   const trimmed = content.trim()
-  if (!trimmed) return content
+  if (!trimmed) return { content }
 
   // 1. Check if content is already valid Clash/Mihomo YAML with proxy or rule definitions
   try {
-    const parsed = yaml.parse(trimmed)
+    const parsed = yaml.parse(content)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       if (['proxies', 'proxy-providers', 'proxy-groups', 'rules', 'rule-providers'].some((k) => k in parsed)) {
-        return content
+        return { content, config: parsed }
       }
     }
   } catch {
@@ -134,7 +138,7 @@ export function convertSubscriptionToClashYaml(content: string): string {
       const parsedDecoded = yaml.parse(decoded)
       if (parsedDecoded && typeof parsedDecoded === 'object' && !Array.isArray(parsedDecoded)) {
         if (['proxies', 'proxy-providers', 'proxy-groups', 'rules', 'rule-providers'].some((k) => k in parsedDecoded)) {
-          return decoded
+          return { content: decoded, config: parsedDecoded }
         }
       }
     } catch {
@@ -172,8 +176,8 @@ export function convertSubscriptionToClashYaml(content: string): string {
         `MATCH,${selectGroupName}`
       ]
     }
-    return yaml.stringify(config)
+    return { content: yaml.stringify(config) }
   }
 
-  return content
+  return { content }
 }

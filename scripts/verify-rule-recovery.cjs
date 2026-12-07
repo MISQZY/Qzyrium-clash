@@ -119,6 +119,11 @@ async function main() {
   const session = await loadRuleEditorSession({ getCustomRules: async () => [], getRawConfig: async () => layoutProfile }, 'test')
   assert.equal(session.baseCount, 3)
   const originalRow = { id: 'edited-source', type: 'DOMAIN', payload: 'a.example', proxy: 'DIRECT', sourceRule: 'DOMAIN,a.example,DIRECT', sourceOccurrence: 0, sourceIndex: 0 }
+  const repeatedRow = { ...originalRow, id: 'duplicate-source', sourceRule: 'domain, a.example, DIRECT', sourceOccurrence: 1, sourceIndex: 1 }
+  const movedDuplicate = parseYamlToVisualRules('prepend:\n  - { rule: "0,DOMAIN,a.example,DIRECT", sourceOccurrence: 1 }', [originalRow, repeatedRow])
+  assert.equal(movedDuplicate[0].sourceIndex, repeatedRow.sourceIndex, 'implicit YAML overrides find the requested occurrence by canonical rule')
+  assert.equal(movedDuplicate[0].sourceRule, repeatedRow.sourceRule, 'source identity retains the original subscription spelling')
+  assert.throws(() => parseYamlToVisualRules('prepend: [', [originalRow]), 'invalid YAML reaches the editor error handler')
   for (const isMoved of [false, true]) {
     const edited = toCustomRules([{ ...originalRow, proxy: 'REJECT', isMoved }])
     assert.equal(edited[0].replacementRule, 'DOMAIN,a.example,REJECT')

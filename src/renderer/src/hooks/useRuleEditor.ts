@@ -1,6 +1,5 @@
 import type React from 'react'
 import { useState, useEffect, useCallback, useRef, useMemo, startTransition } from 'react'
-import yaml from 'yaml'
 import type { ProfileItem, CustomRuleItem } from '@shared/profile'
 import { toCustomRules, getRuleExample, builtinProxyTargets, type RuleItem } from '@shared/rule-editor'
 import { serializeRulesToYaml, parseYamlToVisualRules } from '@shared/rule-editor-yaml'
@@ -74,7 +73,6 @@ export function useRuleEditor({ open, profile, onSaved, onOpenChange }: RuleEdit
       if (cancelled) return
       setProxyGroups(session.groups)
       setRules(session.rules)
-      rulesYamlRef.current = serializeRules(session.rules)
       setLoadedProfileId(profile.id)
     }).catch((error) => {
       if (!cancelled) setError(error instanceof Error ? error.message : String(error))
@@ -85,7 +83,7 @@ export function useRuleEditor({ open, profile, onSaved, onOpenChange }: RuleEdit
     return () => {
       cancelled = true
     }
-  }, [open, profile, serializeRules])
+  }, [open, profile])
 
   // Switch modes and sync content
   const handleModeChange = (newMode: 'visual' | 'yaml') => {
@@ -96,7 +94,6 @@ export function useRuleEditor({ open, profile, onSaved, onOpenChange }: RuleEdit
       rulesYamlRef.current = serializeRules(rules)
     } else if (activeMode === 'yaml' && newMode === 'visual') {
       try {
-        yaml.parse(rulesYamlRef.current)
         const updated = parseYamlToVisualRules(rulesYamlRef.current, rules.filter((r) => !r.isCustom))
         startTransition(() => {
           setRules(updated)
@@ -251,7 +248,6 @@ export function useRuleEditor({ open, profile, onSaved, onOpenChange }: RuleEdit
       let rulesToSave = rules
       if (activeMode === 'yaml') {
         try {
-          yaml.parse(rulesYamlRef.current)
           rulesToSave = parseYamlToVisualRules(rulesYamlRef.current, rules.filter((r) => !r.isCustom))
         } catch (yamlErr) {
           setError(

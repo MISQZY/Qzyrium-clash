@@ -42,17 +42,25 @@ export function toCustomRules(ruleItems: RuleItem[]): CustomRuleItem[] {
 export function mergeRuleOverrides(baseRules: RuleItem[], overrides: CustomRuleItem[]): RuleItem[] {
   const sources = new Map(overrides.filter((rule) => rule.sourceRule !== undefined)
     .map((rule) => [JSON.stringify([rule.sourceRule, rule.sourceOccurrence ?? 0]), rule]))
-  const deleted = overrides.filter((rule) => rule.sourceRule === undefined && rule.isDeleted && rule.enabled !== false)
+  const deleted = new Map<string, Set<string>>()
+  for (const rule of overrides) {
+    if (rule.sourceRule !== undefined || !rule.isDeleted || rule.enabled === false) continue
+    const key = JSON.stringify([rule.type, rule.payload])
+    const proxies = deleted.get(key) ?? new Set<string>()
+    proxies.add(rule.proxy || '')
+    deleted.set(key, proxies)
+  }
   const base: RuleItem[] = []
   const inserts: RuleItem[] = overrides.filter((rule) => rule.sourceRule === undefined && !rule.isDeleted)
     .map((rule) => ({ ...rule, isCustom: true }))
   for (const rule of baseRules) {
-    const source = sources.get(JSON.stringify([rule.sourceRule, rule.sourceOccurrence ?? 0]))
+    const source = sources.size ? sources.get(JSON.stringify([rule.sourceRule, rule.sourceOccurrence ?? 0])) : undefined
     if (source) {
       inserts.push({ ...rule, ...source, position: 'top', isCustom: false, isMoved: true })
     } else {
-      base.push({ ...rule, offset: undefined, isMoved: false, isDeleted: deleted.some((item) =>
-        item.type === rule.type && item.payload === rule.payload && (!item.proxy || item.proxy === rule.proxy)) })
+      const deletedProxies = deleted.size ? deleted.get(JSON.stringify([rule.type, rule.payload])) : undefined
+      base.push({ ...rule, offset: undefined, isMoved: false,
+        isDeleted: !!deletedProxies && (deletedProxies.has('') || deletedProxies.has(rule.proxy)) })
     }
   }
   const match = base.findLastIndex((rule) => rule.type === 'MATCH')

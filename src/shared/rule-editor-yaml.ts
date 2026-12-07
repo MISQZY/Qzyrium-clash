@@ -63,12 +63,7 @@ export function serializeRulesToYaml(ruleList: RuleItem[], messages: (key: YamlC
   }
 
 export function parseYamlToVisualRules(yamlStr: string, baseRuleList: RuleItem[]): RuleItem[] {
-    let parsed: Record<string, unknown> | null
-    try {
-      parsed = yaml.parse(yamlStr) as Record<string, unknown> | null
-    } catch {
-      return baseRuleList
-    }
+    const parsed = yaml.parse(yamlStr) as Record<string, unknown> | null
     const base = baseRuleList.map((rule) => ({
       ...rule,
       ...(rule.sourceRule === undefined ? {} : parseRuleStringToItem(rule.sourceRule)),
@@ -88,14 +83,27 @@ export function parseYamlToVisualRules(yamlStr: string, baseRuleList: RuleItem[]
       return []
     })
     const overrides: CustomRuleItem[] = []
+    let sourceRules: Map<string, string | undefined> | undefined
+    const getSourceRule = (canonical: string, occurrence: number) => {
+      if (!sourceRules) {
+        sourceRules = new Map()
+        for (const item of base) {
+          if (item.sourceOccurrence === undefined) continue
+          const key = JSON.stringify([convertRuleToString(item), item.sourceOccurrence])
+          if (!sourceRules.has(key)) sourceRules.set(key, item.sourceRule)
+        }
+      }
+      return sourceRules.get(JSON.stringify([canonical, occurrence])) ?? canonical
+    }
     const add = (entry: { rule: string; sourceRule?: string; sourceOccurrence?: number }, position: 'top' | 'bottom', extra: Partial<CustomRuleItem> = {}) => {
       const rule = parseRuleStringToItem(entry.rule, true)
       const occurrence = Number.isSafeInteger(entry.sourceOccurrence) && entry.sourceOccurrence! >= 0 ? entry.sourceOccurrence : undefined
+      const canonical = convertRuleToString(rule)
       // A source occurrence marks a subscription row; older YAML also included its full sourceRule.
       const sourceRule = typeof entry.sourceRule === 'string' ? entry.sourceRule : occurrence === undefined ? undefined :
-        base.find((item) => item.sourceOccurrence === occurrence && convertRuleToString(item) === convertRuleToString(rule))?.sourceRule ?? convertRuleToString(rule)
+        getSourceRule(canonical, occurrence)
       overrides.push({ ...rule, position, sourceRule, sourceOccurrence: occurrence,
-        replacementRule: sourceRule !== undefined && convertRuleToString(rule) !== sourceRule ? convertRuleToString(rule) : undefined,
+        replacementRule: sourceRule !== undefined && canonical !== sourceRule ? canonical : undefined,
         ...extra })
     }
     const prepend = entries(parsed.prepend)
