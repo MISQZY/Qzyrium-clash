@@ -1,19 +1,18 @@
 import fs from 'fs'
 import path from 'path'
 import { isIP } from 'node:net'
-import { createHash } from 'node:crypto'
 import yaml from 'yaml'
 import type { ConnectionsSnapshot, ProxyNode } from '@shared/mihomo'
 import type { GeoHop, GeoLocation, GeoRoute, GlobeLocations } from '@shared/geo'
 import type { AppConfig } from '@shared/app-config'
 import type { GeoIpService } from '../services/GeoIpService'
-import type { ProfileConfigSource } from './ActiveConfigBuilder'
+import type { ProfileService } from '../services/ProfileService'
 import { getAppPaths } from '../utils/paths'
 import { globeCandidates, type GlobeCandidateMap } from '../utils/globe-routes'
 import { globeProfile, globeProxies } from '../utils/globe-profile'
 
 export interface KernelGlobeContext {
-  profiles: Pick<ProfileConfigSource, 'getActiveProfile' | 'getProfileContent'>
+  profiles: Pick<ProfileService, 'getActiveProfile' | 'getProfileContent' | 'getProfileContentStamp'>
   geoIp: Pick<GeoIpService, 'getOrigin' | 'captureOrigin' | 'locateHost'>
   status(): string
   settings(): AppConfig
@@ -22,17 +21,20 @@ export interface KernelGlobeContext {
   resolveHost(host: string): Promise<string[]>
 }
 
+interface GlobeConfigCache {
+  profile?: { id: string; stamp: string | null; config: Record<string, unknown> }
+  providers: Map<string, { stamp: string; proxies: unknown }>
+}
+
 export class KernelGlobeResolver {
   private geoGeneration = 0
   private globeRequest: { key: string; value: Promise<GlobeLocations> } | null = null
-  private parsedProfile: { digest: string; config: Record<string, unknown> } | null = null
-  private providerCache = new Map<string, { stamp: string; proxies: unknown }>()
+  private configCache: GlobeConfigCache = { providers: new Map() }
 
   constructor(private context: KernelGlobeContext) {}
 
   releaseCaches(): void {
-    this.parsedProfile = null
-    this.providerCache.clear()
+    this.configCache = { providers: new Map() }
   }
 
   invalidate(): void {
@@ -55,6 +57,7 @@ export class KernelGlobeResolver {
   }
 
   private async loadGlobeLocations(generation: number): Promise<GlobeLocations> {
+    const cache = this.configCache
     const isRunning = this.context.status() === 'running'
     if (!isRunning) return { origin: this.context.geoIp.getOrigin(), routes: [] }
     const settings = this.context.settings()
@@ -85,14 +88,18 @@ export class KernelGlobeResolver {
       }
     }
     try {
-      const raw = profile ? await this.context.profiles.getProfileContent(profile.id) || '' : ''
-      const digest = createHash('sha256').update(raw).digest('hex')
-      if (this.parsedProfile?.digest === digest) config = this.parsedProfile.config
-      else {
-        const parsed = yaml.parse(raw)
-        if (parsed && typeof parsed === 'object') config = globeProfile(parsed)
-        this.parsedProfile = { digest, config }
-        this.providerCache = new Map()
+      if (profile) {
+        const stamp = await this.context.profiles.getProfileContentStamp(profile.id)
+        if (cache.profile?.id === profile.id && cache.profile.stamp === stamp) {
+          config = cache.profile.config
+        } else {
+          const raw = stamp === null ? null : await this.context.profiles.getProfileContent(profile.id)
+          const parsed = raw === null ? null : yaml.parse(raw)
+          if (parsed && typeof parsed === 'object') config = globeProfile(parsed)
+          // A file removed between stat and read needs to be checked again.
+          cache.profile = stamp === null || raw !== null ? { id: profile.id, stamp, config } : undefined
+          cache.providers.clear()
+        }
       }
       collect(config.proxies)
       const providers = config['proxy-providers']
@@ -108,10 +115,10 @@ export class KernelGlobeResolver {
           const stat = await fs.promises.stat(filename)
           if (stat.size > 8_000_000) continue
           const stamp = `${stat.mtimeMs}:${stat.size}`
-          let cached = this.providerCache.get(filename)
+          let cached = cache.providers.get(filename)
           if (!cached || cached.stamp !== stamp) {
             cached = { stamp, proxies: globeProxies(yaml.parse(await fs.promises.readFile(filename, 'utf8'))?.proxies) }
-            this.providerCache.set(filename, cached)
+            cache.providers.set(filename, cached)
           }
           collect(cached.proxies)
         } catch { /* A provider may not have downloaded its cache yet. */ }

@@ -82,6 +82,16 @@ export class ProfileRepository {
     }
   }
 
+  async contentStamp(id: string): Promise<string | null> {
+    try {
+      const { dev, ino, size, mtimeNs, ctimeNs } = await fs.promises.stat(this.filename(id), { bigint: true })
+      return `${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}`
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
+    }
+  }
+
   use<T>(id: string, action: (profile: ProfileItem) => Promise<T>): Promise<T> {
     return this.enqueue(async () => {
       const profile = this.get(id)

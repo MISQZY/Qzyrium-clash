@@ -285,7 +285,13 @@ async function main() {
   kernel.isProcessRunning = () => true
   kernel.settingService = { getSettings: () => ({ kernel: { mode: 'rule', tun: { enable: false } } }) }
   kernel.geoIp = { getOrigin: () => a, locateHost: async (host) => { hosts.push(host); return a } }
-  kernel.profileService = { getActiveProfile: () => ({ id: 'fixture' }), getProfileContent: () => 'proxies:\n  - name: fallback\n    server: fallback.example.com' }
+  let profileStamp = '1', profileReads = 0
+  let profileYaml = 'proxies:\n  - name: fallback\n    server: fallback.example.com'
+  kernel.profileService = {
+    getActiveProfile: () => ({ id: 'fixture' }),
+    getProfileContentStamp: async () => profileStamp,
+    getProfileContent: async () => { profileReads++; return profileYaml }
+  }
   kernel.getProxies = async () => ({ GROUP: { now: 'node' } })
   kernel.getConnections = async () => ({ connections: [
     { chains: ['node', 'GROUP'], metadata: { destinationIP: 'website-ip', remoteDestination: '1.1.1.1:443' } },
@@ -312,13 +318,20 @@ async function main() {
   assert.ok(!result.pendingNodes?.includes('DNS-OUT'), 'DNS-OUT is excluded from pending nodes')
   assert.ok(!result.routes.some(r => r.node === 'OldGroup'), 'Old proxy groups are excluded from routes')
   assert.ok(!result.pendingNodes?.includes('OldGroup'), 'Old proxy groups are excluded from pending nodes')
+  await kernel.getGlobeLocations()
+  assert.equal(profileReads, 1, 'unchanged profile is only read once across independent globe refreshes')
+  kernel.globeResolver.releaseCaches()
+  await kernel.getGlobeLocations()
+  assert.equal(profileReads, 2, 'releasing the globe cache forces a new profile read')
   kernel.getStatus = () => 'stopped'
   assert.deepEqual((await kernel.getGlobeLocations()).routes, [], 'stopped core cannot produce profile-based tunnels')
   kernel.getStatus = () => 'running'
   kernel.getConnections = async () => ({ connections: [] })
   kernel.getProxies = async () => ({ GROUP: { now: 'idle' } })
-  kernel.profileService.getProfileContent = () => 'rules:\n  - MATCH,GROUP\nproxy-providers:\n  inline:\n    type: inline\n    payload:\n      - name: idle\n        server: vpn.example.com'
+  profileYaml = 'rules:\n  - MATCH,GROUP\nproxy-providers:\n  inline:\n    type: inline\n    payload:\n      - name: idle\n        server: vpn.example.com'
+  profileStamp = '2'
   assert.equal((await kernel.getGlobeLocations()).routes[0].node, 'idle', 'provider payload resolves the selected idle tunnel')
+  assert.equal(profileReads, 3, 'a changed file stamp reloads the profile even when metadata is unchanged')
   kernel.geoIp.getOrigin = () => null
   kernel.geoIp.captureOrigin = async () => { throw Error('Must not resolve the physical origin through TUN') }
   kernel.settingService.getSettings = () => ({ kernel: { mode: 'rule', tun: { enable: true } } })
@@ -329,7 +342,7 @@ async function main() {
   kernel.settingService.getSettings = () => ({ kernel: { mode: 'rule', tun: { enable: false } } })
   kernel.geoIp.captureOrigin = async () => { kernel.geoIp.getOrigin = () => a }
   assert.equal((await kernel.getGlobeLocations()).status, 'ready', 'missing origin retries safely without TUN')
-  kernel.profileService.getProfileContent = async () => ''
+  profileStamp = null
   kernel.getProxies = async () => ({})
   let activeRequests = 0, maximumRequests = 0, locationRequests = 0, snapshots = 0
   const flush = () => new Promise(resolve => setImmediate(resolve))

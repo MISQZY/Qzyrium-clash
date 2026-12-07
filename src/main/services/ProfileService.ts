@@ -69,6 +69,7 @@ export class ProfileService implements BaseService {
   }
 
   getProfileContent(id: string): Promise<string | null> { return this.repository.content(id) }
+  getProfileContentStamp(id: string): Promise<string | null> { return this.repository.contentStamp(id) }
 
   getCustomRules(id: string): CustomRuleItem[] { return this.repository.get(id)?.customRules ?? [] }
 
