@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const { loadTypeScript } = require('./fixtures/typescript.cjs')
-const { filterConnections, groupConnections, sortConnections } =
+const { filterConnections, findProcessGroup, groupConnections, sortConnections } =
   loadTypeScript('src/renderer/src/lib/connection-selectors.ts')
 
 const connection = (id, path, upload, download, second, metadata = {}) => Object.freeze({
@@ -51,6 +51,8 @@ const mergedWin = groupConnections(winMixed, 'traffic', 'System')
 assert.equal(mergedWin.length, 1, 'normalizes Windows path case/slashes and merges processPath-less entries')
 assert.equal(mergedWin[0].path, 'C:\\Apps\\Browser.exe')
 assert.equal(mergedWin[0].activeCount, 3)
+assert.deepEqual(findProcessGroup(winMixed, mergedWin[0].key, 'System'), mergedWin[0], 'drilldown keeps entries merged by process identity')
+assert.equal(findProcessGroup([c], mergedWin[0].key, 'System'), null, 'drilldown detects a process that disappeared')
 assert.equal(JSON.stringify(items), before, 'selectors never mutate input arrays, metadata or connections')
 console.log('PASS: connection search/protocol, process identity/group totals/order, stable sorting and immutable stream snapshots')
 

@@ -5,7 +5,7 @@ import { ConnectionCard } from '../components/connections/ConnectionCard'
 import { ProcessGroupCard } from '../components/connections/ProcessGroupCard'
 import { ProcessGroupHero } from '../components/connections/ProcessGroupHero'
 import { useConnectionActions } from '../hooks/useConnectionActions'
-import { filterConnections, groupConnections, sortConnections, type ConnectionProtocol, type ConnectionSort } from '../lib/connection-selectors'
+import { filterConnections, findProcessGroup, groupConnections, sortConnections, type ConnectionProtocol, type ConnectionSort } from '../lib/connection-selectors'
 
 import { ConnectionDetailsDialog } from '../components/ConnectionDetailsDialog'
 import { QuickRuleDialog } from '../components/connections/QuickRuleDialog'
@@ -59,22 +59,28 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
 
   const { selectedConnection, setSelectedConnection, closing, error, close } = actions
 
-  const matchingConnections = useMemo(() => filterConnections(connections.connections, query, protocolFilter),
-    [connections.connections, query, protocolFilter])
-  const processGroups = useMemo(() => viewMode === 'process' ? groupConnections(matchingConnections, sortBy, t('system')) : [],
-    [viewMode, matchingConnections, sortBy, t])
-  const filteredAndSortedList = useMemo(() => viewMode === 'flat' ? sortConnections(matchingConnections, sortBy, t('system')) : [],
-    [viewMode, matchingConnections, sortBy, t])
-
-  const allProcessGroups = useMemo(
-    () => (viewMode === 'process' && selectedProcessKey ? groupConnections(connections.connections, sortBy, t('system')) : []),
-    [viewMode, selectedProcessKey, connections.connections, sortBy, t]
+  const systemLabel = t('system')
+  const selectedBaseGroup = useMemo(
+    () => viewMode === 'process' && selectedProcessKey
+      ? findProcessGroup(connections.connections, selectedProcessKey, systemLabel)
+      : null,
+    [viewMode, selectedProcessKey, connections.connections, systemLabel]
   )
-
-  const selectedBaseGroup = useMemo(() => {
-    if (!selectedProcessKey) return null
-    return allProcessGroups.find((g) => g.key === selectedProcessKey) || null
-  }, [selectedProcessKey, allProcessGroups])
+  const showingProcess = selectedBaseGroup !== null
+  const matchingConnections = useMemo(
+    () => !query.trim() && protocolFilter === 'all'
+      ? connections.connections
+      : filterConnections(connections.connections, query, protocolFilter),
+    [connections.connections, query, protocolFilter]
+  )
+  const processGroups = useMemo(
+    () => viewMode === 'process' && !showingProcess ? groupConnections(matchingConnections, sortBy, systemLabel) : [],
+    [viewMode, showingProcess, matchingConnections, sortBy, systemLabel]
+  )
+  const filteredAndSortedList = useMemo(
+    () => viewMode === 'flat' ? sortConnections(matchingConnections, sortBy, systemLabel) : [],
+    [viewMode, matchingConnections, sortBy, systemLabel]
+  )
 
   // Automatically return to process list when all connections for the selected process close
   useEffect(() => {
@@ -91,10 +97,10 @@ const ConnectionsView = memo(function ConnectionsView({ connections, onRefresh, 
       connections: sortConnections(
         filterConnections(selectedBaseGroup.connections, query, protocolFilter),
         sortBy,
-        t('system')
+        systemLabel
       )
     }
-  }, [selectedBaseGroup, query, protocolFilter, sortBy, t])
+  }, [selectedBaseGroup, query, protocolFilter, sortBy, systemLabel])
   const activeProcessKey = activeProcessGroup?.key
 
   const openProcess = useCallback((key: string) => {

@@ -44,8 +44,7 @@ function normalizeProcessKey(rawPath: string): string {
   return trimmed
 }
 
-/** Groups keep source order within each process; only the group list is sorted. */
-export function groupConnections(items: readonly ConnectionItem[], sort: ConnectionSort, systemLabel: string): ProcessGroup[] {
+function collectProcessGroups(items: readonly ConnectionItem[], systemLabel: string): Map<string, ProcessGroup> {
   const groups = new Map<string, ProcessGroup>()
   const nameToGroup = new Map<string, ProcessGroup>()
   for (const item of items) {
@@ -77,7 +76,16 @@ export function groupConnections(items: readonly ConnectionItem[], sort: Connect
       if (nameKey && !nameToGroup.has(nameKey)) nameToGroup.set(nameKey, group)
     }
   }
-  return [...groups.values()].sort(createProcessGroupComparator(sort))
+  return groups
+}
+
+/** Groups keep source order within each process; only the group list is sorted. */
+export function groupConnections(items: readonly ConnectionItem[], sort: ConnectionSort, systemLabel: string): ProcessGroup[] {
+  return [...collectProcessGroups(items, systemLabel).values()].sort(createProcessGroupComparator(sort))
+}
+
+export function findProcessGroup(items: readonly ConnectionItem[], key: string, systemLabel: string): ProcessGroup | null {
+  return collectProcessGroups(items, systemLabel).get(key) ?? null
 }
 
 export function sortConnections(items: readonly ConnectionItem[], sort: ConnectionSort, systemLabel: string): ConnectionItem[] {
