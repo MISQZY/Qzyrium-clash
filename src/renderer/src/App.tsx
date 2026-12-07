@@ -10,10 +10,10 @@ import { Tooltip } from 'radix-ui'
 import { ToastNotification } from './components/ToastNotification'
 import { Button } from './components/ui/button'
 import { TitleBar } from './components/TitleBar'
+import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { TourProvider } from './providers/TourProvider'
 import { UpdaterProvider } from './providers/UpdaterProvider'
 
-const WhatsNewDialog = lazy(() => import('./components/WhatsNewDialog').then(module => ({ default: module.WhatsNewDialog })))
 const TourOverlay = lazy(() => import('./components/TourOverlay').then(module => ({ default: module.TourOverlay })))
 import { Sidebar } from './components/Sidebar'
 import { SmartClipboardBanner } from './components/SmartClipboardBanner'
@@ -185,7 +185,7 @@ function Workspace() {
 
   return <div className="app-shell">
     <TitleBar />
-    <Suspense fallback={null}><WhatsNewDialog /></Suspense>
+    <WhatsNewDialog />
     <div className={cn(
       'app-workspace',
       sidebarPosition === 'right' && 'flex-row-reverse',

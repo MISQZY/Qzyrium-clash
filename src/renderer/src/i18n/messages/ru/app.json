@@ -4,6 +4,7 @@
   "updateInstalling": "Установка обновления и перезапуск…",
   "updateRetry": "Ошибка обновления. Нажмите, чтобы проверить снова.",
   "whatsNewTitle": "Что нового",
+  "whatsNewLoading": "Загрузка списка изменений…",
   "whatsNewDescription": "Обновлено с v{from} до v{to}",
   "whatsNewEmpty": "Для этой версии нет списка изменений.",
   "workspace": "Рабочая область",

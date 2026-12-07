@@ -8,15 +8,22 @@ if (process.type === 'renderer') {
   contextBridge.exposeInMainWorld = (name, api) => {
     let callback
     let status = { state: 'available', version: '0.2.0' }
+    let finishReleaseNotes
+    const releaseNotes = { fromVersion: '0.1.0', toVersion: '0.2.0', entries: [{ version: '0.2.0', notes: ['Fix VPN connection', '<script>unsafe</script>'] }] }
     api.app = {
       getVersion: async () => '0.2.0', isElevated: async () => false,
       getUpdaterStatus: async () => status, checkUpdates: async () => status,
-      getWhatsNew: async () => ({ fromVersion: '0.1.0', toVersion: '0.2.0', entries: [{ version: '0.2.0', notes: ['Fix VPN connection', '<script>unsafe</script>'] }] }),
+      getWhatsNew: async (force) => force
+        ? new Promise(resolve => { finishReleaseNotes = () => resolve(releaseNotes) })
+        : releaseNotes,
       downloadUpdate: async () => { status = { state: 'downloading', percent: 42 }; callback?.(status) }
     }
     api.events.onUpdaterStatus = (cb) => { callback = cb; return () => { callback = null } }
     expose(name, api)
-    expose('updaterTest', { setStatus: next => { status = next; callback?.(status) } })
+    expose('updaterTest', {
+      setStatus: next => { status = next; callback?.(status) },
+      finishReleaseNotes: () => finishReleaseNotes()
+    })
   }
   require('./verify-ui.cjs')
 } else {
@@ -53,6 +60,13 @@ if (process.type === 'renderer') {
       await win.webContents.capturePage().then(image => fs.writeFileSync(path.join(output, 'expanded.png'), image.toPNG()))
       await evaluate(`document.querySelector('[aria-label="Settings"]').click()`)
       await waitFor(`Array.from(document.querySelectorAll('button')).some(button => button.textContent.includes('Check for updates'))`)
+      await evaluate(`document.querySelector('button[aria-label="What\\'s new"]').click()`)
+      await waitFor(`document.querySelector('[role="dialog"] [role="status"] .animate-spin')`)
+      assert.equal(await evaluate(`document.querySelector('[role="dialog"]').textContent.includes('Fix VPN connection')`), false)
+      await evaluate(`window.updaterTest.finishReleaseNotes()`)
+      await waitFor(`document.querySelector('[role="dialog"]')?.textContent.includes('Fix VPN connection') && !document.querySelector('[role="dialog"] [role="status"]')`)
+      await evaluate(`Array.from(document.querySelectorAll('[role="dialog"] button')).find(button => button.textContent === 'Close').click()`)
+      await waitFor(`!document.querySelector('[role="dialog"]')`)
       await evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent.includes('Check for updates')).click()`)
       await waitFor(`document.body.textContent.includes('0.2.0') && document.body.textContent.includes('available')`)
       await evaluate(`document.querySelector('.sidebar-trigger').click()`)
@@ -90,7 +104,7 @@ if (process.type === 'renderer') {
       await evaluate(`window.updaterTest.setStatus({ state: 'not-available' })`)
       await waitFor(`!document.querySelector('.sidebar-update')`)
       assert.deepEqual(errors, [])
-      console.log('PASS: release notes, update above settings, fixed 256/64px sidebar at 840/900/1040px, all update states fit, 100% progress and unobstructed VPN status')
+      console.log('PASS: release notes and loading indicator, update above settings, fixed 256/64px sidebar at 840/900/1040px, all update states fit, 100% progress and unobstructed VPN status')
     } finally { win.destroy(); app.quit() }
   }).catch(error => { console.error(error); app.exit(1) })
 }
