@@ -44,8 +44,9 @@ export function useLogsSync(coord: StoreCoordinator): LogsStoreState {
 
   useEffect(() => {
     if (!window.api?.events?.onLogs && !window.api?.events?.onLog) return
-    const append = (batch: LogEntry[]) => {
+    const append = (batch: LogEntry[], replace?: boolean) => {
       logBuffer.current.resize(maxLogsRef.current ?? 300)
+      if (replace) logBuffer.current.clear()
       for (const log of batch) logBuffer.current.push(log)
     }
     const unsub = window.api.events.onLogs
@@ -68,14 +69,19 @@ export function useLogsSync(coord: StoreCoordinator): LogsStoreState {
     // Publish the accumulated buffer immediately when returning to the logs page.
     useLogsStore.getState().setLogs(logBuffer.current.snapshot())
     revision = logBuffer.current.revision
+    void window.api?.app?.syncLogHistory?.().catch(coord.reportError)
     const timer = setInterval(flush, 250)
     return () => clearInterval(timer)
-  }, [coord.activeTab, coord.visible])
+  }, [coord.activeTab, coord.visible, coord.reportError, coord.settings.general.maxLogs])
 
   const clearLogs = useCallback((source?: 'app' | 'mihomo') => {
+    if (source && window.api?.app?.syncLogHistory) {
+      void window.api.app.syncLogHistory(source).catch(coord.reportError)
+      return
+    }
     logBuffer.current.clear(source)
     useLogsStore.getState().setLogs(logBuffer.current.snapshot())
-  }, [])
+  }, [coord.reportError])
 
   useEffect(() => {
     useLogsStore.setState({ clearLogs })

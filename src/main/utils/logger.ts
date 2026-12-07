@@ -2,6 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import { getAppPaths } from './paths'
 import { normalizeLogLevel, cleanLogMessage } from '@shared/logs'
+import { LogBuffer } from '@shared/log-buffer'
 import type { LogEntry } from '@shared/types'
 import type { AppConfig } from '@shared/app-config'
 import type { FileHandle } from 'node:fs/promises'
@@ -243,9 +244,11 @@ class LogFile {
 
 export class Logger extends LogFile {
   private readonly connections = new LogFile()
+  private readonly history = new LogBuffer(300, 2 * 1024 * 1024)
   private appLogHandler?: (entry: LogEntry) => void
 
   configureSettings(general: AppConfig['general']): void {
+    this.history.resize(general.maxLogs ?? 300)
     super.configure(general.appLogEnabled ?? true, general.appLogMaxSizeMb ?? 10, general.appLogArchives ?? 20, general.appLogRetentionDays ?? 30)
     this.connections.configure(general.connectionLogEnabled ?? true, general.connectionLogMaxSizeMb ?? 10, general.connectionLogArchives ?? 20, general.connectionLogRetentionDays ?? 30)
   }
@@ -260,6 +263,10 @@ export class Logger extends LogFile {
     this.appLogHandler = handler
   }
 
+  getHistory(): LogEntry[] { return this.history.snapshot() }
+
+  clearHistory(source: 'app' | 'mihomo'): void { this.history.clear(source) }
+
   override async flush(): Promise<void> {
     await Promise.all([super.flush(), this.connections.flush()])
   }
@@ -270,9 +277,11 @@ export class Logger extends LogFile {
 
   override writeEntry(entry: LogEntry): void {
     if (entry.source === 'mihomo') {
+      this.history.push(entry, Buffer.byteLength(entry.payload))
       this.connections.writeEntry(entry)
     } else {
       const sanitized = { ...entry, source: 'app' as const, payload: cleanLogMessage(entry.payload) }
+      this.history.push(sanitized, Buffer.byteLength(sanitized.payload))
       super.writeEntry(sanitized)
       this.appLogHandler?.(sanitized)
     }

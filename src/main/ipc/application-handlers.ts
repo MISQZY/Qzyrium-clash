@@ -42,6 +42,10 @@ export function registerApplicationHandlers(
     services.windowService.minimize()
   })
 
+  handle(IPC_CHANNELS.APP_SYNC_LOG_HISTORY, (event, clearSource?: 'app' | 'mihomo') => {
+    services.windowService.syncLogHistory(event.sender, clearSource)
+  })
+
   handle(IPC_CHANNELS.APP_MAXIMIZE, () => {
     services.windowService.maximize()
   })

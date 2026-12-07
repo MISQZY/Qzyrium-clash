@@ -321,6 +321,21 @@ async function advance(milliseconds) {
     w1.show()
     assert.deepEqual(w1.webContents.messages.filter(message => message.channel === 'logs')
       .flatMap(message => message.args[0].map(entry => entry.payload)), ['minimized', 'hidden'])
+
+    const queued = { payload: 'queued before synchronization' }
+    const history = [{ payload: 'recorded before the window existed' }, queued]
+    dependencies['../utils/logger'].logger.getHistory = () => history
+    singletonService.broadcast('logs', queued)
+    singletonService.syncLogHistory(w1.webContents)
+    const snapshot = w1.webContents.messages.at(-1)
+    assert.equal(snapshot.args[0], history)
+    assert.equal(snapshot.args[1], true, 'the renderer must replace its history with the snapshot')
+    const live = { payload: 'after synchronization' }
+    singletonService.broadcast('logs', live)
+    await new Promise(resolve => setTimeout(resolve, 150))
+    const liveBatch = w1.webContents.messages.at(-1)
+    assert.notEqual(liveBatch, snapshot)
+    assert.deepEqual(liveBatch.args[0], [live], 'the snapshot already includes records in the old IPC batch')
   } finally {
     dependencies.electron.BrowserWindow = origWindow
   }

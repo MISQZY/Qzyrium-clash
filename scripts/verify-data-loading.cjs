@@ -273,19 +273,34 @@ async function run() {
   await flush()
   assert.equal(view.rules.length, 0, 'leaving the rules page releases its complete dataset')
   assert.equal(view.connections.downloadTotal, 0, 'unrelated pages release connection snapshots')
+  const retained = { type: 'info', payload: 'retained history', time: 'now' }
+  let logHistory = [retained]
+  api.app = {
+    syncLogHistory: async (source) => {
+      if (source) logHistory = logHistory.filter(entry => (entry.source ?? 'app') !== source)
+      events.logs(logHistory, true)
+    }
+  }
+  events.log(retained)
   view.setActiveTab('logs')
   await flush()
-  events.log({ type: 'info', payload: 'retained history', time: 'now' })
   const visibleLogTimer = [...timers].find(t => t.ms === 250)
   visibleLogTimer.fn()
   await flush()
-  assert.equal(view.logs.at(-1).payload, 'retained history')
+  assert.deepEqual(Array.from(view.logs, entry => entry.payload), ['retained history'], 'first open loads the history without duplicating live entries')
   view.setActiveTab('profiles')
   await flush()
   assert.equal(view.logs.length, 0, 'leaving logs releases the displayed array')
+  logHistory.push({ type: 'info', payload: 'recorded without the renderer', time: 'now', source: 'mihomo' })
   view.setActiveTab('logs')
   await flush()
-  assert.equal(view.logs.at(-1).payload, 'retained history', 'bounded history survives releasing the displayed array')
+  ;[...timers].find(t => t.ms === 250).fn()
+  await flush()
+  assert.equal(view.logs.at(-1).payload, 'recorded without the renderer', 'reopening restores logs missed by live delivery')
+  view.clearLogs('mihomo')
+  ;[...timers].find(t => t.ms === 250).fn()
+  await flush()
+  assert.deepEqual(Array.from(view.logs, entry => entry.payload), ['retained history'], 'clear updates the shared history by source')
   config = { ...config, general: { ...config.general, maxLogs: 1 } }
   await view.refreshAll()
   events.log({ type: 'info', payload: 'updated limit', time: 'now' })

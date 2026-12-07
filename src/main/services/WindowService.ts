@@ -172,6 +172,15 @@ export class WindowService implements BaseService {
     return Boolean(this.mainWindow && !this.mainWindow.isDestroyed() && this.mainWindow.isVisible() && !this.mainWindow.isMinimized())
   }
 
+  syncLogHistory(sender: WebContents, clearSource?: 'app' | 'mihomo'): void {
+    if (this.mainWindow?.webContents !== sender) return
+    if (clearSource) logger.clearHistory(clearSource)
+    // The snapshot includes everything in the pending IPC batch. Send it on the
+    // same channel so live batches arrive after the replacement in order.
+    this.logBatcher.clear()
+    sender.send(IPC_CHANNELS.EVENT_LOG, logger.getHistory(), true)
+  }
+
   broadcast(channel: string, data: unknown): void {
     if (channel === IPC_CHANNELS.EVENT_LOG) {
       if (this.mainWindow && !this.mainWindow.isDestroyed()) this.logBatcher.push(data as LogEntry)

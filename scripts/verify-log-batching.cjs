@@ -13,6 +13,14 @@ const record = (id, source = 'app') => ({ time: '2026-01-01T00:00:00Z', payload:
   assert.deepEqual(buffer.snapshot().map(x => x.payload), ['16', '18'])
   buffer.push(record('new'))
   assert.equal(buffer.snapshot().at(-1).payload, 'new')
+  const byteBounded = new LogBuffer(4, 8)
+  byteBounded.push(record('old'), 3)
+  byteBounded.push(record('kept'), 4)
+  byteBounded.resize(3)
+  byteBounded.push(record('next'), 4)
+  byteBounded.push(record('too big'), 9)
+  byteBounded.push(record('other source', 'mihomo'), 8)
+  assert.deepEqual(byteBounded.snapshot().map(entry => entry.payload), ['kept', 'next', 'other source'])
   let cleanCalls = 0
   const logHelpers = loadTypeScript('src/shared/logs.ts')
   const { createLogPresenter } = loadTypeScript('src/renderer/src/lib/log-presentation.ts', {

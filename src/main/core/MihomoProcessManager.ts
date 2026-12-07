@@ -112,12 +112,14 @@ export class MihomoProcessManager extends EventEmitter {
       const error = new KernelOperationError('missing-core', 'Mihomo core binary is missing')
       this.reportFailure(error)
       this.setState('error')
-      this.emit('log', {
+      const entry: LogEntry = {
         type: 'warning',
         payload: 'Mihomo executable is missing. Reinstall the application or check the bundled runtime resources.',
         time: new Date().toISOString(),
         source: 'mihomo'
-      } as LogEntry)
+      }
+      logger.writeEntry(entry)
+      this.emit('log', entry)
       throw error
     }
 

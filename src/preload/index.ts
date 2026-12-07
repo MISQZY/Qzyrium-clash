@@ -148,6 +148,7 @@ const api: IElectronApi = {
     copyToClipboard: (text: string) => ipcRenderer.invoke(IPC_CHANNELS.APP_COPY_TO_CLIPBOARD, text),
     readClipboard: () => ipcRenderer.invoke(IPC_CHANNELS.APP_READ_CLIPBOARD),
     getBootSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_BOOT_SNAPSHOT),
+    syncLogHistory: source => ipcRenderer.invoke(IPC_CHANNELS.APP_SYNC_LOG_HISTORY, source),
     completeProfileImport: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.APP_COMPLETE_PROFILE_IMPORT, id)
   },
   events: {
@@ -178,13 +179,15 @@ const api: IElectronApi = {
         ipcRenderer.removeListener(IPC_CHANNELS.EVENT_TRAFFIC, listener)
       }
     },
-    onLogs: (callback: (logs: LogEntry[]) => void) => {
-      const listener = (_: IpcRendererEvent, logs: LogEntry | LogEntry[]): void => callback(Array.isArray(logs) ? logs : [logs])
+    onLogs: (callback) => {
+      const listener = (_: IpcRendererEvent, logs: LogEntry | LogEntry[], replace?: boolean): void =>
+        callback(Array.isArray(logs) ? logs : [logs], replace)
       ipcRenderer.on(IPC_CHANNELS.EVENT_LOG, listener)
       return () => ipcRenderer.removeListener(IPC_CHANNELS.EVENT_LOG, listener)
     },
     onLog: (callback: (log: LogEntry) => void) => {
-      const listener = (_: IpcRendererEvent, log: LogEntry | LogEntry[]): void => {
+      const listener = (_: IpcRendererEvent, log: LogEntry | LogEntry[], replace?: boolean): void => {
+        if (replace) return
         if (Array.isArray(log)) {
           for (let i = 0; i < log.length; i++) callback(log[i])
         } else {

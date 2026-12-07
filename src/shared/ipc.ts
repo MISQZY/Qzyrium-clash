@@ -102,6 +102,7 @@ export const IPC_CHANNELS = {
   APP_COPY_TO_CLIPBOARD: 'app:copy-to-clipboard',
   APP_READ_CLIPBOARD: 'app:read-clipboard',
   APP_GET_BOOT_SNAPSHOT: 'app:get-boot-snapshot',
+  APP_SYNC_LOG_HISTORY: 'app:sync-log-history',
   APP_IMPORT_RENDERER_READY: 'app:import-renderer-ready',
   APP_COMPLETE_PROFILE_IMPORT: 'app:complete-profile-import',
 
@@ -241,6 +242,7 @@ export interface IElectronApi {
     copyToClipboard: (text: string) => Promise<boolean>
     readClipboard?: () => Promise<string>
     getBootSnapshot?: () => Promise<BootSnapshot>
+    syncLogHistory?: (clearSource?: 'app' | 'mihomo') => Promise<void>
     completeProfileImport?: (id: string) => Promise<void>
   }
   events: {
@@ -250,7 +252,7 @@ export interface IElectronApi {
     onTraffic: (callback: (data: TrafficStats) => void) => () => void
     /** @deprecated Use onLogs instead for batch delivery */
     onLog: (callback: (log: LogEntry) => void) => () => void
-    onLogs?: (callback: (logs: LogEntry[]) => void) => () => void
+    onLogs?: (callback: (logs: LogEntry[], replace?: boolean) => void) => () => void
     onCoreStatus: (callback: (status: CoreState) => void) => () => void
     onCoreUpdateStatus?: (callback: (status: CoreUpdateStatus) => void) => () => void
     onTunError: (callback: (errorText: string) => void) => () => void
