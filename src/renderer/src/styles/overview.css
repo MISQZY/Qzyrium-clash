@@ -183,7 +183,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .globe-route-pulse {
-    animation: vpn-ripple var(--vpn-ripple-duration) ease-out 2;
+    animation: var(--vpn-ripple-name, vpn-ripple) var(--vpn-ripple-duration) ease-out infinite;
     transition: stroke 180ms ease-in-out;
   }
 }

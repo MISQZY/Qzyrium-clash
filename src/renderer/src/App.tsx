@@ -183,7 +183,7 @@ function Workspace() {
     void saveSettingsRef.current({ kernel: { ...kernelRef.current, mode } }).catch(() => {})
   }, [])
 
-  return <div className="app-shell">
+  return <div className="app-shell" data-low-memory={settings.general.lowMemoryMode || undefined}>
     <TitleBar />
     <WhatsNewDialog />
     <div className={cn(

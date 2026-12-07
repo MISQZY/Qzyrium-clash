@@ -198,6 +198,7 @@ function TrayPopupContent({
 
   return (
     <main
+      data-low-memory={settings.general.lowMemoryMode || undefined}
       className="flex h-dvh flex-col gap-2 overflow-y-auto border border-border bg-background p-2 font-[family-name:system-ui] text-foreground"
       style={{ borderRadius: TRAY_POPUP_RADIUS }}
     >

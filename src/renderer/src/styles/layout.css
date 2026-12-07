@@ -121,6 +121,7 @@
   from { opacity: 0.6; transform: scale(0.75); }
   70%, 100% { opacity: 0; transform: scale(1.35); }
 }
+[data-low-memory="true"] { --vpn-ripple-name: none; }
 @media (prefers-reduced-motion: no-preference) {
   .sidebar-vpn-dot { transition: color 180ms ease-in-out; }
   .sidebar-vpn-dot-wrapper:is([data-state=on], [data-state=starting]) .sidebar-vpn-dot::after {
@@ -131,11 +132,10 @@
     opacity: 0;
     pointer-events: none;
     content: '';
-    animation: vpn-ripple var(--vpn-ripple-duration) ease-out 2;
+    animation: var(--vpn-ripple-name, vpn-ripple) var(--vpn-ripple-duration) ease-out infinite;
   }
   .sidebar-vpn-dot-wrapper[data-state=starting] .sidebar-vpn-dot::after {
     animation-duration: 1.25s;
-    animation-iteration-count: infinite;
   }
 }
 :root:is([data-window-focused="false"], :has(.app-dialog-overlay)) .sidebar-vpn-dot::after {

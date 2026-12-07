@@ -79,10 +79,26 @@ app.whenReady().then(async () => {
         && getComputedStyle(ring).animationName === (motion ? 'none' : 'vpn-ripple')
         && getComputedStyle(dash).animationIterationCount === '1, 3'
         && (motion ? getComputedStyle(ring).opacity === '0'
-          : getComputedStyle(ring).animationIterationCount === '2'
+          : getComputedStyle(ring).animationIterationCount === 'infinite'
             && getComputedStyle(ring).animationDuration === getComputedStyle(status, '::after').animationDuration
-            && getComputedStyle(status, '::after').animationIterationCount === '2');
-    })()`), 'route dashes and status rings stop after their cycles and respect reduced motion')
+            && getComputedStyle(status, '::after').animationIterationCount === 'infinite');
+    })()`), 'status rings loop continuously and respect reduced motion while route dashes stop after their cycles')
+    const setLowMemory = enabled => evaluate(`(async () => {
+      const { general } = await window.api.settings.get()
+      await window.api.settings.update({ general: { ...general, lowMemoryMode: ${enabled} } })
+      window.api.uiTest.emitSettingsChanged()
+    })()`)
+    const ringAnimation = name => `(() => {
+      const ring = document.querySelector('.globe-route-pulse');
+      const status = document.querySelector('.sidebar-vpn-dot');
+      return ring && status && getComputedStyle(ring).animationName === '${name}'
+        && getComputedStyle(status, '::after').animationName === '${name}';
+    })()`
+    await setLowMemory(true)
+    await waitFor(`document.querySelector('.app-shell')?.dataset.lowMemory === 'true' && ${ringAnimation('none')}`)
+    await setLowMemory(false)
+    await waitFor(`!document.querySelector('.app-shell')?.dataset.lowMemory
+      && (matchMedia('(prefers-reduced-motion: reduce)').matches || ${ringAnimation('vpn-ripple')})`)
     await evaluate(`window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('qzyrium:open-whats-new'))`)
     await waitFor(`document.querySelector('.app-dialog-overlay[data-state="open"]')`)
     const backgroundPaused = `(() => {
