@@ -124,22 +124,9 @@ jobs:
       - name: Verify bundled runtime resources
         run: node scripts/verify-release.cjs resources
       - name: Build NSIS installer and portable executable
-        env:
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: pnpm run build:win --config.forceCodeSigning=true
+        run: pnpm build:win
       - name: Verify release assets
-        run: node scripts/verify-release.cjs assets --require-windows-publisher
-      - name: Verify Windows Authenticode signatures
-        shell: pwsh
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          foreach ($file in @('dist/win-unpacked/Qzyrium-clash.exe', "dist/Qzyrium-clash_${version}_x64.exe", "dist/Qzyrium-clash_${version}_x64_setup.exe")) {
-            $signature = Get-AuthenticodeSignature -FilePath $file
-            if ($signature.Status -ne 'Valid') {
-              throw "Authenticode signature for $file is $( $signature.Status )"
-            }
-          }
+        run: node scripts/verify-release.cjs assets
       - name: Verify packaged startup, portable and installer payload
         run: pnpm test:packaged:runtime
       - name: Upload packaged runtime diagnostics

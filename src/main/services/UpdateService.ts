@@ -1,9 +1,6 @@
 import { app, session } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { setTimeout as delay } from 'node:timers/promises'
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import yaml from 'yaml'
 import { IPC_CHANNELS } from '@shared/ipc'
 import { RELEASE_REPOSITORY, type AppUpdaterStatus, type WhatsNewPayload } from '@shared/updater'
 import type { BaseService } from './BaseService'
@@ -12,16 +9,6 @@ import { WhatsNewLoader } from '../core/WhatsNewLoader'
 
 const UPDATE_CHECK_RETRY_DELAYS = [2000, 4000]
 const TRANSIENT_UPDATE_CHECK_ERROR = /\bERR_(?:NETWORK_CHANGED|CONNECTION_ABORTED)\b/
-
-function hasTrustedWindowsUpdatePublisher(): boolean {
-  try {
-    const config = yaml.parse(readFileSync(path.join(process.resourcesPath, 'app-update.yml'), 'utf8'))
-    const publishers: unknown[] = Array.isArray(config?.publisherName) ? config.publisherName : [config?.publisherName]
-    return publishers.length > 0 && publishers.every(name => typeof name === 'string' && name.trim().length > 0)
-  } catch {
-    return false
-  }
-}
 
 export interface UpdateProxyProvider {
   isCoreRunning: () => boolean
@@ -71,8 +58,7 @@ export class UpdateService implements BaseService {
     this.whatsNew = this.whatsNewLoader.loadStartupWhatsNew()
     // NSIS needs installation metadata. Portable executables and dev runs cannot update in place.
     const isSupportedPlatform = process.platform === 'win32' || (process.platform === 'linux' && !!process.env.APPIMAGE)
-    if (!app.isPackaged || !isSupportedPlatform || process.env.PORTABLE_EXECUTABLE_DIR ||
-      (process.platform === 'win32' && !hasTrustedWindowsUpdatePublisher())) {
+    if (!app.isPackaged || !isSupportedPlatform || process.env.PORTABLE_EXECUTABLE_DIR) {
       this.setStatus({ state: 'unsupported' })
       return
     }

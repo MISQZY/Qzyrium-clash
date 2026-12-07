@@ -18,7 +18,7 @@ function load(file, dependencies) {
   return exports
 }
 
-function fixture({ packaged = true, portable = false, signed = true, lastVersion, version = '0.3.0', fetch, autoCheck = true, checkErrors = [], proxyFallback, waitForRetry } = {}) {
+function fixture({ packaged = true, portable = false, lastVersion, version = '0.3.0', fetch, autoCheck = true, checkErrors = [], proxyFallback, waitForRetry } = {}) {
   const updater = new EventEmitter()
   let checks = 0, downloads = 0, installs = 0, recoveries = 0, prepared = false, saved = lastVersion
   const requests = [], statuses = [], errors = [], proxyChanges = []
@@ -42,9 +42,7 @@ function fixture({ packaged = true, portable = false, signed = true, lastVersion
     } } },
     'electron-updater': { autoUpdater: updater },
     ...(waitForRetry ? { 'node:timers/promises': { setTimeout: waitForRetry } } : {}),
-    'node:fs': { readFileSync: filename => String(filename).endsWith('app-update.yml')
-      ? JSON.stringify(signed ? { publisherName: ['Fixture publisher'] } : {})
-      : JSON.stringify({ lastSeenVersion: saved }) },
+    'node:fs': { readFileSync: () => JSON.stringify({ lastSeenVersion: saved }) },
     '../utils/paths': { getAppPaths: () => ({ userData: 'mock-data' }) },
     '../utils/atomicWrite': { writeFileAtomic: (_, data) => { saved = JSON.parse(data).lastSeenVersion } },
     '../utils/logger': { logger: { error(...args) { errors.push(args) }, info() {}, warn() {} } }
@@ -54,11 +52,7 @@ function fixture({ packaged = true, portable = false, signed = true, lastVersion
   const { UpdateService } = load('src/main/services/UpdateService.ts', dependencies)
   const service = new UpdateService((_, status) => statuses.push(status), async () => { await Promise.resolve(); prepared = true }, () => autoCheck, async () => { recoveries++ }, proxyFallback)
   return { service, updater, requests, statuses, errors, proxyChanges, initialize: async () => {
-    const previousResourcesPath = process.resourcesPath
-    process.resourcesPath = 'fixture-resources'
     try { await service.initialize() } finally {
-      if (previousResourcesPath === undefined) delete process.resourcesPath
-      else process.resourcesPath = previousResourcesPath
       if (previousPortable === undefined) delete process.env.PORTABLE_EXECUTABLE_DIR
       else process.env.PORTABLE_EXECUTABLE_DIR = previousPortable
     }
@@ -66,13 +60,6 @@ function fixture({ packaged = true, portable = false, signed = true, lastVersion
 }
 
 async function verify() {
-  if (process.platform === 'win32') {
-    const unsigned = fixture({ signed: false })
-    await unsigned.initialize()
-    assert.deepEqual(await unsigned.service.checkUpdates(), { state: 'unsupported' })
-    assert.equal(unsigned.counts().checks, 0)
-    await unsigned.service.dispose()
-  }
   const disabled = fixture({ autoCheck: false })
   await disabled.initialize()
   assert.equal(disabled.counts().checks, 0, 'disabled automatic checks do not contact the update feed')

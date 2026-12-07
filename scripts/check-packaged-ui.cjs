@@ -191,10 +191,7 @@ let applicationPid
       assert.equal(runtime.core, 'stopped')
       assert.equal(runtime.proxy, false)
       assert.equal(runtime.portable, portable)
-      const updateConfig = path.join(runtime.resources, 'app-update.yml')
-      const publisherName = !portable && fs.existsSync(updateConfig)
-        ? require('yaml').parse(fs.readFileSync(updateConfig, 'utf8')).publisherName : undefined
-      assert.equal(runtime.updater, portable || !publisherName ? 'unsupported' : 'idle')
+      assert.equal(runtime.updater, portable ? 'unsupported' : 'idle')
       verifyRuntimeResources(runtime.resources)
       for (const helper of ['qzyrium-run.exe', 'qzyrium-watchdog.exe']) {
         assert.ok(matchesFile(path.join(runtime.resources, 'files', helper), sha256(fs.readFileSync(path.resolve('extra/files', helper)))), `packaged helper differs from compiled source: ${helper}`)
