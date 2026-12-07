@@ -124,7 +124,8 @@ function TrayPopupContent({
   const { customThemes } = useCustomThemes()
   const locale = useLocale()
   const customLocalization = useCustomLocalization()
-  const [busy, setBusy] = useState(false)
+  const [pendingCommand, setPendingCommand] = useState<'power' | 'other' | null>(null)
+  const busy = pendingCommand !== null
   const [proxies, setProxies] = useState<Record<string, ProxyNode>>({})
   useDocumentTheme(settings.general.theme, customThemes, false)
 
@@ -165,6 +166,8 @@ function TrayPopupContent({
 
   const isRunning = coreStatus === 'running'
   const isStarting = coreStatus === 'starting'
+  const powerPending = isStarting || pendingCommand === 'power'
+  const powerState = powerPending ? 'pending' : coreStatus === 'error' ? 'error' : isRunning ? 'running' : 'stopped'
   const routingType = getRoutingType(Boolean(settings.kernel?.tun?.enable), Boolean(sysProxy.enabled || settings.sysProxy?.enable))
   const mode = settings.kernel?.mode ?? 'rule'
   const activeRouting = getRoutingType(Boolean(settings.kernel?.tun?.enable), sysProxy.enabled)
@@ -180,16 +183,16 @@ function TrayPopupContent({
           ? common('vpnError')
           : common('vpnOff')
 
-  const runCommand = async (command: () => Promise<unknown>) => {
+  const runCommand = async (command: () => Promise<unknown>, kind: 'power' | 'other' = 'other') => {
     if (busy) return
-    setBusy(true)
+    setPendingCommand(kind)
     try {
       await command()
     } catch (error) {
       console.error('Tray command failed:', error)
     } finally {
       await onRefresh()
-      setBusy(false)
+      setPendingCommand(null)
     }
   }
 
@@ -199,52 +202,54 @@ function TrayPopupContent({
   return (
     <main
       data-low-memory={settings.general.lowMemoryMode || undefined}
-      className="flex h-dvh flex-col gap-2 overflow-y-auto border border-border bg-background p-2 font-[family-name:system-ui] text-foreground"
+      className="flex h-dvh flex-col gap-1 overflow-y-auto border border-border bg-background px-2 py-1.5 font-[family-name:system-ui] text-foreground"
       style={{ borderRadius: TRAY_POPUP_RADIUS }}
     >
-      <header className="flex min-w-0 shrink-0 items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm leading-5 font-medium" title={profileLabel}>
-            <EmojiText text={profileLabel} />
-          </p>
-          <div className="flex items-center gap-x-1 text-muted-foreground max-[292px]:flex-wrap">
-            <p role="status" title={statusText} className="flex min-w-0 items-center gap-1 text-[11px] leading-4 [&_.sidebar-vpn-dot-wrapper]:w-3">
+      <header className="grid min-w-0 shrink-0 gap-1">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm leading-5 font-semibold" title={profileLabel}>
+              <EmojiText text={profileLabel} />
+            </p>
+            <p role="status" title={statusText} className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-muted-foreground [&_.sidebar-vpn-dot-wrapper]:w-3">
               <VpnStatusDot status={vpnStatus} mode={activeRouting} />
               <span className="truncate">{statusText}</span>
             </p>
-            <div className="grid min-w-0 max-w-full shrink-0 grid-cols-[repeat(2,minmax(0,4rem))] gap-1 border-l border-border/60 pl-1 text-[11px] leading-4 tabular-nums max-[292px]:border-0 max-[292px]:pl-0">
-              {([
-                [ArrowDown, 'download', traffic.down],
-                [ArrowUp, 'upload', traffic.up]
-              ] as const).map(([Icon, label, value]) => {
-                const rate = dash('rate', { value: formatBytes(isRunning ? value : 0, locale) })
-                return (
-                  <span key={label} className="flex min-w-0 items-center gap-0.5" title={`${dash(label)} ${rate}`}>
-                    <Icon aria-hidden="true" className="size-3 shrink-0" />
-                    <span className="sr-only">{dash(label)}</span>
-                    <span className="truncate">{rate}</span>
-                  </span>
-                )
-              })}
-            </div>
           </div>
+          <button
+            type="button"
+            disabled={busy || isStarting}
+            onClick={() => void runCommand(isRunning ? window.api.kernel.stop : window.api.kernel.start, 'power')}
+            className="tray-power core-power-button"
+            data-power-state={powerState}
+            aria-label={powerLabel}
+            aria-pressed={isRunning}
+            aria-busy={powerPending}
+            title={powerLabel}
+          >
+            <CorePowerIcon pending={powerPending} className="size-4" />
+          </button>
         </div>
-        <Button
-          type="button"
-          size="icon"
-          variant={isRunning ? 'default' : 'secondary'}
-          disabled={busy || isStarting}
-          onClick={() => void runCommand(isRunning ? window.api.kernel.stop : window.api.kernel.start)}
-          className="size-9"
-          aria-label={powerLabel}
-          aria-busy={isStarting}
-          title={powerLabel}
-        >
-          <CorePowerIcon pending={isStarting} className="size-4" />
-        </Button>
+        <dl className="grid min-w-0 grid-cols-2 divide-x divide-border/70 rounded-md border border-border/70 bg-muted/40 text-[11px] leading-4">
+          {([
+            [ArrowDown, 'download', traffic.down],
+            [ArrowUp, 'upload', traffic.up]
+          ] as const).map(([Icon, label, value]) => {
+            const rate = dash('rate', { value: formatBytes(isRunning ? value : 0, locale) })
+            return (
+              <div key={label} className="flex min-w-0 items-center justify-between gap-1 px-1.5 py-0.5" title={`${dash(label)} ${rate}`}>
+                <dt className="flex min-w-0 items-center gap-1 text-muted-foreground">
+                  <Icon aria-hidden="true" className="size-3 shrink-0" />
+                  <span className="truncate">{dash(label)}</span>
+                </dt>
+                <dd className="max-w-[65%] shrink-0 truncate font-medium tabular-nums">{rate}</dd>
+              </div>
+            )
+          })}
+        </dl>
       </header>
 
-      <div className="grid shrink-0 gap-2">
+      <div className="grid shrink-0 gap-1">
         <TraySwitch
           label={common('trayRoutingType')}
           value={routingType}
@@ -268,7 +273,7 @@ function TrayPopupContent({
           onChange={next => runCommand(() => window.api.app.traySetRoutingMode(next))}
         />
         <div className="grid min-w-0 gap-0.5">
-          <label htmlFor="tray-proxy" title={proxyGroup?.[0]} className="truncate text-xs leading-4 text-muted-foreground">
+          <label htmlFor="tray-proxy" title={proxyGroup?.[0]} className="truncate text-xs leading-3.5 text-muted-foreground">
             {proxyGroup ? <EmojiText text={proxyGroup[0]} /> : dash('proxyGroup')}
           </label>
           <Select
@@ -299,7 +304,7 @@ function TrayPopupContent({
         </div>
       </div>
 
-      <footer className="mt-auto flex shrink-0 items-center gap-1 border-t border-border/60 pt-2">
+      <footer className="mt-auto flex shrink-0 items-center gap-1 border-t border-border/60 pt-1">
         <Button
           type="button"
           variant="ghost"
@@ -345,7 +350,7 @@ function TraySwitch<T extends string>({ label, value, options, disabled, onChang
 }) {
   return (
     <fieldset disabled={disabled} className="min-w-0">
-      <legend className="mb-0.5 text-xs leading-4 text-muted-foreground">{label}</legend>
+      <legend className="mb-0.5 text-xs leading-3.5 text-muted-foreground">{label}</legend>
       <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-0.5">
         {options.map((option) => (
           <Button

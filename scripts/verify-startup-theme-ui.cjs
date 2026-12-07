@@ -4,6 +4,9 @@ const { app, BrowserWindow, ipcMain } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
+const { loadTypeScript } = require('./fixtures/typescript.cjs')
+const { TRAY_POPUP_SIZE } = loadTypeScript('src/shared/tray-popup.ts')
+const { formatBytes } = loadTypeScript('src/shared/format.ts')
 const output = path.resolve(__dirname, '../artifacts/startup-theme-ui-check')
 fs.mkdirSync(output, { recursive: true })
 app.setPath('userData', path.join(output, 'user-data'))
@@ -15,6 +18,11 @@ app.whenReady().then(async () => {
   let rendererReadyCalls = 0
   const routingCommands = []
   const proxyCommands = []
+  let powerCommand, finishPower
+  const runPower = state => {
+    powerCommand = state
+    return new Promise(resolve => { finishPower = resolve })
+  }
   let selectedNode = 'Server A'
   const proxies = () => ({
     Secondary: { type: 'Selector', now: 'Backup', all: ['Backup'] },
@@ -25,6 +33,7 @@ app.whenReady().then(async () => {
     'app:get-boot-snapshot': event => new URL(event.senderFrame.url).pathname.endsWith('/tray.html') ? traySnapshot() : pending(),
     'app:get-settings': pending, 'theme:get-custom-themes': pending,
     'kernel:get-status': () => 'stopped', 'kernel:get-session-started-at': () => null,
+    'kernel:start': () => runPower('running'), 'kernel:stop': () => runPower('stopped'),
     'kernel:get-rule-warning': () => null,
     'sysproxy:get-status': () => ({ enabled: false, mode: 'manual', port: 7895 }),
     'profile:get-list': () => [], 'profile:get-active': () => null,
@@ -73,7 +82,7 @@ app.whenReady().then(async () => {
     let ready = false
     trayReady = () => { ready = true }
     const transparent = process.platform !== 'win32'
-    const tray = new BrowserWindow({ show: false, frame: false, thickFrame: false, transparent, resizable: false, width: 304, height: 256,
+    const tray = new BrowserWindow({ ...TRAY_POPUP_SIZE, show: false, frame: false, thickFrame: false, transparent, resizable: false,
       backgroundColor: transparent ? undefined : background,
       webPreferences: { ...webPreferences, backgroundThrottling: false } })
     const trayEval = code => tray.webContents.executeJavaScript(code)
@@ -99,22 +108,51 @@ app.whenReady().then(async () => {
       assert.equal(ready, true, 'the hidden renderer signals after mounting the themed tray')
       await trayEval('document.fonts.ready.then(() => true)')
       assert.equal(await trayEval('getComputedStyle(document.querySelector("main")).backgroundColor'), expected)
-      const layout = await trayEval(`(() => {
+      const traffic = { down: 987 * 1024 ** 2, up: 31 * 1024 ** 2 }
+      const speedText = mode === 'dark'
+        ? [`${formatBytes(traffic.down, 'ru')}/с`, `${formatBytes(traffic.up, 'ru')}/с`]
+        : ['0 B/s', '0 B/s']
+      if (mode === 'dark') tray.webContents.send('event:traffic', traffic)
+      for (let attempt = 0; await trayEval('document.querySelector("header dd").textContent') !== speedText[0] && attempt < 100; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      const { hasOverflow, ...layout } = await trayEval(`(() => {
         const main = document.querySelector('main')
-        const power = main.querySelector('header button')
+        const header = main.querySelector('header')
+        const power = header.querySelector('button')
+        const metrics = header.querySelector('dl')
+        const [download, upload] = metrics.children
+        const powerStyle = getComputedStyle(power)
         return {
           powerText: power.textContent.trim(),
           powerLabel: power.ariaLabel,
           hasIcon: !!power.querySelector('svg'),
+          powerShape: [powerStyle.width, powerStyle.height, powerStyle.borderRadius],
+          powerPressed: power.ariaPressed,
+          powerRing: getComputedStyle(power, '::after').opacity,
           hasOverflow: main.scrollHeight > main.clientHeight || main.scrollWidth > main.clientWidth,
           fitsLabels: [...main.querySelectorAll('button span')].every(label => label.scrollWidth <= label.clientWidth),
-          fitsStatus: [...main.querySelectorAll('header .truncate')].slice(1).every(label => label.scrollWidth <= label.clientWidth),
-          selected: [...main.querySelectorAll('button[aria-pressed="true"]')].map(button => button.textContent.trim())
+          fitsStatus: [...header.querySelectorAll('[role="status"] .truncate, dt .truncate, dd')].every(label => label.scrollWidth <= label.clientWidth),
+          trafficBelowPower: metrics.getBoundingClientRect().top > power.getBoundingClientRect().bottom,
+          trafficDivider: getComputedStyle(download).borderInlineEndWidth === '1px' || getComputedStyle(upload).borderInlineStartWidth === '1px',
+          trafficLabels: [...metrics.querySelectorAll('dt')].map(label => label.textContent.trim()),
+          trafficValues: [...metrics.querySelectorAll('dd')].map(value => value.textContent),
+          selected: [...main.querySelectorAll('fieldset button[aria-pressed="true"]')].map(button => button.textContent.trim())
         }
       })()`)
+      assert.equal(hasOverflow, false, await trayEval(`(() => {
+        const main = document.querySelector('main')
+        return \`Tray content \${main.scrollWidth}×\${main.scrollHeight} in \${main.clientWidth}×\${main.clientHeight}\`
+      })()`))
       assert.deepEqual(layout, {
         powerText: '', powerLabel: mode === 'dark' ? 'Остановить ядро' : 'Start core', hasIcon: true,
-        hasOverflow: false, fitsLabels: true, fitsStatus: true, selected: ['TUN', mode === 'dark' ? 'Глобальный' : 'Rules']
+        powerShape: ['36px', '36px', '50%'],
+        powerPressed: mode === 'dark' ? 'true' : 'false',
+        powerRing: mode === 'dark' ? '0.45' : '0',
+        trafficBelowPower: true, trafficDivider: true,
+        trafficLabels: mode === 'dark' ? ['Загрузка', 'Отдача'] : ['Download', 'Upload'],
+        trafficValues: speedText,
+        fitsLabels: true, fitsStatus: true, selected: ['TUN', mode === 'dark' ? 'Глобальный' : 'Rules']
       })
       const rippleAnimation = await trayEval(`getComputedStyle(document.querySelector('.sidebar-vpn-dot'), '::after').animationName`)
       const reduceMotion = await trayEval(`matchMedia('(prefers-reduced-motion: reduce)').matches`)
@@ -149,10 +187,26 @@ app.whenReady().then(async () => {
         assert.deepEqual(proxyCommands, [['Primary', 'Server B']])
         assert.equal(await trayEval(`${proxy}.textContent`), 'Server B')
       }
+      const power = 'document.querySelector(".tray-power")'
+      const nextState = mode === 'dark' ? 'stopped' : 'running'
+      powerCommand = finishPower = undefined
+      await trayEval(`${power}.click()`)
+      for (let attempt = 0; !finishPower && attempt < 100; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      assert.equal(powerCommand, nextState)
+      assert.equal(await trayEval(`${power}.disabled && ${power}.ariaBusy === 'true' && !!${power}.querySelector('.lucide-loader-circle')`), true)
+      snapshot.coreStatus = nextState
+      finishPower()
+      for (let attempt = 0; await trayEval(`${power}.disabled`) && attempt < 100; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      assert.equal(await trayEval(`${power}.dataset.powerState`), nextState)
+      assert.equal(await trayEval(`${power}.disabled`), false)
     } finally { tray.destroy() }
   }
   assert.deepEqual(errors, [])
   assert.ok(rendererReadyCalls >= 2, 'both rendered themes register the import listener through the real preload')
-  console.log('PASS: saved light/dark palettes paint before CSS/JS, and the tray renders the initial VPN state and icon-only power control before signaling readiness')
+  console.log('PASS: startup palettes, tray layout, compact power control and start/stop states')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })

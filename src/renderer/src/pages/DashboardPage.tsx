@@ -86,7 +86,8 @@ export function DashboardPage({
               </p>
               <button
                 data-tour="connect"
-                className={`overview-power ${running ? 'is-running' : ''}`}
+                data-power-state={powerState}
+                className="overview-power core-power-button"
                 onClick={onToggleKernel}
                 disabled={switching}
                 aria-label={running ? t('stopCore') : t('startCore')}

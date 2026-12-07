@@ -36,6 +36,23 @@
   50% { opacity: 1; }
 }
 
+.core-power-button { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: var(--power-button-size); height: var(--power-button-size); border: 1px solid var(--border); border-radius: 50%; background: var(--muted); color: var(--muted-foreground); cursor: pointer; transition: background-color 220ms var(--ease-ui), border-color 220ms var(--ease-ui), color 220ms var(--ease-ui), box-shadow 220ms var(--ease-ui), transform 180ms var(--ease-ui); }
+.core-power-button::after { content: ''; position: absolute; inset: var(--power-ring-inset, -7px); border: var(--power-ring-width, 2px) solid var(--primary); border-radius: inherit; opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease-ui), transform 180ms var(--ease-ui); }
+.core-power-button:not(:disabled):hover { border-color: var(--primary); background: color-mix(in oklch, var(--primary) 10%, var(--muted)); color: var(--primary); transform: translateY(-1px); }
+.core-power-button:not(:disabled):active { transform: scale(0.96); }
+.core-power-button:focus-visible { outline: 2px solid var(--ring); outline-offset: var(--power-focus-offset, 5px); }
+.core-power-button:disabled { cursor: wait; }
+.core-power-button[data-power-state=running] { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
+.core-power-button[data-power-state=running]::after { opacity: 0.45; }
+.core-power-button[data-power-state=running]:not(:disabled):hover { border-color: color-mix(in oklch, var(--primary) 82%, var(--primary-foreground)); background: color-mix(in oklch, var(--primary) 82%, var(--primary-foreground)); box-shadow: 0 6px 24px color-mix(in oklch, var(--primary) 20%, transparent); }
+.core-power-button[data-power-state=running]:not(:disabled):hover::after { opacity: 0.9; transform: scale(1.025); }
+.core-power-button[data-power-state=pending] { border-color: color-mix(in oklch, var(--primary) 60%, var(--border)); background: color-mix(in oklch, var(--primary) 12%, var(--card)); color: var(--primary); box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 8%, transparent); }
+.core-power-button[data-power-state=error] { border-color: color-mix(in oklch, var(--destructive) 60%, var(--border)); background: color-mix(in oklch, var(--destructive) 10%, var(--card)); color: var(--destructive); }
+.tray-power { --power-button-size: 36px; --power-ring-inset: -4px; --power-ring-width: 1px; --power-focus-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .core-power-button, .core-power-button::after { transition: none; }
+}
+
 /* Portaled dialogs stay inside the workspace, including at Chromium zoom. */
 .app-dialog-overlay { top: var(--app-titlebar-height); }
 .app-dialog-content {
