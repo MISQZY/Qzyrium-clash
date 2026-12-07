@@ -33,7 +33,7 @@ export function QuickRuleDialog({ connection, processGroup, open, onOpenChange, 
   const t = useTranslations('connections')
   const common = useTranslations('common')
   const { activeProfile } = useProfiles()
-  const { proxies } = useProxies()
+  const { proxies } = useProxies(open)
   const [selectedType, setSelectedType] = useState('DOMAIN-SUFFIX')
   const [payload, setPayload] = useState('')
   const [selectedAction, setSelectedAction] = useState('DIRECT')

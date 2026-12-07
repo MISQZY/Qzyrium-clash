@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useEffect } from 'react'
 import type { DomainStores } from './useWorkspaceStore'
 
 function createStoreContext<T>(hookName: string) {
@@ -21,7 +21,16 @@ export { useTraffic } from './domains/useTrafficStore'
 export const [ProfilesContext, useProfiles] = createStoreContext<DomainStores['profiles']>('useProfiles')
 export const [ProfilesListContext, useProfilesList] = createStoreContext<DomainStores['profiles']['profiles']>('useProfilesList')
 export const [SettingsContext, useSettings] = createStoreContext<DomainStores['settings']>('useSettings')
-export const [ProxiesContext, useProxies] = createStoreContext<DomainStores['proxies']>('useProxies')
+const [ProxiesContext, useProxiesContext] = createStoreContext<DomainStores['proxies']>('useProxies')
+export { ProxiesContext }
+export function useProxies(requestCatalog = false) {
+  const store = useProxiesContext()
+  const { retainCatalog } = store
+  useEffect(() => {
+    if (requestCatalog) return retainCatalog()
+  }, [requestCatalog, retainCatalog])
+  return store
+}
 export const [RulesContext, useRules] = createStoreContext<DomainStores['rules']>('useRules')
 export { useConnections } from './domains/useConnectionsStore'
 export { useLogs } from './domains/useLogsStore'

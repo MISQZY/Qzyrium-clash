@@ -27,7 +27,7 @@ export function useSplitTunneling({
 }) {
   const t = useTranslations('rules')
   const { activeProfile } = useProfiles()
-  const { proxies } = useProxies()
+  const { proxies } = useProxies(open)
   const availableGroups = useMemo(() => Object.entries(proxies)
     .filter(([, node]) => 'all' in node)
     .map(([name]) => name)

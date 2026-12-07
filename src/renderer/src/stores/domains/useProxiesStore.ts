@@ -10,6 +10,7 @@ export interface ProxiesStore {
   setDelays: React.Dispatch<React.SetStateAction<Record<string, number>>>
   updateDelays: (updates: Record<string, number>) => void
   selectProxyNode: (group: string, node: string) => Promise<boolean>
+  retainCatalog: () => () => void
 }
 
 export function useProxiesStore(
@@ -22,12 +23,23 @@ export function useProxiesStore(
   const { perform, coreStatus, statusRevision, actionInProgress, reportError, dataRevision } = coord
   const [proxies, setProxies] = useState<Record<string, ProxyNode>>({})
   const [delays, setDelays] = useState<Record<string, number>>({})
+  const [catalogReaders, setCatalogReaders] = useState(0)
+  const retainCatalog = useCallback(() => {
+    setCatalogReaders(count => count + 1)
+    return () => setCatalogReaders(count => count - 1)
+  }, [])
+  const needsCatalog = coord.visible && (
+    catalogReaders > 0 || coord.activeTab === 'proxies' ||
+    (coord.activeTab === 'dashboard' && coreStatus === 'running' &&
+      !coord.settings.general.liteDashboard && coord.settings.kernel.mode !== 'direct')
+  )
 
   const updateDelays = useCallback((updates: Record<string, number>) => {
     setDelays((prev) => ({ ...prev, ...updates }))
   }, [])
 
   useEffect(() => {
+    setProxies({})
     setDelays({})
   }, [activeProfileId])
 
@@ -52,7 +64,7 @@ export function useProxiesStore(
   )
 
   useEffect(() => {
-    if (!window.api || coreStatus === 'starting' || busy || refreshing || loading) return
+    if (!needsCatalog || !window.api || coreStatus === 'starting' || busy || refreshing || loading) return
     return loadDataset(
       { statusRevision, actionInProgress, reportError },
       () => window.api.mihomo.getProxies(),
@@ -60,6 +72,7 @@ export function useProxiesStore(
     )
   }, [
     coreStatus,
+    needsCatalog,
     activeProfileId,
     busy,
     refreshing,
@@ -76,6 +89,7 @@ export function useProxiesStore(
     delays,
     setDelays,
     updateDelays,
-    selectProxyNode
-  }), [proxies, setProxies, delays, setDelays, updateDelays, selectProxyNode])
+    selectProxyNode,
+    retainCatalog
+  }), [proxies, setProxies, delays, setDelays, updateDelays, selectProxyNode, retainCatalog])
 }

@@ -261,7 +261,7 @@ async function run() {
   assert.equal(view.coreStatus, 'running')
   assert.equal(view.sessionStartedAt, 20000, 'a new core session uses its new backend timestamp')
   assert.equal(baseCalls, beforeStart + 1, 'start event and completed action produce one refresh')
-  assert.equal(proxyCalls, beforeProxies + 1, 'core datasets load once after the action')
+  assert.equal(proxyCalls, beforeProxies, 'core actions while hidden do not load the proxy catalog')
   assert.equal(connectionsCalls, 2, 'starting while hidden does not resume polling')
   document.visibilityState = 'visible'
   listeners.get('visibilitychange')()
@@ -292,6 +292,16 @@ async function run() {
   view.setActiveTab('profiles')
   await flush()
   assert.equal(view.logs.app.length + view.logs.mihomo.length, 0, 'leaving logs releases the displayed arrays')
+  const beforeIdleCatalog = proxyCalls
+  await view.refreshAll()
+  assert.equal(proxyCalls, beforeIdleCatalog, 'a workspace refresh on an unrelated page skips the proxy catalog')
+  const releaseCatalog = view.retainCatalog()
+  await flush()
+  assert.equal(proxyCalls, beforeIdleCatalog + 1, 'opening a rule dialog requests the catalog on demand')
+  releaseCatalog()
+  await flush()
+  await view.refreshAll()
+  assert.equal(proxyCalls, beforeIdleCatalog + 1, 'closing the dialog stops catalog refreshes')
   logHistory.push({ type: 'info', payload: 'recorded without the renderer', time: 'now', source: 'mihomo' })
   view.setActiveTab('logs')
   await flush()
@@ -336,6 +346,10 @@ async function run() {
   assert.equal(view.connections.downloadTotal, 0, 'unexpected core exit releases connections')
   assert.equal(view.subscriptionTraffic.runtimeDeltaBytes, 200, 'unexpected core exit preserves subscription usage')
   assert.equal([...timers].filter(t => t.ms === 2000).length, 0, 'unexpected core exit stops polling')
+  const beforeOfflineCatalog = proxyCalls
+  view.setActiveTab('proxies')
+  await flush()
+  assert.equal(proxyCalls, beforeOfflineCatalog + 1, 'the proxies page loads its offline catalog even with the core stopped')
   console.log('PASS renderer store: progressive loading, independent retry, single snapshot owner, buffered logs, relevant traffic, visibility pause, stale result protection')
 }
 
