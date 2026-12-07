@@ -62,8 +62,12 @@ async function verifyPolling() {
     react: { useEffect: effect => effects.push(effect), useCallback: callback => callback, useRef: current => ({ current }) }
   })
   const requests = []
+  const scopes = []
   const snapshot = { connections: [], uploadTotal: 0, downloadTotal: 0 }
-  global.window = { api: { mihomo: { getConnections: () => new Promise(resolve => requests.push(resolve)) } } }
+  global.window = { api: { mihomo: { getConnections: scope => new Promise(resolve => {
+    scopes.push(scope)
+    requests.push(resolve)
+  }) } } }
   const timers = new Set()
   const { setTimeout, clearTimeout } = global
   global.setTimeout = callback => { timers.add(callback); return callback }
@@ -90,6 +94,18 @@ async function verifyPolling() {
     assert.equal(timers.size, 1)
     cleanup.forEach(dispose => dispose())
     assert.equal(timers.size, 0, 'leaving the page cancels the only poll timer')
+    assert.deepEqual(scopes, [undefined, undefined], 'connection list always requests full data')
+    effects.length = 0
+    useConnectionsSync({
+      coreStatus: 'running', visible: true, activeTab: 'dashboard', dataRevision: 0,
+      statusRevision: { current: 0 }, actionInProgress: { current: false },
+      settings: { general: { liteDashboard: true }, kernel: { mode: 'rule' } }
+    }, false, false, false)
+    const disposeDashboard = effects.map(effect => effect()).filter(Boolean)
+    assert.equal(scopes.at(-1), 'summary', 'lite dashboard requests only the accounting summary')
+    requests.at(-1)(snapshot)
+    await settle()
+    disposeDashboard.forEach(dispose => dispose())
   } finally {
     Object.assign(global, { setTimeout, clearTimeout })
     delete global.window

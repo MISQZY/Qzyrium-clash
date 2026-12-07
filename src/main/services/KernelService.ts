@@ -109,8 +109,15 @@ export class KernelService implements BaseService {
   private startupRunning?: boolean
   private trafficAccounting: TrafficAccounting
   private subscriptionTraffic = new SubscriptionTrafficAccounting()
+  private connectionSample?: { request: Promise<ConnectionsSnapshot>; expiry?: ReturnType<typeof setTimeout> }
+
+  private clearConnectionSample(): void {
+    clearTimeout(this.connectionSample?.expiry)
+    this.connectionSample = undefined
+  }
 
   private resetDirectTraffic(): void {
+    this.clearConnectionSample()
     this.trafficAccounting?.reset?.()
   }
 
@@ -155,7 +162,7 @@ export class KernelService implements BaseService {
       geoIp: this.geoIp,
       status: () => this.getStatus(),
       settings: () => this.settingService.getSettings(),
-      connections: () => this.getConnections(),
+      connections: () => this.getConnectionSnapshot(true),
       proxies: () => this.getProxies(),
       resolveHost: host => this.apiClient.resolveHost(host)
     })
@@ -172,6 +179,7 @@ export class KernelService implements BaseService {
       this.broadcaster?.(IPC_CHANNELS.EVENT_CORE_FAILURE, failure)
     })
     this.processManager.on('state-change', (state: CoreState) => {
+      this.clearConnectionSample()
       if (state === 'starting' || state === 'running') this.failure = null
       this.restartScheduler.onProcessStateChange(state)
       if (state === 'running' && !this.isIdleCoreRunning) this.sessionStartedAt = Date.now()
@@ -521,16 +529,44 @@ export class KernelService implements BaseService {
   testDelay(name: string, url?: string, timeout?: number): Promise<number> { return this.proxyGateway.testDelay(name, url, timeout) }
   getRules(scope?: 'summary'): Promise<MihomoRule[]> { return this.proxyGateway.getRules(scope) }
 
-  async getConnections(): Promise<ConnectionsSnapshot> {
+  async getConnections(scope?: 'summary'): Promise<ConnectionsSnapshot> {
+    const snapshot = await this.getConnectionSnapshot(false, scope !== 'summary')
+    return scope === 'summary' ? { ...snapshot, connections: [] } : snapshot
+  }
+
+  private async getConnectionSnapshot(preferRecent: boolean, retain = true): Promise<ConnectionsSnapshot> {
     if (this.getStatus() !== 'running') {
       return { downloadTotal: 0, uploadTotal: 0, connections: [],
         subscriptionTraffic: this.subscriptionTraffic.get(this.profileService.getActiveProfile()) }
     }
-    const snapshot = this.trafficAccounting.sample(await this.apiClient.getConnections())
-    return {
-      ...snapshot,
-      subscriptionTraffic: this.subscriptionTraffic.sample(this.profileService.getActiveProfile(),
-        (snapshot.vpnDownloadTotal ?? 0) + (snapshot.vpnUploadTotal ?? 0))
+    const existing = this.connectionSample
+    // The globe can reuse a recent full sample. Interactive polls always request fresh data.
+    if (existing && (preferRecent || !existing.expiry)) return existing.request
+    this.clearConnectionSample()
+
+    const sample: NonNullable<KernelService['connectionSample']> = { request: this.apiClient.getConnections().then(raw => {
+      if (this.connectionSample !== sample) throw new Error('Connection sample was invalidated')
+      const snapshot = this.trafficAccounting.sample(raw)
+      return {
+        ...snapshot,
+        subscriptionTraffic: this.subscriptionTraffic.sample(this.profileService.getActiveProfile(),
+          (snapshot.vpnDownloadTotal ?? 0) + (snapshot.vpnUploadTotal ?? 0))
+      }
+    }) }
+    this.connectionSample = sample
+    try {
+      const snapshot = await sample.request
+      if (this.connectionSample !== sample) return snapshot
+      if (retain) {
+        sample.expiry = setTimeout(() => this.clearConnectionSample(), 2000)
+        sample.expiry.unref()
+      } else {
+        this.clearConnectionSample()
+      }
+      return snapshot
+    } catch (error) {
+      if (this.connectionSample === sample) this.clearConnectionSample()
+      throw error
     }
   }
 
@@ -544,9 +580,11 @@ export class KernelService implements BaseService {
 
   async closeConnection(id: string): Promise<void> {
     await this.apiClient.closeConnection(id)
+    this.clearConnectionSample()
   }
 
   async closeAllConnections(): Promise<void> {
     await this.apiClient.closeAllConnections()
+    this.clearConnectionSample()
   }
 }

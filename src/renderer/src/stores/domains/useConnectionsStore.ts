@@ -38,6 +38,8 @@ export function useConnectionsSync(
 ): ConnectionsStoreState {
   const connectionRequest = useRef<Promise<ConnectionsSnapshot> | null>(null)
   const pollNowRef = useRef<(() => void) | null>(null)
+  const summaryOnly = coord.activeTab === 'dashboard' &&
+    (coord.settings.general.liteDashboard || coord.settings.kernel.mode === 'direct')
 
   const refreshConnections = useCallback(() => {
     pollNowRef.current?.()
@@ -84,7 +86,7 @@ export function useConnectionsSync(
           await connectionRequest.current.catch(() => {})
           if (disposed) return
         }
-        const request = window.api.mihomo.getConnections()
+        const request = window.api.mihomo.getConnections(summaryOnly ? 'summary' : undefined)
         connectionRequest.current = request
         let snapshot: ConnectionsSnapshot
         try {
@@ -138,6 +140,7 @@ export function useConnectionsSync(
     loading,
     coord.visible,
     coord.activeTab,
+    summaryOnly,
     coord.dataRevision,
     coord.settings.general.connectionInterval,
     coord.statusRevision,

@@ -14,7 +14,8 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/main/core/TrafficAcco
 const code = ts.transpileModule(fs.readFileSync('src/main/services/KernelService.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText
-vm.runInNewContext(code, { exports: exportsObject, require: name => name.endsWith('/TrafficAccounting') ? accounting : {} })
+vm.runInNewContext(code, { exports: exportsObject, setTimeout, clearTimeout,
+  require: name => name.endsWith('/TrafficAccounting') ? accounting : {} })
 
 async function verify() {
   const kernel = Object.create(exportsObject.KernelService.prototype)
@@ -53,6 +54,24 @@ async function verify() {
   kernel.subscriptionTraffic.beginSession(profile)
   snapshot = { downloadTotal: 200, uploadTotal: 0, connections: [connection('quota', 200, 0, ['node', 'PROXY'])] }
   assert.equal((await kernel.getConnections()).subscriptionTraffic.runtimeDeltaBytes, 200)
+  let requests = 0
+  kernel.apiClient.getConnections = async () => { requests++; return snapshot }
+  const [full, summary] = await Promise.all([kernel.getConnections(), kernel.getConnections('summary')])
+  assert.equal(requests, 1, 'concurrent reads share the same accounting sample')
+  assert.equal(full.connections.length, 1)
+  assert.equal(summary.connections.length, 0)
+  assert.deepEqual(summary.subscriptionTraffic, full.subscriptionTraffic)
+  assert.equal(summary.vpnDownloadTotal, full.vpnDownloadTotal)
+  assert.equal(await kernel.getConnectionSnapshot(true), full, 'the globe can reuse a recent full sample')
+  assert.equal(requests, 1)
+  await kernel.getConnections('summary')
+  assert.equal(requests, 2, 'regular polling samples fresh data')
+  await assert.rejects(async () => {
+    kernel.apiClient.getConnections = async () => { throw new Error('Temporary error') }
+    await kernel.getConnections()
+  }, /Temporary error/)
+  kernel.apiClient.getConnections = async () => snapshot
+  assert.equal((await kernel.getConnectionSnapshot(true)).connections.length, 1, 'failed reads are never reused')
   kernel.resetDirectTraffic()
   kernel.apiClient.getConnections = async () => { throw new Error('Stopped core must not be queried') }
   for (status of ['stopped', 'error', 'starting']) {

@@ -177,7 +177,7 @@ export interface IElectronApi {
     testDelay: (name: string, url?: string, timeout?: number) => Promise<number>
     checkServices: (name: string, targets?: ServiceCheckTarget[]) => Promise<ServiceCheckResult[]>
     getRules: (scope?: 'summary') => Promise<MihomoRule[]>
-    getConnections: () => Promise<ConnectionsSnapshot>
+    getConnections: (scope?: 'summary') => Promise<ConnectionsSnapshot>
     getGlobeLocations: () => Promise<GlobeLocations>
     closeConnection: (id: string) => Promise<void>
     closeAllConnections: () => Promise<void>

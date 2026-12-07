@@ -74,7 +74,7 @@ const api: IElectronApi = {
       ipcRenderer.invoke(IPC_CHANNELS.MIHOMO_TEST_DELAY, name, url, timeout),
     checkServices: (name, targets) => ipcRenderer.invoke(IPC_CHANNELS.MIHOMO_CHECK_SERVICES, name, targets),
     getRules: (scope) => ipcRenderer.invoke(IPC_CHANNELS.MIHOMO_GET_RULES, scope),
-    getConnections: () => ipcRenderer.invoke(IPC_CHANNELS.MIHOMO_GET_CONNECTIONS),
+    getConnections: (scope?: 'summary') => ipcRenderer.invoke(IPC_CHANNELS.MIHOMO_GET_CONNECTIONS, scope),
     getGlobeLocations: () => ipcRenderer.invoke(IPC_CHANNELS.MIHOMO_GET_GLOBE_LOCATIONS),
     closeConnection: (id) => ipcRenderer.invoke(IPC_CHANNELS.MIHOMO_CLOSE_CONNECTION, id),
     closeAllConnections: () => ipcRenderer.invoke(IPC_CHANNELS.MIHOMO_CLOSE_ALL_CONNECTIONS)

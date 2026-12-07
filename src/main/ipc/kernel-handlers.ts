@@ -92,8 +92,8 @@ export function registerKernelHandlers(
     return await services.kernelService.getRules(scope)
   })
 
-  handle(IPC_CHANNELS.MIHOMO_GET_CONNECTIONS, async () => {
-    return await services.kernelService.getConnections()
+  handle(IPC_CHANNELS.MIHOMO_GET_CONNECTIONS, async (_, scope?: 'summary') => {
+    return await services.kernelService.getConnections(scope)
   })
 
   handle(IPC_CHANNELS.MIHOMO_GET_GLOBE_LOCATIONS, () => services.kernelService.getGlobeLocations())
