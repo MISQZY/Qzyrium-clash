@@ -3,7 +3,8 @@ import { Globe } from 'lucide-react'
 import { canCheckProxyServices } from '@shared/service-check'
 import type { ProxyNode } from '@shared/mihomo'
 import { useTranslations } from '../../i18n'
-import { sortProxyNodes, type ProxySortMode } from '../../lib/proxies'
+import { createProxyLatencySorter, type ProxySortMode } from '../../lib/proxies'
+import { compareNames } from '../../lib/name-collator'
 import { cn } from '../../lib/utils'
 import { NodeIcon } from '../ProxyIcons'
 import { EmojiText } from '../EmojiText'
@@ -32,27 +33,27 @@ export const ProxyGroupNodes = memo(function ProxyGroupNodes({ ref, groupName, n
   protocolsHidden?: boolean
 }) {
   const t = useTranslations('proxies')
-  // Default/name ordering does not depend on latency unless availability is filtered.
-  const sortingDelays = sortMode === 'latency' || onlyAvailable ? delays : EMPTY_DELAYS
+  const matchingNodes = useMemo(() => {
+    if (!trimmedQuery || groupName.toLowerCase().includes(trimmedQuery)) return nodes
+    return nodes.filter(name => name.toLowerCase().includes(trimmedQuery))
+  }, [nodes, groupName, trimmedQuery])
+  const nameOrder = useMemo(
+    () => sortMode === 'name' ? [...matchingNodes].sort(compareNames) : matchingNodes,
+    [matchingNodes, sortMode]
+  )
+  const sortByLatency = useMemo(
+    () => sortMode === 'latency' ? createProxyLatencySorter(matchingNodes, proxies) : undefined,
+    [matchingNodes, proxies, sortMode]
+  )
+  const sortingDelays = sortByLatency || onlyAvailable ? delays : EMPTY_DELAYS
   const sortedNodes = useMemo(() => {
-    const matchingNodes = nodes.filter((n) => {
-      if (
-        trimmedQuery &&
-        !n.toLowerCase().includes(trimmedQuery) &&
-        !groupName.toLowerCase().includes(trimmedQuery)
-      ) {
-        return false
-      }
-      if (onlyAvailable) {
-        const nodeData = proxies[n]
-        const delay = sortingDelays[n] ?? nodeData?.history?.[nodeData?.history?.length - 1]?.delay
-        return delay !== undefined && delay > 0
-      }
-      return true
+    const ordered = sortByLatency ? sortByLatency(sortingDelays) : nameOrder
+    if (!onlyAvailable) return ordered
+    return ordered.filter(name => {
+      const delay = sortingDelays[name] ?? proxies[name]?.history?.at(-1)?.delay
+      return delay !== undefined && delay > 0
     })
-
-    return sortProxyNodes(matchingNodes, sortMode, proxies, sortingDelays)
-  }, [nodes, trimmedQuery, groupName, onlyAvailable, proxies, sortMode, sortingDelays])
+  }, [nameOrder, sortByLatency, onlyAvailable, proxies, sortingDelays])
 
   const renderItem = useCallback((nodeName: string) => {
     return <ProxyNodeCard nodeName={nodeName} nodeData={proxies[nodeName]}

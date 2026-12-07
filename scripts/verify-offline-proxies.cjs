@@ -85,7 +85,7 @@ async function run() {
   await pendingTest
   assert.equal(cancelledCalls, 1, 'cancellation stops queued requests')
   assert.equal(lateUpdates, 0, 'late IPC results cannot update the new screen')
-  const { visibleProxyGroups, sortProxyNodes } = load('src/renderer/src/lib/proxies.ts')
+  const { visibleProxyGroups, createProxyLatencySorter } = load('src/renderer/src/lib/proxies.ts')
   const ordered = {
     Alpha: { name: 'Alpha', type: 'Selector', all: ['Zulu'] },
     Zulu: { name: 'Zulu', type: 'Selector', all: ['Alpha'] },
@@ -102,7 +102,16 @@ async function run() {
     'proxy-groups': [{ name: 'g', type: 'select', 'include-all-proxies': true, filter: '(?i)paris' }] }, root)
   assert.deepEqual(insensitive.g.all, ['PARIS'], 'bounded filtering preserves case-insensitive subscription patterns')
   const nodeOrder = ['failed', 'untested', 'fast', 'slow']
-  assert.deepEqual(sortProxyNodes(nodeOrder, 'latency', {}, { failed: -1, fast: 20, slow: 600 }), ['fast', 'slow', 'untested', 'failed'])
+  const sortLatencies = createProxyLatencySorter(nodeOrder, { slow: { history: [{ delay: 600 }] } })
+  const firstSort = sortLatencies({ failed: -1, fast: 20 })
+  assert.deepEqual(firstSort, ['fast', 'slow', 'untested', 'failed'])
+  assert.equal(sortLatencies({ failed: 0, fast: 20, unrelated: 99 }), firstSort, 'equivalent or unrelated results preserve list identity')
+  assert.deepEqual(sortLatencies({ failed: 30, fast: 0, slow: 25 }), ['slow', 'failed', 'untested', 'fast'])
+  assert.deepEqual(sortLatencies({ failed: -1, fast: 20 }), firstSort, 'removing an override restores historical latency')
+  assert.deepEqual(firstSort, ['fast', 'slow', 'untested', 'failed'], 'incremental updates never mutate previous lists')
+  const sortEqualNames = createProxyLatencySorter(['n2', 'N2'], {})
+  assert.deepEqual(sortEqualNames({ N2: 10 }), ['N2', 'n2'])
+  assert.deepEqual(sortEqualNames({ N2: 10, n2: 10 }), ['n2', 'N2'], 'exact ties preserve original order across batches')
   assert.deepEqual(nodeOrder, ['failed', 'untested', 'fast', 'slow'], 'sorting never mutates provider order')
   const config = structuredClone(load('src/shared/app-config.ts').DEFAULT_APP_CONFIG)
   config.general.autoConnect = false
