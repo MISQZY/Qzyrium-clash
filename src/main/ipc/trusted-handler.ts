@@ -5,6 +5,7 @@ interface RendererSource {
   getMainWindow(): BrowserWindow | null
   getTrayWindow?: () => BrowserWindow | null
   getRendererUrl(): string
+  getTrayWindowUrl?: () => string
 }
 
 function sameDocument(actual: string, expected: string): boolean {
@@ -23,14 +24,17 @@ export function createTrustedRegistrar(ipc: Pick<IpcMain, 'handle'>, source: Ren
   return function handle<Args extends unknown[], Result>(channel: string,
     callback: (event: IpcMainInvokeEvent, ...args: Args) => Result) {
     ipc.handle(channel, (event, ...args: Args) => {
-      const candidates = [source.getMainWindow(), source.getTrayWindow?.() ?? null]
+      const mainWindow = source.getMainWindow()
+      const candidates = [mainWindow, source.getTrayWindow?.() ?? null]
       const win = candidates.find((candidate) =>
         candidate && !candidate.isDestroyed() && !candidate.webContents.isDestroyed() &&
         event.sender === candidate.webContents
       )
-      if (!win || !event.senderFrame ||
-        event.senderFrame !== win.webContents.mainFrame ||
-        !sameDocument(event.senderFrame.url, source.getRendererUrl())) {
+      if (!win || !event.senderFrame || event.senderFrame !== win.webContents.mainFrame) {
+        throw new Error('Untrusted IPC sender')
+      }
+      const expectedUrl = win === mainWindow ? source.getRendererUrl() : source.getTrayWindowUrl?.()
+      if (!expectedUrl || !sameDocument(event.senderFrame.url, expectedUrl)) {
         throw new Error('Untrusted IPC sender')
       }
       validateIpcArguments(channel, args)

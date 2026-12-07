@@ -17,6 +17,8 @@ import { attachWindowSecurityGuards } from '../utils/window-security'
 import { getTrayPopupBounds, trayPopupShape } from '../utils/tray-popup-position'
 import type { LogEntry } from '@shared/types'
 
+const trayEntryPath = path.resolve(__dirname, '../renderer/tray.html')
+
 export class WindowService implements BaseService {
   private logBatcher = new LogBatcher(entries => this.send(IPC_CHANNELS.EVENT_LOG, entries))
   private imports = new ProfileImportQueue(request => this.broadcast(IPC_CHANNELS.EVENT_IMPORT_PROFILE, request))
@@ -392,11 +394,10 @@ export class WindowService implements BaseService {
     this.mainWindow.focus()
   }
 
-  private getTrayWindowUrl(): string {
-    const base = this.getRendererUrl()
-    const url = new URL(base)
-    url.searchParams.set('window', 'tray')
-    return url.toString()
+  getTrayWindowUrl(): string {
+    return !app.isPackaged && process.env.ELECTRON_RENDERER_URL
+      ? new URL('tray.html', process.env.ELECTRON_RENDERER_URL).href
+      : pathToFileURL(trayEntryPath).href
   }
 
   private getTrayWindowBounds(trayBounds: Rectangle): Rectangle {
@@ -487,7 +488,7 @@ export class WindowService implements BaseService {
       win.on('move', applyShape)
     }
     watchWindowScale(win)
-    attachWindowSecurityGuards(win, path.resolve(__dirname, '../renderer/index.html'))
+    attachWindowSecurityGuards(win, trayEntryPath)
 
     win.once('ready-to-show', () => {
       this.trayWindowReady = true
@@ -507,7 +508,7 @@ export class WindowService implements BaseService {
       if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
         await win.loadURL(this.getTrayWindowUrl())
       } else {
-        await win.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { window: 'tray' } })
+        await win.loadFile(trayEntryPath)
       }
     } catch (error) {
       if (!win.isDestroyed()) {

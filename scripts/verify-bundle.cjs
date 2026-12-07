@@ -29,20 +29,30 @@ assert.ok(!javascript.includes('3.4.15'), 'Vulnerable DOMPurify copy must not be
 assert.ok(!javascript.includes('MonacoEnvironment'), 'Monaco editor must be replaced by CodeMirror 6')
 // Follow static imports from the HTML entry. Lazy editor code must not become a
 // startup dependency through a vendor chunk (e.g. a broad "react" match).
-const html = fs.readFileSync(path.resolve('out/renderer/index.html'), 'utf8')
-const startup = new Set()
-function visit(filename) {
-  if (startup.has(filename)) return
-  startup.add(filename)
-  const code = fs.readFileSync(filename, 'utf8')
-  for (const match of code.matchAll(/\bimport\s*(?:[^"'();]*?\bfrom\s*)?["']([^"']+)["']/g)) {
-    if (match[1].startsWith('.')) visit(path.resolve(path.dirname(filename), match[1]))
+function readStartupScripts(entry) {
+  const html = fs.readFileSync(path.resolve('out/renderer', entry), 'utf8')
+  const startup = new Map()
+  function visit(filename) {
+    if (startup.has(filename)) return
+    const code = fs.readFileSync(filename, 'utf8')
+    startup.set(filename, code)
+    for (const match of code.matchAll(/\bimport\s*(?:[^"'();]*?\bfrom\s*)?["']([^"']+)["']/g)) {
+      if (match[1].startsWith('.')) visit(path.resolve(path.dirname(filename), match[1]))
+    }
   }
+  for (const match of html.matchAll(/(?:src|href)="([^" ]+\.js)"/g)) {
+    visit(path.resolve('out/renderer', match[1].replace(/^\//, '')))
+  }
+  assert.ok(startup.size > 0, `${entry} must reference JavaScript`)
+  return startup
 }
-for (const match of html.matchAll(/(?:src|href)="([^" ]+\.js)"/g)) {
-  visit(path.resolve('out/renderer', match[1].replace(/^\//, '')))
+const workspace = readStartupScripts('index.html')
+const tray = readStartupScripts('tray.html')
+for (const startup of [workspace, tray]) {
+  assert.ok([...startup.keys()].every(file => !/codemirror|YamlEditor|ProfileFileEditorDialog/i.test(path.basename(file))), 'editors must remain outside the static startup dependency graph')
+  assert.ok([...startup.values()].every(code => !code.includes('cm-editor')), 'CodeMirror view implementation must not be bundled inside startup vendor chunks')
 }
-assert.ok(startup.size > 0, 'production HTML must reference JavaScript')
-assert.ok([...startup].every(file => !/codemirror|YamlEditor|ProfileFileEditorDialog/i.test(path.basename(file))), 'editors must remain outside the static startup dependency graph')
-assert.ok([...startup].every(file => !fs.readFileSync(file, 'utf8').includes('cm-editor')), 'CodeMirror view implementation must not be bundled inside startup vendor chunks')
-console.log('PASS: bundled elevation guard and verified lightweight CodeMirror 6 renderer bundle')
+assert.ok([...workspace.values()].some(code => code.includes('app-shell')), 'the workspace entry mounts the app shell')
+assert.ok([...tray.values()].every(code => !code.includes('app-shell')), 'the tray entry does not load the workspace')
+assert.ok([...tray.values()].some(code => code.includes('trayRendererReady')), 'the tray entry mounts its popup')
+console.log('PASS: bundled elevation guard, lazy editors and isolated tray entry')

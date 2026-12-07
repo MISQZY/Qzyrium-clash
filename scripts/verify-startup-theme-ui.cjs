@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
     GLOBAL: { type: 'Selector', now: 'Primary', all: ['Primary', 'Secondary'] }
   })
   for (const [channel, handler] of Object.entries({
-    'app:get-boot-snapshot': event => event.senderFrame.url.includes('?window=tray') ? traySnapshot() : pending(),
+    'app:get-boot-snapshot': event => new URL(event.senderFrame.url).pathname.endsWith('/tray.html') ? traySnapshot() : pending(),
     'app:get-settings': pending, 'theme:get-custom-themes': pending,
     'kernel:get-status': () => 'stopped', 'kernel:get-session-started-at': () => null,
     'kernel:get-rule-warning': () => null,
@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
       webPreferences: { ...webPreferences, backgroundThrottling: false } })
     const trayEval = code => tray.webContents.executeJavaScript(code)
     try {
-      await tray.loadFile(path.resolve(__dirname, '../out/renderer/index.html'), { query: { window: 'tray' } })
+      await tray.loadFile(path.resolve(__dirname, '../out/renderer/tray.html'))
       for (let attempt = 0; !resolveSnapshot && attempt < 100; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 50))
       }

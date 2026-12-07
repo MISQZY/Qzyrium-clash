@@ -42,6 +42,10 @@ export default defineConfig({
       minify: 'esbuild',
       chunkSizeWarningLimit: 1000,
       rollupOptions: {
+        input: {
+          index: resolve('src/renderer/index.html'),
+          tray: resolve('src/renderer/tray.html')
+        },
         output: {
           manualChunks(id) {
             const moduleId = id.replace(/\\/g, '/')

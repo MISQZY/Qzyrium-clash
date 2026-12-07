@@ -4,11 +4,15 @@ const { loadTypeScript: load } = require('./fixtures/typescript.cjs')
 
 function verifyTrustedRegistration() {
   const fixture = createIpcFixture()
+  const tray = createIpcFixture()
+  const trayUrl = 'file:///fixture/renderer/tray.html'
+  tray.event.senderFrame.url = trayUrl
   const callbacks = new Map()
   let currentWindow = fixture.windowService.getMainWindow(), calls = 0
   const { createTrustedRegistrar } = load('src/main/ipc/trusted-handler.ts')
   const handle = createTrustedRegistrar({ handle: (channel, callback) => callbacks.set(channel, callback) }, {
-    getMainWindow: () => currentWindow, getRendererUrl: fixture.windowService.getRendererUrl
+    getMainWindow: () => currentWindow, getRendererUrl: fixture.windowService.getRendererUrl,
+    getTrayWindow: tray.windowService.getMainWindow, getTrayWindowUrl: () => trayUrl
   })
   handle('app:copy-to-clipboard', (_event, value) => { calls++; return value })
   const invoke = event => callbacks.get('app:copy-to-clipboard')(event, '123')
@@ -44,6 +48,11 @@ function verifyTrustedRegistration() {
   assert.throws(() => callbacks.get('app:copy-to-clipboard')(replacement.event, { secret: 'never-log-me' }),
     error => /Invalid IPC arguments/.test(error.message) && !error.message.includes('never-log-me'))
   assert.equal(calls, 3, 'invalid arguments from a trusted sender do not execute the command')
+  assert.equal(invoke(tray.event), '123', 'the tray can invoke IPC from its dedicated document')
+  tray.event.senderFrame.url = original
+  assert.throws(() => invoke(tray.event), /Untrusted IPC sender/)
+  replacement.event.senderFrame.url = trayUrl
+  assert.throws(() => invoke(replacement.event), /Untrusted IPC sender/)
 }
 
 function verifyAllChannelsProtected() {

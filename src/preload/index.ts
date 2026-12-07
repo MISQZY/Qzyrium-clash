@@ -31,7 +31,7 @@ if (appearance) {
     root.lang = palette.language
     root.style.colorScheme = palette.theme.mode
     for (const [key, value] of Object.entries(palette.theme.colors)) root.style.setProperty(key, value)
-    const isTrayPopup = new URLSearchParams(location.search).get('window') === 'tray'
+    const isTrayPopup = location.pathname.endsWith('/tray.html')
     root.style.backgroundColor = isTrayPopup ? 'transparent' : 'var(--background)'
     root.style.color = 'var(--foreground)'
     return true
