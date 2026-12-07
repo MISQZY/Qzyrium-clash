@@ -1,5 +1,6 @@
 import { createProxyGroupComparator, isProxyGroup, NON_PROXY_TYPES, type ProxyNode, type MihomoRule } from '@shared/mihomo'
 import type { TunnelMode } from '@shared/types'
+import { compareNames } from './name-collator'
 
 export type ProxySortMode = 'default' | 'latency' | 'name'
 
@@ -89,7 +90,7 @@ export function createProxyLatencyComparator(
     const wa = getWeight(da)
     const wb = getWeight(db)
     if (wa !== wb) return wa - wb
-    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+    return compareNames(a, b)
   }
 }
 
@@ -98,7 +99,7 @@ export function sortProxyNodes(nodes: string[], sortMode: ProxySortMode, proxies
       const copy = [...nodes]
 
       if (sortMode === 'name') {
-        return copy.sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+        return copy.sort(compareNames)
       }
 
       if (sortMode === 'latency') {

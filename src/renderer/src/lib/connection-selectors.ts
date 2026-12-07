@@ -1,5 +1,6 @@
 import type { ConnectionItem } from '@shared/mihomo'
-import { extractProcessName, type ProcessGroup } from './connections'
+import { extractProcessName, getProcessDisplayName, type ProcessGroup } from './connections'
+import { compareNames } from './name-collator'
 
 export type ConnectionProtocol = 'all' | 'tcp' | 'udp'
 export type ConnectionSort = 'traffic' | 'time' | 'process'
@@ -32,20 +33,7 @@ export function createProcessGroupComparator(
 ): (a: ProcessGroup, b: ProcessGroup) => number {
   if (sort === 'traffic') return (a, b) => b.totalDownload + b.totalUpload - (a.totalDownload + a.totalUpload)
   if (sort === 'time') return (a, b) => b.latestStart - a.latestStart
-  return (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
-}
-
-export function createConnectionComparator(
-  sort: ConnectionSort,
-  systemLabel: string
-): (a: ConnectionItem, b: ConnectionItem) => number {
-  if (sort === 'traffic') return (a, b) => b.download + b.upload - (a.download + a.upload)
-  if (sort === 'time') return (a, b) => (b.start > a.start ? 1 : b.start < a.start ? -1 : 0)
-  return (a, b) => {
-    const nameA = extractProcessName(a.metadata.processPath) || a.metadata.process || systemLabel
-    const nameB = extractProcessName(b.metadata.processPath) || b.metadata.process || systemLabel
-    return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' })
-  }
+  return (a, b) => compareNames(a.name, b.name)
 }
 
 function normalizeProcessKey(rawPath: string): string {
@@ -93,5 +81,10 @@ export function groupConnections(items: readonly ConnectionItem[], sort: Connect
 }
 
 export function sortConnections(items: readonly ConnectionItem[], sort: ConnectionSort, systemLabel: string): ConnectionItem[] {
-  return [...items].sort(createConnectionComparator(sort, systemLabel))
+  if (sort === 'traffic') return [...items].sort((a, b) => b.download + b.upload - (a.download + a.upload))
+  if (sort === 'time') return [...items].sort((a, b) => (b.start > a.start ? 1 : b.start < a.start ? -1 : 0))
+  return items
+    .map(item => ({ item, name: getProcessDisplayName(item.metadata.processPath, item.metadata.process, systemLabel) }))
+    .sort((a, b) => compareNames(a.name, b.name))
+    .map(({ item }) => item)
 }
