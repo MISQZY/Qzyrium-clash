@@ -133,6 +133,20 @@ async function main() {
   assert.deepEqual(chainRoutesResult[1].from, [a.longitude, a.latitude])
   assert.deepEqual(chainRoutesResult[1].to, [locB.longitude, locB.latitude])
   assert.equal(chainRoutesResult[0].chainId, chainRoutesResult[1].chainId)
+  const activeChain = connectionRoutes(chainLocated, {}, {}, { connections: [
+    { chains: ['entry-node'], rule: 'First' },
+    { chains: ['exit-node', 'entry-node', 'exit-node'], rule: 'Second' },
+    { chains: ['unrelated'], rule: 'Ignored' },
+    { chains: ['exit-node'], rule: 'Third' }
+  ] })
+  assert.deepEqual(activeChain.map(route => route.connectionCount), [3, 3], 'matching multiple hops does not count a connection twice')
+  assert.deepEqual(activeChain.map(route => route.rule), ['First, Second (+1)', 'First, Second (+1)'], 'chain labels keep snapshot order')
+  const proxyGroups = {
+    GLOBAL: { all: ['fixture'] },
+    First: { now: 'fixture', all: ['fixture', 'fixture'] },
+    Second: { all: ['fixture'] }
+  }
+  assert.equal(connectionRoutes(located, proxyGroups, {})[0].selector, 'First, Second', 'parent labels keep group order without duplicates or GLOBAL')
   assert.equal(chainRoutesResult[0].chainLabel, 'entry-node → exit-node')
 
   const chainCandidates = helpers.globeCandidates(

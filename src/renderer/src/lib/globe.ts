@@ -1,7 +1,7 @@
 import type { CustomLocalizationPack } from '@shared/custom-localization'
 import { translate, type Locale } from '../i18n/catalogs'
-import { BUILTIN_PROXY_NAMES, type ProxyNode, type ConnectionsSnapshot, type MihomoRule } from '@shared/mihomo'
-import type { GlobeLocations } from '@shared/geo'
+import { BUILTIN_PROXY_NAMES, isProxyGroup, type ConnectionItem, type ProxyNode, type ConnectionsSnapshot, type MihomoRule } from '@shared/mihomo'
+import type { GeoRoute, GlobeLocations } from '@shared/geo'
 
 export type Coordinate = [longitude: number, latitude: number]
 
@@ -114,6 +114,52 @@ export function localizeCountry(country?: string, code?: string, locale: string 
   return country || ''
 }
 
+export function indexProxyParents(proxies: Record<string, ProxyNode>): Map<string, string[]> {
+  const parentsByNode = new Map<string, string[]>()
+  const addParent = (node: string, parent: string) => {
+    const parents = parentsByNode.get(node)
+    if (!parents) parentsByNode.set(node, [parent])
+    else if (parents.at(-1) !== parent) parents.push(parent)
+  }
+  for (const name of Object.keys(proxies)) {
+    if (name === 'GLOBAL') continue
+    const proxy = proxies[name]
+    if (proxy.now !== undefined) addParent(proxy.now, name)
+    if (isProxyGroup(proxy)) {
+      for (const node of proxy.all) addParent(node, name)
+    }
+  }
+  return parentsByNode
+}
+
+function indexRouteConnections(connections: readonly ConnectionItem[]): Map<string, number[]> {
+  const connectionsByNode = new Map<string, number[]>()
+  connections.forEach((connection, index) => {
+    if (!Array.isArray(connection.chains)) return
+    for (const node of connection.chains) {
+      const positions = connectionsByNode.get(node)
+      if (!positions) connectionsByNode.set(node, [index])
+      else if (positions.at(-1) !== index) positions.push(index)
+    }
+  })
+  return connectionsByNode
+}
+
+function matchingRouteConnections(
+  connectionsByNode: Map<string, number[]>,
+  node: string,
+  chain: GeoRoute['chain']
+): number[] {
+  if (!chain?.length) return connectionsByNode.get(node) ?? []
+
+  const matching = new Set<number>()
+  for (const name of new Set([node, ...chain.map(hop => hop.node)])) {
+    for (const index of connectionsByNode.get(name) ?? []) matching.add(index)
+  }
+  // Use snapshot order for the primary route and rule labels across multiple hops.
+  return [...matching].sort((a, b) => a - b)
+}
+
 export function connectionRoutes(
   locations: GlobeLocations,
   proxies: Record<string, ProxyNode>,
@@ -123,39 +169,36 @@ export function connectionRoutes(
   rules?: MihomoRule[],
   locale: Locale = 'ru',
   connecting?: boolean,
-  custom?: CustomLocalizationPack
+  custom?: CustomLocalizationPack,
+  proxyParents?: ReadonlyMap<string, readonly string[]>
 ): GlobeRoute[] {
   const origin = locations.origin
   if (connecting || !origin || !locations.routes || locations.routes.length === 0) return []
 
   const activeConnections = connections?.connections || []
+  const connectionsByNode = indexRouteConnections(activeConnections)
+  const parentsByNode = proxyParents ?? indexProxyParents(proxies)
+  const originCountry = localizeCountry(origin.country, origin.countryCode, custom?.locale ?? locale)
+  const fromLabel = [origin.city, originCountry || origin.country].filter(Boolean).join(', ') || translate(locale, 'dashboard', 'yourDevice', {}, custom)
 
   const routes: GlobeRoute[] = []
 
   locations.routes.forEach(({ node, location, chain }, index) => {
+    const matching = matchingRouteConnections(connectionsByNode, node, chain)
+    if (connections?.connections !== undefined && matching.length === 0) return
+
     const delay = delays[node] ?? proxies[node]?.history.at(-1)?.delay
     const color = ROUTE_COLORS[index % ROUTE_COLORS.length]
 
     const country = localizeCountry(location.country, location.countryCode, custom?.locale ?? locale)
-    const originCountry = localizeCountry(origin.country, origin.countryCode, custom?.locale ?? locale)
 
     let selector: string | undefined
     let rule: string | undefined
-    const isNodeInChain = (c: { chains?: string[] }) =>
-      Array.isArray(c.chains) && (c.chains.includes(node) || c.chains.at(-1) === node || (chain !== undefined && chain.some((h) => c.chains?.includes(h.node))))
-
-    // 1. Find live connections routed through this node or chain
-    const matching = activeConnections.filter(isNodeInChain)
-    if (connections?.connections !== undefined && matching.length === 0) return
-
     const connectionCount = matching.length
-
-    const parentGroups = Object.entries(proxies).filter(
-      ([name, p]) => name !== 'GLOBAL' && (p.now === node || (Array.isArray((p as { all?: string[] }).all) && (p as { all?: string[] }).all?.includes(node)))
-    )
+    const parentGroups = parentsByNode.get(node) ?? []
 
     if (matching.length > 0) {
-      const primary = matching[0]
+      const primary = activeConnections[matching[0]]
       const nodeIndex = Array.isArray(primary.chains) ? primary.chains.indexOf(node) : -1
       let upstream: string[] = []
       if (nodeIndex > 0) {
@@ -166,11 +209,7 @@ export function connectionRoutes(
       if (upstream.length > 0) {
         selector = upstream.join(' → ')
       } else {
-        if (parentGroups.length > 0) {
-          selector = parentGroups[0][0]
-        } else if (mode === 'global') {
-          selector = 'GLOBAL'
-        }
+        selector = parentGroups[0] ?? (mode === 'global' ? 'GLOBAL' : undefined)
       }
       if (selector === node) selector = undefined
 
@@ -183,7 +222,10 @@ export function connectionRoutes(
       if (matching.length > 1) {
         const distinctRules = Array.from(
           new Set(
-            matching.map((c) => (c.rulePayload ? `${c.rule} (${c.rulePayload})` : c.rule || 'Match'))
+            matching.map(index => {
+              const { rule, rulePayload } = activeConnections[index]
+              return rulePayload ? `${rule} (${rulePayload})` : rule || 'Match'
+            })
           )
         )
         if (distinctRules.length > 1) {
@@ -192,17 +234,16 @@ export function connectionRoutes(
         }
       }
     } else {
-      // 2. Idle or default selected tunnel
       if (mode === 'global') {
         selector = 'GLOBAL'
         rule = translate(locale, 'dashboard', 'routeGlobal', {}, custom)
       } else {
         if (parentGroups.length > 0) {
-          selector = parentGroups.map(([name]) => name).join(', ')
+          selector = parentGroups.join(', ')
         }
 
         if (rules && rules.length > 0) {
-          const targetGroup = parentGroups[0]?.[0]
+          const targetGroup = parentGroups[0]
           const matchingRule = rules.find((r) => r.proxy === node || (targetGroup && r.proxy === targetGroup))
           if (matchingRule) {
             rule = matchingRule.payload ? `${matchingRule.type} (${matchingRule.payload})` : matchingRule.type
@@ -218,7 +259,6 @@ export function connectionRoutes(
         }
       }
     }
-    const fromLabel = [origin.city, originCountry || origin.country].filter(Boolean).join(', ') || (translate(locale, 'dashboard', 'yourDevice', {}, custom))
     const toLabel = [location.city, country || location.country].filter(Boolean).join(', ') || (translate(locale, 'dashboard', 'server', {}, custom))
 
     if (chain && chain.length >= 2) {

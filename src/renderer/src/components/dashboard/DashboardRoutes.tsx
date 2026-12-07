@@ -5,7 +5,7 @@ import type { ProfileItem } from '@shared/profile'
 import type { GlobeLocations } from '@shared/geo'
 import { useLocale, useTranslations } from '../../i18n'
 import { useConnections, useProxies, useRules } from '../../stores/useAppStore'
-import { connectionRoutes, type GlobeRoute } from '../../lib/globe'
+import { connectionRoutes, indexProxyParents, type GlobeRoute } from '../../lib/globe'
 import { GlobeLoadingPlaceholder } from '../globe/GlobeLoadingPlaceholder'
 
 const ConnectionGlobe = lazy(() => import('../ConnectionGlobe').then(module => ({ default: module.ConnectionGlobe })))
@@ -65,9 +65,10 @@ export function DashboardRoutesProvider({ running, connecting, settings, activeP
   }, [visible, liteMode, running, connecting, activeProfile?.id, activeProfile?.updatedAt, settings.kernel.mode, selectionKey])
 
   const shouldShowRoutes = !liteMode && running && settings.kernel.mode !== 'direct'
+  const proxyParents = useMemo(() => shouldShowRoutes ? indexProxyParents(proxies) : undefined, [shouldShowRoutes, proxies])
   const routes = useMemo(
-    () => shouldShowRoutes ? connectionRoutes(locations, proxies, delays, connections, settings.kernel.mode, rules, locale, undefined, selectedLocalization(settings.general)) : [],
-    [shouldShowRoutes, locations, proxies, delays, connections, settings.kernel.mode, rules, locale, settings.general]
+    () => shouldShowRoutes ? connectionRoutes(locations, proxies, delays, connections, settings.kernel.mode, rules, locale, undefined, selectedLocalization(settings.general), proxyParents) : [],
+    [shouldShowRoutes, locations, proxies, delays, connections, settings.kernel.mode, rules, locale, settings.general, proxyParents]
   )
 
   const routeNodes = useMemo(() => {
