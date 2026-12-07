@@ -6,13 +6,13 @@ import { useNavigation, useKernel, useSettings, useProfiles, useProxies,
   useConnections, useRules, useLogs, useRefreshAll } from '../stores/useAppStore'
 import type { SettingsSection } from '@shared/settings-config'
 import { DashboardPage } from './DashboardPage'
+import { NetworkSettingsPage } from './NetworkSettingsPage'
 
 const ProxiesPage = lazy(() => import('./ProxiesPage').then(module => ({ default: module.ProxiesPage })))
 const ProfilesPage = lazy(() => import('./ProfilesPage').then(module => ({ default: module.ProfilesPage })))
 const ConnectionsPage = lazy(() => import('./ConnectionsPage').then(module => ({ default: module.ConnectionsPage })))
 const LogsPage = lazy(() => import('./LogsPage').then(module => ({ default: module.LogsPage })))
 const RulesPage = lazy(() => import('./RulesPage').then(module => ({ default: module.RulesPage })))
-const NetworkSettingsPage = lazy(() => import('./NetworkSettingsPage').then(module => ({ default: module.NetworkSettingsPage })))
 const ProfileConfigPage = lazy(() => import('./ProfileConfigPage').then(module => ({ default: module.ProfileConfigPage })))
 
 interface ImportProps { importRequest: { url: string; name?: string } | null; onClearImportRequest: () => void }
