@@ -104,7 +104,15 @@ export function createHeaderReader(headers: Parameters<typeof subscriptionName>[
 
   const getBoolean = (...keys: string[]): boolean => {
     const raw = get(...keys)?.toLowerCase()
-    return raw === '1' || raw === 'true'
+    return raw === '1' || raw === 'true' || raw === 'yes'
+  }
+
+  const getOptionalBoolean = (...keys: string[]): boolean | undefined => {
+    const raw = get(...keys)?.toLowerCase()
+    if (raw === undefined) return undefined
+    if (raw === '1' || raw === 'true' || raw === 'yes') return true
+    if (raw === '0' || raw === 'false' || raw === 'no') return false
+    return undefined
   }
 
   const getInteger = (min: number, max: number, ...keys: string[]): number | undefined => {
@@ -116,7 +124,7 @@ export function createHeaderReader(headers: Parameters<typeof subscriptionName>[
     return undefined
   }
 
-  return { get, getBoolean, getInteger }
+  return { get, getBoolean, getOptionalBoolean, getInteger }
 }
 
 export function parseSubscriptionMetadata(headers: Parameters<typeof subscriptionName>[0], content: string) {
@@ -128,15 +136,18 @@ export function parseSubscriptionMetadata(headers: Parameters<typeof subscriptio
       ? ('required' as const)
       : undefined
 
+  const protocolsHiddenRaw = reader.getOptionalBoolean('protocols-hidden', 'profile-protocols-hidden', 'x-protocols-hidden')
+
   return {
     deviceStatus,
     serverInterval: hours ? hours * 60 : undefined,
     providerName: subscriptionName(headers, content),
     userInfo: parseUserInfo(reader.get('subscription-userinfo')),
-    profileLogo: parseProfileLogo(reader.get('profile-logo')),
-    announce: parseAnnounce(reader.get('announce', 'profile-announce')),
-    supportUrl: parseSupportUrl(reader.get('support-url')),
-    displayMode: parseDisplayMode(reader.get('display-mode', 'profile-display-mode')),
-    protocolsHidden: reader.getBoolean('protocols-hidden', 'profile-protocols-hidden')
+    profileLogo: parseProfileLogo(reader.get('profile-logo', 'x-profile-logo')),
+    announce: parseAnnounce(reader.get('announce', 'profile-announce', 'x-announce')),
+    supportUrl: parseSupportUrl(reader.get('support-url', 'profile-web-page-url')),
+    displayMode: parseDisplayMode(reader.get('display-mode', 'profile-display-mode', 'x-display-mode')),
+    protocolsHidden: protocolsHiddenRaw === true,
+    protocolsHiddenProvided: protocolsHiddenRaw !== undefined
   }
 }

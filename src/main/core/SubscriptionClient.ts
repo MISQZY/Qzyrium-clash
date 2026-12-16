@@ -71,6 +71,8 @@ export class SubscriptionClient {
         try {
           response = await axios.get<unknown>(pinned.href, {
             timeout: timeoutMs, signal,
+            responseType: 'text',
+            transformResponse: [(data) => data],
             maxContentLength: 15 * 1024 * 1024, maxBodyLength: 15 * 1024 * 1024,
             maxRedirects: 0, validateStatus: status => status >= 200 && status <= 599,
             headers: { 'User-Agent': userAgent || subscriptionUserAgent(settings.general.userAgent), Host: target.host,

@@ -21,7 +21,7 @@ export function parseWireGuardUri(uri: string): ProxyNodeConfig | null {
 
     if (!publicKey || !ipRaw) return null
 
-    const ipList = ipRaw.split(',').map((s) => s.trim()).filter(Boolean)
+    const ipList = ipRaw.split(',').map((s) => s.trim().replace(/\/\d+$/, '')).filter(Boolean)
     const ipv4 = ipList.find((addr) => !addr.includes(':')) || ipList[0]
     const ipv6 = ipList.find((addr) => addr.includes(':'))
 
@@ -61,8 +61,12 @@ export function parseHysteriaUri(uri: string): ProxyNodeConfig | null {
 
     const auth = params.get('auth') || url.username || ''
     const peer = params.get('peer') || params.get('sni')
-    const up = params.get('up') || params.get('upmbps')
-    const down = params.get('down') || params.get('downmbps')
+    const rawUp = params.get('up') || params.get('upmbps')
+    const rawDown = params.get('down') || params.get('downmbps')
+    const up = rawUp && /^\d+$/.test(rawUp) ? `${rawUp} Mbps` : rawUp
+    const down = rawDown && /^\d+$/.test(rawDown) ? `${rawDown} Mbps` : rawDown
+    const obfs = params.get('obfs')
+    const obfsParam = params.get('obfsParam') || params.get('obfs-param')
     const insecure = isInsecureParamEnabled(params)
     const alpn = params.get('alpn')
     const protocol = params.get('protocol') || 'udp'
@@ -79,6 +83,8 @@ export function parseHysteriaUri(uri: string): ProxyNodeConfig | null {
     if (auth) node['auth-str'] = auth
     if (up) node.up = up
     if (down) node.down = down
+    if (obfs && obfs.toLowerCase() !== 'none') node.obfs = obfs
+    if (obfsParam) node['obfs-param'] = obfsParam
     if (peer) node.sni = peer
     if (insecure) node['skip-cert-verify'] = true
     if (alpn) node.alpn = alpn.split(',').map((s) => s.trim())
@@ -112,6 +118,9 @@ export function parseHysteria2Uri(uri: string): ProxyNodeConfig | null {
     const obfsPassword = params.get('obfs-password')
     const insecure = isInsecureParamEnabled(params)
     const alpn = params.get('alpn')
+    const up = params.get('up') || params.get('upmbps')
+    const down = params.get('down') || params.get('downmbps')
+    const fingerprint = params.get('pinSHA256') || params.get('pinsha256')
     const mport = params.get('mport') || params.get('ports')
     if (mport) ports = mport
 
@@ -127,7 +136,10 @@ export function parseHysteria2Uri(uri: string): ProxyNodeConfig | null {
     if (ports) node.ports = ports
     if (sni) node.sni = sni
     if (alpn) node.alpn = alpn.split(',').map((s) => s.trim())
-    if (obfs) {
+    if (up) node.up = /^\d+$/.test(up) ? `${up} Mbps` : up
+    if (down) node.down = /^\d+$/.test(down) ? `${down} Mbps` : down
+    if (fingerprint) node.fingerprint = fingerprint
+    if (obfs && obfs.toLowerCase() !== 'none') {
       node.obfs = obfs
       if (obfsPassword) node['obfs-password'] = obfsPassword
     }
@@ -148,10 +160,12 @@ export function parseTuicUri(uri: string): ProxyNodeConfig | null {
     const password = ctx.url.password ? safeDecodeURIComponent(ctx.url.password) : undefined
 
     const sni = params.get('sni')
-    const congestion = params.get('congestion_control')
+    const congestion = params.get('congestion_control') || params.get('congestion-control')
+    const udpRelayMode = params.get('udp_relay_mode') || params.get('udp-relay-mode')
     const alpn = params.get('alpn')
     const insecure = isInsecureParamEnabled(params)
-    const disableSni = params.get('disable_sni') === '1' || params.get('disable_sni')?.toLowerCase() === 'true'
+    const rawDisableSni = (params.get('disable_sni') || params.get('disable-sni'))?.toLowerCase()
+    const disableSni = rawDisableSni === '1' || rawDisableSni === 'true'
 
     const node: ProxyNodeConfig = {
       name,
@@ -166,6 +180,7 @@ export function parseTuicUri(uri: string): ProxyNodeConfig | null {
     if (password) node.password = password
     if (sni) node.sni = sni
     if (congestion) node['congestion-controller'] = congestion
+    if (udpRelayMode) node['udp-relay-mode'] = udpRelayMode
     if (alpn) node.alpn = alpn.split(',').map((s) => s.trim())
     if (insecure) node['skip-cert-verify'] = true
     if (disableSni) node['disable-sni'] = true

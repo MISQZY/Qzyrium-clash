@@ -32,7 +32,7 @@ export function isValidPort(port: number): boolean {
 }
 
 export function isInsecureParamEnabled(params: URLSearchParams): boolean {
-  for (const key of ['allow_insecure', 'allowInsecure', 'insecure']) {
+  for (const key of ['allow_insecure', 'allowInsecure', 'insecure', 'skip-cert-verify']) {
     const value = params.get(key)?.toLowerCase()
     if (value === '1' || value === 'true') return true
   }

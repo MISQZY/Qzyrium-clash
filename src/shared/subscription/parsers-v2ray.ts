@@ -69,6 +69,17 @@ export function parseVmessUri(uri: string): ProxyNodeConfig | null {
         path: json.path ? [String(json.path)] : undefined,
         headers: json.host ? { Host: [String(json.host)] } : undefined
       }
+    } else if (network === 'httpupgrade') {
+      node['httpupgrade-opts'] = {
+        path: String(json.path || '/'),
+        ...(json.host ? { headers: { Host: String(json.host) } } : {})
+      }
+    } else if (network === 'xhttp' || network === 'splithttp') {
+      node['xhttp-opts'] = {
+        path: String(json.path || '/'),
+        ...(json.host ? { headers: { Host: String(json.host) } } : {}),
+        ...(json.mode ? { mode: String(json.mode) } : {})
+      }
     }
 
     return node

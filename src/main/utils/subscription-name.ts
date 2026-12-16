@@ -27,7 +27,7 @@ export function subscriptionName(headers?: AxiosResponse['headers'], content?: s
     const value = headers?.[name]
     return typeof value === 'string' ? value.trim() : ''
   }
-  const title = decodeTitle(header('profile-title'))
+  const title = decodeTitle(header('profile-title') || header('x-profile-title'))
   if (title) return title
   const disposition = header('content-disposition')
   const extended = /(?:^|;)\s*filename\*\s*=\s*(?:"([^"]*)"|([^;]*))/i.exec(disposition)
