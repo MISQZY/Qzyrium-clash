@@ -68,6 +68,13 @@ export class ProfileService implements BaseService {
     })
   }
 
+  async setSelectedProxies(id: string, updates: Record<string, string>): Promise<void> {
+    if (Object.keys(updates).length === 0) return
+    await this.repository.update(id, profile => {
+      profile.selectedGroupProxies = { ...profile.selectedGroupProxies, ...updates }
+    })
+  }
+
   getProfileContent(id: string): Promise<string | null> { return this.repository.content(id) }
   getProfileContentStamp(id: string): Promise<string | null> { return this.repository.contentStamp(id) }
 
@@ -225,7 +232,7 @@ export class ProfileService implements BaseService {
 
     if (item.type === 'remote' && item.url) {
       logger.info(`Updating remote profile ${item.name} from ${sanitizeUrl(item.url)}`)
-      const { content, providerName, userInfo, profileLogo, announce, supportUrl, serverInterval, deviceStatus, displayMode, protocolsHidden } =
+      const { content, providerName, userInfo, profileLogo, announce, supportUrl, serverInterval, deviceStatus, displayMode, protocolsHidden, protocolsHiddenProvided } =
         await this.subscriptions.download(item.url, item.customUA, item.updateViaProxy, item.sendHwid)
       // Discard responses after deletion or a change to the request parameters.
       if (!sameSubscription(this.repository.get(id), item)) return false
@@ -255,8 +262,8 @@ export class ProfileService implements BaseService {
         if (displayMode && !current.displayMode) {
           current.displayMode = displayMode
         }
-        current.serverProtocolsHidden = protocolsHidden
-        if (protocolsHidden !== undefined) {
+        current.serverProtocolsHidden = protocolsHiddenProvided ? protocolsHidden : undefined
+        if (protocolsHiddenProvided || current.protocolsHidden === undefined) {
           current.protocolsHidden = protocolsHidden
         }
         if (providerName && current.nameSource && current.nameSource !== 'manual') {

@@ -31,6 +31,9 @@ export class ActiveConfigBuilder {
 
   async build(settings: AppConfig, force = false, binaryPath?: string, persistRules = true): Promise<ProfileItem | null> {
     const profile = this.profiles.getActiveProfile()
+    if (typeof settings.activeProfileId === 'string' && settings.activeProfileId && (!profile || profile.id !== settings.activeProfileId)) {
+      throw new Error(`Active profile is missing: ${settings.activeProfileId}`)
+    }
     const content = profile ? await this.profiles.getProfileContent(profile.id) : null
     if (profile && content === null) throw new Error(`Profile file is missing: ${profile.name}`)
     const rules = profile ? this.profiles.getCustomRules(profile.id) : []

@@ -1,5 +1,4 @@
 import fs from 'fs'
-import path from 'path'
 import { isDeepStrictEqual } from 'node:util'
 import type { ProfileItem } from '@shared/profile'
 import { getAppPaths, type AppPaths } from '../utils/paths'
@@ -10,6 +9,7 @@ import { logger } from '../utils/logger'
 export class ProfileRepository {
   private profiles: ProfileItem[] = []
   private pending: Promise<unknown> = Promise.resolve()
+  private primaryCorruptOnDisk = false
 
   constructor(private paths: Pick<AppPaths, 'profilesFilePath' | 'profilesDir'> = getAppPaths()) {}
 
@@ -30,29 +30,50 @@ export class ProfileRepository {
     for (const item of profiles) {
       if (!item || typeof item.name !== 'string' || !['remote', 'local'].includes(item.type)) throw new Error('Invalid profile metadata')
       this.filename(item.id)
-      if (ids.has(item.id)) throw new Error(`Duplicate profile id: ${item.id}`)
-      ids.add(item.id)
+      const normalizedId = item.id.toLowerCase()
+      if (ids.has(normalizedId)) throw new Error(`Duplicate profile id: ${item.id}`)
+      ids.add(normalizedId)
     }
     return profiles
   }
 
-  private write(profiles: ProfileItem[], backup = true): Promise<void> {
-    return writeFileAtomicAsync(this.paths.profilesFilePath, JSON.stringify(profiles, null, 2), 'utf-8', backup)
+  private async write(profiles: ProfileItem[], backup = true): Promise<void> {
+    const shouldBackup = backup && !this.primaryCorruptOnDisk
+    if (this.primaryCorruptOnDisk) {
+      try {
+        await fs.promises.rename(this.paths.profilesFilePath, `${this.paths.profilesFilePath}.corrupt.${Date.now()}`)
+        this.primaryCorruptOnDisk = false
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') this.primaryCorruptOnDisk = false
+      }
+    }
+    await writeFileAtomicAsync(this.paths.profilesFilePath, JSON.stringify(profiles, null, 2), 'utf-8', shouldBackup)
+    this.primaryCorruptOnDisk = false
   }
 
   async initialize(): Promise<void> {
+    this.primaryCorruptOnDisk = false
     try {
       this.profiles = this.parse(await fs.promises.readFile(this.paths.profilesFilePath, 'utf-8'))
       logger.info(`Loaded ${this.profiles.length} profiles from disk`)
     } catch (error) {
+      const isMissing = (error as NodeJS.ErrnoException).code === 'ENOENT'
       try {
         this.profiles = this.parse(await fs.promises.readFile(`${this.paths.profilesFilePath}.bak`, 'utf-8'))
-        await this.write(this.profiles, false).catch(restoreError => logger.error('Failed to restore primary profiles file', restoreError))
+        try {
+          await writeFileAtomicAsync(this.paths.profilesFilePath, JSON.stringify(this.profiles, null, 2), 'utf-8', false)
+        } catch (restoreError) {
+          this.primaryCorruptOnDisk = !isMissing
+          logger.error('Failed to restore primary profiles file', restoreError)
+        }
         logger.warn('Recovered profiles metadata from backup file (.bak)')
       } catch {
         this.profiles = []
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') await this.write([])
-        else logger.error('Failed to load profiles metadata', error)
+        if (isMissing) await this.write([])
+        else {
+          this.primaryCorruptOnDisk = true
+          logger.error('Failed to load profiles metadata, preserving corrupt file on disk', error)
+        }
       }
     }
   }
@@ -171,6 +192,7 @@ export class ProfileRepository {
         await selection.apply(next)
         try { await fs.promises.unlink(file) }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+        await fs.promises.unlink(`${file}.bak`).catch(() => {})
         this.profiles = next
       } catch (error) {
         if (selectionStarted) await selection.rollback().catch(restoreError => logger.error('Failed to restore active profile', restoreError))

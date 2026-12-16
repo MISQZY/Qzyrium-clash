@@ -26,9 +26,37 @@ const finite = (value: unknown) => typeof value === 'number' && Number.isFinite(
 
 export function parseBackup(content: string): Backup {
   if (Buffer.byteLength(content) > MAX_BACKUP_BYTES) throw new Error('Backup exceeds 100 MB')
-  const raw = JSON.parse(content) as Backup
-  if (!object(raw) || raw.format !== 'qzyrium-backup' || raw.version !== 1 || !Array.isArray(raw.profiles) || !Array.isArray(raw.themes)
-    || typeof raw.createdAt !== 'string' || Number.isNaN(Date.parse(raw.createdAt))) throw new Error('Unsupported backup format')
+  const parsedRaw = JSON.parse(content) as Record<string, unknown>
+  if (!object(parsedRaw) || parsedRaw.format !== 'qzyrium-backup' || parsedRaw.version !== 1
+    || !Array.isArray(parsedRaw.profiles) || !Array.isArray(parsedRaw.themes)) {
+    throw new Error('Unsupported backup format')
+  }
+  const createdAt = typeof parsedRaw.createdAt === 'string'
+    ? parsedRaw.createdAt
+    : (typeof parsedRaw.exportedAt === 'string' ? parsedRaw.exportedAt : '')
+  if (!createdAt || Number.isNaN(Date.parse(createdAt))) throw new Error('Unsupported backup format')
+  // Support importing Rust-edition backups ({ exportedAt, profiles: ProfileItem[], profileContents: Record<string, string> })
+  const normalizedProfiles: BackupProfile[] = object(parsedRaw.profileContents)
+    ? (parsedRaw.profiles as unknown[]).map((entry) => {
+      if (object(entry) && object(entry.profile) && typeof entry.content === 'string') {
+        return entry as unknown as BackupProfile
+      }
+      if (!object(entry) || typeof entry.id !== 'string') throw new Error('Invalid backup profile')
+      const yamlContent = Object.hasOwn(parsedRaw.profileContents as Record<string, unknown>, entry.id)
+        ? (parsedRaw.profileContents as Record<string, unknown>)[entry.id]
+        : undefined
+      if (typeof yamlContent !== 'string') throw new Error(`Missing profile content for ${entry.id}`)
+      return { profile: entry as unknown as ProfileItem, content: yamlContent }
+    })
+    : parsedRaw.profiles as BackupProfile[]
+  const raw: Backup = {
+    format: 'qzyrium-backup',
+    version: 1,
+    createdAt,
+    settings: parsedRaw.settings as AppConfig,
+    profiles: normalizedProfiles,
+    themes: parsedRaw.themes as CustomThemePack[]
+  }
   validateIpcArguments(IPC_CHANNELS.APP_UPDATE_SETTINGS, [raw.settings])
   const settings = normalizeSettings(raw.settings)
   const ids = new Set<string>()
@@ -40,7 +68,8 @@ export function parseBackup(content: string): Backup {
     ids.add(profile.id.toLowerCase())
     validateIpcArguments(IPC_CHANNELS.PROFILE_UPDATE_INFO, [profile.id, {
       name: profile.name, url: profile.url, autoUpdate: profile.autoUpdate, updateViaProxy: profile.updateViaProxy,
-      interval: profile.interval, customUA: profile.customUA, sendHwid: profile.sendHwid
+      interval: profile.interval, customUA: profile.customUA, sendHwid: profile.sendHwid,
+      displayMode: profile.displayMode, protocolsHidden: profile.protocolsHidden
     }])
     if (typeof profile.name !== 'string') throw new Error('Missing profile name')
     validateIpcArguments(IPC_CHANNELS.PROFILE_SAVE_CUSTOM_RULES, [profile.id, profile.customRules ?? []])
@@ -51,6 +80,8 @@ export function parseBackup(content: string): Backup {
     if (profile.nameSource !== undefined && !['manual', 'subscription', 'fallback'].includes(profile.nameSource)) throw new Error('Invalid profile name source')
     if (profile.serverInterval !== undefined && (!Number.isInteger(profile.serverInterval) || profile.serverInterval < 60 || profile.serverInterval > 43200)) throw new Error('Invalid server update interval')
     if (profile.deviceStatus !== undefined && !['limit', 'required'].includes(profile.deviceStatus)) throw new Error('Invalid device status')
+    if (profile.serverDisplayMode !== undefined && !['single', 'full', 'simple'].includes(profile.serverDisplayMode)) throw new Error('Invalid server display mode')
+    if (profile.serverProtocolsHidden !== undefined && typeof profile.serverProtocolsHidden !== 'boolean') throw new Error('Invalid server protocols hidden flag')
     const parsed: unknown = yaml.parse(item.content, { maxAliasCount: 100 })
     if (parsed !== null && !object(parsed)) throw new Error('Profile YAML must be a mapping')
   }
@@ -103,19 +134,46 @@ export async function stageBackupRestore(root: string, backup: Backup): Promise<
 /** Runs before services open their files. A journal survives an interrupted restore. */
 export async function applyPendingBackup(root: string): Promise<boolean> {
   const journalPath = path.join(root, journalName), pendingPath = path.join(root, pendingName)
+  const quarantine = async (filePath: string, prefix: string): Promise<void> => {
+    const dest = path.join(root, `${prefix}-${Date.now()}.json`)
+    try { await fs.rename(filePath, dest) } catch { await fs.rm(filePath, { force: true }).catch(() => {}) }
+  }
   const interrupted = await readOptional(journalPath)
   if (interrupted) {
-    const journal = JSON.parse(interrupted) as { committed: boolean; files: FileRecord[] }
-    if (!Array.isArray(journal.files) || journal.files.some(file => !object(file) || typeof file.name !== 'string' || (file.content !== null && typeof file.content !== 'string'))) throw new Error('Invalid restore journal')
-    // Validate every path before touching any file.
-    for (const file of journal.files) target(root, file.name)
-    if (!journal.committed) await writeRecords(root, journal.files)
-    else await fs.rm(pendingPath, { force: true })
-    await fs.unlink(journalPath)
+    let journal: { committed: boolean; files: FileRecord[] }
+    try {
+      journal = JSON.parse(interrupted) as { committed: boolean; files: FileRecord[] }
+      if (!Array.isArray(journal.files) || journal.files.some(file => !object(file) || typeof file.name !== 'string' || (file.content !== null && typeof file.content !== 'string'))) {
+        throw new Error('Invalid restore journal')
+      }
+      // Validate every path before touching any file.
+      for (const file of journal.files) target(root, file.name)
+    } catch (error) {
+      await quarantine(journalPath, 'restore-journal-failed')
+      throw error
+    }
+    if (!journal.committed) {
+      await writeRecords(root, journal.files)
+      await fs.unlink(journalPath)
+      // Quarantine the pending snapshot after an interrupted restore so next boot cannot enter a crash loop.
+      if (await readOptional(pendingPath) !== null) {
+        await quarantine(pendingPath, 'restore-failed')
+      }
+      return false
+    } else {
+      await fs.rm(pendingPath, { force: true })
+      await fs.unlink(journalPath)
+    }
   }
   const pending = await readOptional(pendingPath)
   if (pending === null) return false
-  const backup = parseBackup(pending)
+  let backup: Backup
+  try {
+    backup = parseBackup(pending)
+  } catch (error) {
+    await quarantine(pendingPath, 'restore-failed')
+    throw error
+  }
   const primaryFiles: FileRecord[] = [
     { name: 'settings.json', content: JSON.stringify(backup.settings, null, 2) },
     { name: 'profiles.json', content: JSON.stringify(backup.profiles.map(item => item.profile), null, 2) },
@@ -149,6 +207,7 @@ export async function applyPendingBackup(root: string): Promise<boolean> {
   } catch (error) {
     await writeRecords(root, previous)
     await fs.unlink(journalPath)
+    await fs.rm(path.join(root, 'restore-failed.json'), { force: true }).catch(() => {})
     await fs.rename(pendingPath, path.join(root, 'restore-failed.json'))
     throw error
   }

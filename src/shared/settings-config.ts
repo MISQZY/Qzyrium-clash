@@ -53,7 +53,9 @@ export function mergeSettings(current: AppConfig, patch: Partial<AppConfig>): Ap
     sysProxy: { ...current.sysProxy, ...patch.sysProxy }
   }
   next.general.userAgent = subscriptionUserAgent(next.general.userAgent)
-  if (patch.general?.minimizeToTray !== undefined && patch.general.closeAction === undefined) {
+  if (patch.general?.closeAction !== undefined && patch.general.minimizeToTray === undefined) {
+    next.general.minimizeToTray = patch.general.closeAction !== 'quit'
+  } else if (patch.general?.minimizeToTray !== undefined && patch.general.closeAction === undefined) {
     next.general.closeAction = patch.general.minimizeToTray ? 'tray' : 'quit'
   }
   validateAppConfig(next)

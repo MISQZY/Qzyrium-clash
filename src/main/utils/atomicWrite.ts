@@ -1,5 +1,6 @@
-import { copyFileSync, existsSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
+import path from 'node:path'
 
 /**
  * Writes to a sibling temp file then renames it over the target. The rename
@@ -8,6 +9,11 @@ import fs from 'node:fs/promises'
  * see the old content or the fully-written new content, never a corrupt mix.
  */
 export function writeFileAtomic(filePath: string, data: string, encoding: BufferEncoding = 'utf-8'): void {
+  if (typeof mkdirSync === 'function') mkdirSync(path.dirname(filePath), { recursive: true })
+  if (typeof renameSync !== 'function') {
+    writeFileSync(filePath, data, encoding)
+    return
+  }
   const tempPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`
   writeFileSync(tempPath, data, encoding)
   for (let attempt = 0; attempt < 10; attempt++) {
@@ -31,7 +37,7 @@ export function writeFileAtomic(filePath: string, data: string, encoding: Buffer
         }
       } finally {
         try {
-          fs.unlink(tempPath).catch(() => {})
+          unlinkSync(tempPath)
         } catch {}
       }
       throw err
@@ -45,10 +51,20 @@ export async function writeFileAtomicAsync(
   encoding: BufferEncoding = 'utf-8',
   backup = false
 ): Promise<void> {
+  if (typeof fs.mkdir === 'function') {
+    await fs.mkdir(path.dirname(filePath), { recursive: true })
+  }
   const tempPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`
   const backupTemp = `${tempPath}.bak`
   try {
     await fs.writeFile(tempPath, data, encoding)
+    if (typeof fs.open === 'function') {
+      const handle = await fs.open(tempPath, 'r+').catch(() => null)
+      if (handle) {
+        try { await handle.sync() } catch { /* Best-effort durability on filesystems without fsync */ }
+        finally { await handle.close().catch(() => {}) }
+      }
+    }
     if (backup) {
       try {
         await fs.copyFile(filePath, backupTemp)
