@@ -78,6 +78,7 @@ export class NetworkModeController {
     const running = () => ['running', 'starting'].includes(this.kernel.getStatus())
     let liveModeChanged = false
     let proxyDisabled = false
+    let proxyUpdated = false
     let saved = false
     let startedCore = false
     let restartAttempted = false
@@ -106,29 +107,28 @@ export class NetworkModeController {
         await this.proxy.setCoreRunning(true)
       }
       if (patch.sysProxy || (previous.kernel.mixedPort !== updated.kernel.mixedPort && updated.sysProxy.enable)) {
+        proxyUpdated = true
         await this.proxy.setSysProxy(updated.sysProxy.enable, false)
       }
       this.changed(!!patch.general)
       return updated
     } catch (error) {
-      const recover = async () => {
-        if (saved) await this.settings.updateSettings(previous)
-        if (startedCore) {
-          await this.kernel.stop()
-          await this.proxy.setCoreRunning(false)
-        }
-        if (liveModeChanged && this.kernel.getStatus() === 'running') await this.kernel.patchConfigs({ mode: previous.kernel.mode })
-        try {
-          if (restartAttempted) await this.kernel.restart()
-        } finally {
-          try {
-            if (proxyDisabled || (saved && patch.sysProxy)) await this.proxy.setSysProxy(previous.sysProxy.enable, false)
-          } finally {
-            if (patch.general) await this.applyDesktop(previous)
-          }
-        }
+      const runRollbackStep = async (label: string, step: () => Promise<void>) => {
+        try { await step() } catch (recoveryError) { logger.error(`Failed to rollback ${label}`, recoveryError) }
       }
-      await recover().catch(recoveryError => logger.error('Failed to restore previous network settings', recoveryError))
+      if (saved) await runRollbackStep('settings', async () => { await this.settings.updateSettings(previous) })
+      if (startedCore) {
+        await runRollbackStep('started core', async () => { await this.kernel.stop() })
+        await runRollbackStep('proxy core state', async () => { await this.proxy.setCoreRunning(false) })
+      }
+      if (liveModeChanged && this.kernel.getStatus() === 'running') {
+        await runRollbackStep('live routing mode', async () => { await this.kernel.patchConfigs({ mode: previous.kernel.mode }) })
+      }
+      if (restartAttempted) await runRollbackStep('kernel restart', async () => { await this.kernel.restart() })
+      if (proxyDisabled || proxyUpdated || (saved && patch.sysProxy)) {
+        await runRollbackStep('system proxy', async () => { await this.proxy.setSysProxy(previous.sysProxy.enable, false) })
+      }
+      if (patch.general) await runRollbackStep('desktop preferences', async () => { await this.applyDesktop(previous) })
       throw error
     }
   }

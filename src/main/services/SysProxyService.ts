@@ -1,5 +1,14 @@
 import { createServer, type Server } from 'node:http'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { SysProxyStatus } from '@shared/ipc'
+
+const runExecFile = promisify(execFile)
+
+function formatHostForProxy(host: string): string {
+  const trimmed = host.trim() || '127.0.0.1'
+  return trimmed.includes(':') && !trimmed.startsWith('[') ? `[${trimmed}]` : trimmed
+}
 import { logger } from '../utils/logger'
 import { BaseService } from './BaseService'
 import { SettingService } from './SettingService'
@@ -38,10 +47,9 @@ export class SysProxyService implements BaseService {
       try {
         if (process.platform === 'win32') {
           await this.registry.quarantineRecoveryFile?.()
-          await this.registry.set('ProxyEnable', '0', 'REG_DWORD')
         }
       } catch (fallbackError) {
-        logger.warn(`Failed to apply fallback proxy settings: ${String(fallbackError)}`)
+        logger.warn(`Failed to quarantine corrupt system proxy recovery file: ${String(fallbackError)}`)
       }
     }
   }
@@ -120,15 +128,17 @@ export class SysProxyService implements BaseService {
         if (enable) await this.registry.capture()
         if (enable && mode === 'manual') {
           await setRegistryValue('AutoConfigURL', 'REG_SZ', '')
-          await setRegistryValue('ProxyServer', 'REG_SZ', `${host.includes(':') ? `[${host}]` : host}:${port}`)
+          await setRegistryValue('ProxyServer', 'REG_SZ', `${formatHostForProxy(host)}:${port}`)
           await setRegistryValue('ProxyOverride', 'REG_SZ', bypassList)
           await setRegistryValue('ProxyEnable', 'REG_DWORD', '1')
+          await this.registry.recordApplied?.().catch(() => {})
           this.enabled = true
           logger.info(`System proxy enabled on port ${port}`)
           notifySystemProxyChanged()
         } else if (enable) {
           await setRegistryValue('ProxyEnable', 'REG_DWORD', '0')
           await setRegistryValue('AutoConfigURL', 'REG_SZ', pacUrl)
+          await this.registry.recordApplied?.().catch(() => {})
           this.enabled = true
           notifySystemProxyChanged()
         } else {
@@ -168,21 +178,80 @@ export class SysProxyService implements BaseService {
         logger.error('Failed to update Linux system proxy settings', err)
         throw err
       }
+    } else if (process.platform === 'darwin') {
+      try {
+        await this.applyMacOsSysProxy(enable, mode, host, port, settings.sysProxy.bypass, pacUrl)
+        this.enabled = enable
+      } catch (err) {
+        if (!hadServer) this.closePacServer()
+        logger.error('Failed to update macOS system proxy settings', err)
+        throw err
+      }
     } else {
-      logger.info(`System proxy toggle (${enable}) requested on non-windows platform`)
+      logger.info(`System proxy toggle (${enable}) requested on unsupported platform ${process.platform}`)
       this.enabled = enable
     }
 
     if (!enable || mode !== 'pac') this.closePacServer()
   }
 
+  private async applyMacOsSysProxy(
+    enable: boolean,
+    mode: 'manual' | 'pac',
+    host: string,
+    port: number,
+    bypass: string[],
+    pacUrl: string
+  ): Promise<void> {
+    const { stdout } = await runExecFile('networksetup', ['-listallnetworkservices'], { timeout: 5000 })
+    const services = stdout
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(line => line.length > 0 && !line.startsWith('An asterisk') && !line.startsWith('*'))
+    for (const service of services) {
+      if (enable && mode === 'manual') {
+        await runExecFile('networksetup', ['-setautoproxystate', service, 'off'], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setwebproxy', service, host, String(port)], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setsecurewebproxy', service, host, String(port)], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setsocksfirewallproxy', service, host, String(port)], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setwebproxystate', service, 'on'], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setsecurewebproxystate', service, 'on'], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setsocksfirewallproxystate', service, 'on'], { timeout: 5000 })
+        if (bypass.length > 0) {
+          await runExecFile('networksetup', ['-setproxybypassdomains', service, ...bypass], { timeout: 5000 })
+        }
+      } else if (enable && mode === 'pac') {
+        await runExecFile('networksetup', ['-setwebproxystate', service, 'off'], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setsecurewebproxystate', service, 'off'], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setsocksfirewallproxystate', service, 'off'], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setautoproxyurl', service, pacUrl], { timeout: 5000 })
+        await runExecFile('networksetup', ['-setautoproxystate', service, 'on'], { timeout: 5000 })
+      } else {
+        await runExecFile('networksetup', ['-setwebproxystate', service, 'off'], { timeout: 5000 }).catch(() => {})
+        await runExecFile('networksetup', ['-setsecurewebproxystate', service, 'off'], { timeout: 5000 }).catch(() => {})
+        await runExecFile('networksetup', ['-setsocksfirewallproxystate', service, 'off'], { timeout: 5000 }).catch(() => {})
+        await runExecFile('networksetup', ['-setautoproxystate', service, 'off'], { timeout: 5000 }).catch(() => {})
+      }
+    }
+  }
+
   private async ensurePacServer(): Promise<string> {
     if (!this.pacServer) {
       const server = createServer((request, response) => {
+        const method = (request.method || 'GET').toUpperCase()
+        if (method !== 'GET' && method !== 'HEAD') {
+          response.writeHead(405, { Allow: 'GET, HEAD' })
+          response.end()
+          return
+        }
         const pathname = request.url ? request.url.split('?')[0] : ''
         if (pathname !== '/proxy.pac') { response.writeHead(404); response.end(); return }
-        response.writeHead(200, { 'Content-Type': 'application/x-ns-proxy-autoconfig', 'Cache-Control': 'no-cache' })
-        response.end(this.pacContent)
+        response.writeHead(200, {
+          'Content-Type': 'application/x-ns-proxy-autoconfig',
+          'Cache-Control': 'no-cache',
+          'Content-Length': Buffer.byteLength(this.pacContent, 'utf8')
+        })
+        response.end(method === 'HEAD' ? undefined : this.pacContent)
       })
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject)

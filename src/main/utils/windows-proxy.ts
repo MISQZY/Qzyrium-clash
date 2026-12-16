@@ -50,22 +50,61 @@ export class WindowsProxySettings {
   constructor(private registry = windowsProxyRegistry,
     private filename = () => path.join(getAppPaths().userData, 'system-proxy-recovery.json')) {}
 
-  private async readSnapshot(): Promise<Snapshot | null> {
+  private async readJournal(): Promise<{ values: Snapshot; applied?: Snapshot } | null> {
     let text: string
     try { text = await readFile(this.filename(), 'utf8') }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error }
     const parsed = JSON.parse(text)
-    if (parsed.version !== 1 || !parsed.values || names.some(name => {
-      const value = parsed.values[name]
-      return value !== null && (!value || !['REG_SZ', 'REG_EXPAND_SZ', 'REG_DWORD'].includes(value.type) || typeof value.data !== 'string')
-    })) throw new Error('Invalid system proxy recovery file')
-    return parsed.values
+    const isValidSnapshot = (snap: unknown): snap is Snapshot => {
+      if (!snap || typeof snap !== 'object') return false
+      const record = snap as Record<string, unknown>
+      return !names.some(name => {
+        const value = record[name] as Value | null | undefined
+        return value !== null && (!value || !['REG_SZ', 'REG_EXPAND_SZ', 'REG_DWORD'].includes(value.type) || typeof value.data !== 'string')
+      })
+    }
+    if (parsed.version !== 1 || !isValidSnapshot(parsed.values)) throw new Error('Invalid system proxy recovery file')
+    const applied = parsed.applied !== undefined && isValidSnapshot(parsed.applied) ? parsed.applied : undefined
+    return { values: parsed.values, applied }
+  }
+
+  private static normalizeRegValue(name: Name, value: Value | null): string {
+    if (!value) return ''
+    if (name === 'ProxyEnable' && value.type === 'REG_DWORD') {
+      const num = Number(value.data)
+      return Number.isFinite(num) ? String(num) : value.data.trim()
+    }
+    return value.data
+  }
+
+  private static snapshotsMatch(a: Snapshot, b: Snapshot): boolean {
+    return names.every(name =>
+      WindowsProxySettings.normalizeRegValue(name, a[name]) === WindowsProxySettings.normalizeRegValue(name, b[name])
+    )
   }
 
   async capture(): Promise<void> {
-    if (await this.readSnapshot()) return
+    const existing = await this.readJournal()
+    if (existing) {
+      if (existing.applied) {
+        try {
+          const live = await this.registry.read()
+          if (!WindowsProxySettings.snapshotsMatch(existing.applied, live)) {
+            await writeFileAtomicAsync(this.filename(), JSON.stringify({ version: 1, values: live }))
+          }
+        } catch { /* Keep existing journal if live read fails */ }
+      }
+      return
+    }
     const values = await this.registry.read()
     await writeFileAtomicAsync(this.filename(), JSON.stringify({ version: 1, values }))
+  }
+
+  async recordApplied(): Promise<void> {
+    const existing = await this.readJournal()
+    if (!existing) return
+    const applied = await this.registry.read()
+    await writeFileAtomicAsync(this.filename(), JSON.stringify({ version: 1, values: existing.values, applied }))
   }
 
   async set(name: Name, data: string, type: Value['type'] = 'REG_SZ'): Promise<void> {
@@ -74,14 +113,27 @@ export class WindowsProxySettings {
 
   async quarantineRecoveryFile(): Promise<void> {
     const file = this.filename()
-    try { await rename(file, `${file}.corrupt`) } catch { try { await unlink(file) } catch {} }
+    try { await rename(file, `${file}.corrupt.${Date.now()}`) } catch { try { await unlink(file) } catch {} }
   }
 
   async restore(): Promise<void> {
-    const values = await this.readSnapshot()
-    if (!values) return
+    const journal = await this.readJournal()
+    if (!journal) return
+    if (journal.applied) {
+      try {
+        const live = await this.registry.read()
+        // If another application or the user changed proxy settings since we applied ours,
+        // preserve their configuration instead of clobbering it.
+        if (!WindowsProxySettings.snapshotsMatch(journal.applied, live)) {
+          await unlink(this.filename()).catch(() => {})
+          return
+        }
+      } catch {
+        // Proceed with restore if live read fails so we don't leave our proxy stuck on.
+      }
+    }
     // Enable last so an old proxy is never enabled with our server address.
-    for (const name of [...names.slice(1), names[0]]) await this.registry.write(name, values[name])
+    for (const name of [...names.slice(1), names[0]]) await this.registry.write(name, journal.values[name])
     await unlink(this.filename())
   }
 }

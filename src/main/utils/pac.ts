@@ -2,8 +2,8 @@ import { Script } from 'node:vm'
 import type { AppConfig } from '@shared/app-config'
 
 export function pacScript(settings: AppConfig, effectivePort = settings.kernel.mixedPort): string {
-  const rawHost = settings.sysProxy.host || '127.0.0.1'
-  const host = rawHost.includes(':') ? `[${rawHost}]` : rawHost
+  const rawHost = (settings.sysProxy.host || '127.0.0.1').trim()
+  const host = rawHost.includes(':') && !rawHost.startsWith('[') ? `[${rawHost}]` : rawHost
   const port = effectivePort
   const custom = settings.sysProxy.pacScript?.trim()
   const script = custom

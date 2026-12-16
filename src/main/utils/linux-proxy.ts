@@ -143,7 +143,8 @@ export class LinuxProxySettings {
     const bin = await this.findKwriteconfig()
     if (!bin) return false
     try {
-      const address = host.includes(':') ? `[${host}]` : host
+      const trimmedHost = host.trim()
+      const address = trimmedHost.includes(':') && !trimmedHost.startsWith('[') ? `[${trimmedHost}]` : trimmedHost
       const url = `http://${address}:${port}`
       await execute(bin, ['--file', 'kioslaverc', '--group', 'Proxy Settings', '--key', 'ProxyType', '1'])
       await execute(bin, ['--file', 'kioslaverc', '--group', 'Proxy Settings', '--key', 'httpProxy', url])
@@ -178,7 +179,6 @@ export class LinuxProxySettings {
     if (!(await this.isGnomeAvailable())) return false
     try {
       const gvHost = toGVariantString(host)
-      await execute('gsettings', ['set', 'org.gnome.system.proxy', 'mode', "'manual'"])
       await execute('gsettings', ['set', 'org.gnome.system.proxy.http', 'host', gvHost])
       await execute('gsettings', ['set', 'org.gnome.system.proxy.http', 'port', String(port)])
       await execute('gsettings', ['set', 'org.gnome.system.proxy.https', 'host', gvHost])
@@ -187,6 +187,7 @@ export class LinuxProxySettings {
       await execute('gsettings', ['set', 'org.gnome.system.proxy.socks', 'port', String(port)])
       const ignoreHosts = '[' + bypass.map(toGVariantString).join(', ') + ']'
       await execute('gsettings', ['set', 'org.gnome.system.proxy', 'ignore-hosts', ignoreHosts])
+      await execute('gsettings', ['set', 'org.gnome.system.proxy', 'mode', "'manual'"])
       logger.info(`Linux GNOME system proxy set to manual: ${host}:${port}`)
       return true
     } catch (err) {
@@ -198,8 +199,8 @@ export class LinuxProxySettings {
   private async setGnomeAuto(pacUrl: string): Promise<boolean> {
     if (!(await this.isGnomeAvailable())) return false
     try {
-      await execute('gsettings', ['set', 'org.gnome.system.proxy', 'mode', "'auto'"])
       await execute('gsettings', ['set', 'org.gnome.system.proxy', 'autoconfig-url', toGVariantString(pacUrl)])
+      await execute('gsettings', ['set', 'org.gnome.system.proxy', 'mode', "'auto'"])
       logger.info(`Linux GNOME system proxy set to auto: ${pacUrl}`)
       return true
     } catch (err) {
