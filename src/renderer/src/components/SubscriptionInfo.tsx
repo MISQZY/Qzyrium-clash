@@ -21,10 +21,19 @@ export function SubscriptionInfo({ info, compact = false }: { info?: ProfileUser
   const t = useTranslations('profiles')
   const locale = useLocale()
   const [now, setNow] = useState(Date.now)
+  const hasExpire = typeof info?.expire === 'number' && info.expire > 0
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
+    if (!hasExpire) return
+    const tick = () => {
+      if (!document.hidden) setNow(Date.now())
+    }
+    const timer = window.setInterval(tick, 60_000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [hasExpire])
 
   const usage = subscriptionUsage(info)
   const expiry = subscriptionExpiry(info, now)

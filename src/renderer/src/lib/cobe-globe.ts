@@ -108,6 +108,7 @@ export function surfacePoint(coordinate: Coordinate, samples?: Float32Array): Ve
     if (alignment > best) { best = alignment; index = i }
   }
   const result: Vector = [samples[index], samples[index + 1], samples[index + 2]]
+  if (cache.size >= 512) cache.delete(cache.keys().next().value!)
   cache.set(key, result)
   return result
 }

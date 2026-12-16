@@ -50,13 +50,37 @@ export function getAppCategoryIcon(processName: string) {
 
 const MAX_CLIENT_ICON_CACHE = 80
 const clientIconCache = new Map<string, string>()
+const inFlightIcons = new Map<string, Promise<string>>()
 
 function setClientIcon(path: string, url: string): void {
   if (clientIconCache.size >= MAX_CLIENT_ICON_CACHE) {
     const oldest = clientIconCache.keys().next().value
-    if (oldest) clientIconCache.delete(oldest)
+    if (oldest !== undefined) clientIconCache.delete(oldest)
   }
   clientIconCache.set(path, url)
+}
+
+function fetchProcessIconCached(processPath: string): Promise<string> {
+  if (clientIconCache.has(processPath)) {
+    return Promise.resolve(clientIconCache.get(processPath) ?? '')
+  }
+  const existing = inFlightIcons.get(processPath)
+  if (existing) return existing
+  const request = window.api.app.getProcessIcon(processPath)
+    .then((url) => {
+      const value = url ?? ''
+      setClientIcon(processPath, value)
+      return value
+    })
+    .catch(() => {
+      setClientIcon(processPath, '')
+      return ''
+    })
+    .finally(() => {
+      inFlightIcons.delete(processPath)
+    })
+  inFlightIcons.set(processPath, request)
+  return request
 }
 
 export function ProcessIcon({
@@ -100,26 +124,18 @@ function FileProcessIcon({ processPath, name, className, fallbackClassName }: {
   processPath?: string; name: string; className: string; fallbackClassName: string
 }) {
   const [loadedIcon, setLoadedIcon] = useState<{ path: string; url: string } | null>(null)
+  const hasCached = Boolean(processPath && clientIconCache.has(processPath))
   const iconUrl = processPath
-    ? clientIconCache.has(processPath) ? clientIconCache.get(processPath) || null
-      : loadedIcon?.path === processPath ? loadedIcon.url : null
+    ? hasCached ? (clientIconCache.get(processPath) || null)
+      : loadedIcon?.path === processPath ? (loadedIcon.url || null) : null
     : null
-  const pending = Boolean(processPath && !iconUrl && loadedIcon?.path !== processPath && window.api?.app?.getProcessIcon)
+  const pending = Boolean(processPath && !hasCached && loadedIcon?.path !== processPath && window.api?.app?.getProcessIcon)
 
   useEffect(() => {
-    if (!processPath || !window.api?.app?.getProcessIcon) return
-    if (clientIconCache.has(processPath)) {
-      setLoadedIcon({ path: processPath, url: clientIconCache.get(processPath) || '' })
-      return
-    }
+    if (!processPath || !window.api?.app?.getProcessIcon || clientIconCache.has(processPath)) return
     let active = true
-    window.api.app.getProcessIcon(processPath).then((url) => {
-      if (active) {
-        if (url) setClientIcon(processPath, url)
-        setLoadedIcon({ path: processPath, url: url ?? '' })
-      }
-    }).catch(() => {
-      if (active) setLoadedIcon({ path: processPath, url: '' })
+    void fetchProcessIconCached(processPath).then((url) => {
+      if (active) setLoadedIcon({ path: processPath, url })
     })
     return () => {
       active = false
@@ -135,4 +151,3 @@ function FileProcessIcon({ processPath, name, className, fallbackClassName }: {
       setLoadedIcon({ path: processPath || '', url: '' })
     }} />
 }
-

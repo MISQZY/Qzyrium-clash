@@ -2,6 +2,16 @@ let cachedCanvas: HTMLCanvasElement | null = null
 let cachedCtx: CanvasRenderingContext2D | null = null
 const colorCache = new Map<string, [number, number, number]>()
 
+function getMeasureContext(): CanvasRenderingContext2D | null {
+  if (cachedCtx) return cachedCtx
+  if (typeof document === 'undefined') return null
+  cachedCanvas = document.createElement('canvas')
+  cachedCanvas.width = 1
+  cachedCanvas.height = 1
+  cachedCtx = cachedCanvas.getContext('2d', { willReadFrequently: true })
+  return cachedCtx
+}
+
 export function readGlobeColor(cssVar: string, fallback: [number, number, number]): [number, number, number] {
   if (typeof document === 'undefined') return fallback
   try {
@@ -38,18 +48,13 @@ export function readGlobeColor(cssVar: string, fallback: [number, number, number
       colorCache.set(cacheKey, res)
       return res
     }
-    if (!cachedCanvas) {
-      cachedCanvas = document.createElement('canvas')
-      cachedCanvas.width = 1
-      cachedCanvas.height = 1
-      cachedCtx = cachedCanvas.getContext('2d', { willReadFrequently: true })
-    }
-    if (!cachedCtx) return fallback
-    cachedCtx.clearRect(0, 0, 1, 1)
-    cachedCtx.fillStyle = '#000000'
-    cachedCtx.fillStyle = resolved
-    cachedCtx.fillRect(0, 0, 1, 1)
-    const data = cachedCtx.getImageData(0, 0, 1, 1).data
+    const ctx = getMeasureContext()
+    if (!ctx) return fallback
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = '#000000'
+    ctx.fillStyle = resolved
+    ctx.fillRect(0, 0, 1, 1)
+    const data = ctx.getImageData(0, 0, 1, 1).data
     const res: [number, number, number] = [
       Number((data[0] / 255).toFixed(3)),
       Number((data[1] / 255).toFixed(3)),
@@ -67,12 +72,13 @@ export const DORMANT_COLOR_LIGHT: [number, number, number] = [0.30, 0.34, 0.37]
 const labelWidthCache = new Map<string, number>()
 
 export function measureGlobeLabel(text: string, family: string): number {
-  if (!cachedCtx) return text.length * 9
+  const ctx = getMeasureContext()
+  if (!ctx) return text.length * 9
   const key = `${family}\0${text}`
   const cached = labelWidthCache.get(key)
   if (cached !== undefined) return cached
-  cachedCtx.font = `700 10px ${family}`
-  const width = cachedCtx.measureText(text).width + text.length * 0.2
+  ctx.font = `700 10px ${family}`
+  const width = ctx.measureText(text).width + text.length * 0.2
   if (labelWidthCache.size >= 500) labelWidthCache.clear()
   labelWidthCache.set(key, width)
   return width

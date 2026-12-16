@@ -15,7 +15,9 @@ export function TrafficValue({ value, direction, className = '', showIcon = true
   const animation = useRef<Animation | null>(null)
 
   useLayoutEffect(() => {
-    if (value > previous.current && element.current) {
+    const lowMemory = Boolean(element.current?.closest('[data-low-memory="true"]'))
+    const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (value > previous.current && element.current && !lowMemory && !reducedMotion) {
       animation.current?.cancel()
       const anim = element.current.animate([
         { color: 'var(--primary)', offset: 0 },
@@ -24,7 +26,7 @@ export function TrafficValue({ value, direction, className = '', showIcon = true
       ], { duration: 2000, easing: 'ease-out' })
       anim.onfinish = () => { anim.cancel() }
       animation.current = anim
-    } else if (value < previous.current) {
+    } else if (value < previous.current || lowMemory || reducedMotion) {
       animation.current?.cancel()
     }
     previous.current = value

@@ -11,7 +11,10 @@ let points: Promise<Float32Array> | undefined
 export function landPoints(): Promise<Float32Array> {
   return points ??= new Promise((resolve, reject) => {
     const image = new Image()
-    image.onerror = () => reject(new Error('Globe map unavailable'))
+    image.onerror = () => {
+      points = undefined
+      reject(new Error('Globe map unavailable'))
+    }
     image.onload = () => {
       const map = document.createElement('canvas')
       map.width = image.width; map.height = image.height

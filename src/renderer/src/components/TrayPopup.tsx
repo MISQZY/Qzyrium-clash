@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, LogOut, RotateCw } from 'lucide-react'
 import { DEFAULT_APP_CONFIG, type AppConfig } from '@shared/app-config'
 import { formatBytes } from '@shared/format'
@@ -36,13 +36,21 @@ export function TrayPopup() {
   const [coreStatus, setCoreStatus] = useState<CoreState>('stopped')
   const [sysProxy, setSysProxy] = useState<SysProxyStatus>({ enabled: false, mode: 'manual', port: 7895 })
   const [activeProfile, setActiveProfile] = useState<ProfileItem | null>(null)
-  const [traffic, setTraffic] = useState<TrafficStats>({ up: 0, down: 0 })
   const [initialized, setInitialized] = useState(false)
+  const refreshSeqRef = useRef(0)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const refreshState = useCallback(async () => {
+    const seq = ++refreshSeqRef.current
     try {
       if (window.api?.app?.getBootSnapshot) {
         const snapshot = await window.api.app.getBootSnapshot()
+        if (!mountedRef.current || seq !== refreshSeqRef.current) return
         setSettings(snapshot.settings)
         setCoreStatus(snapshot.coreStatus)
         setSysProxy(snapshot.sysProxy)
@@ -55,6 +63,7 @@ export function TrayPopup() {
         window.api.sysproxy.getStatus(),
         window.api.profiles.getActive()
       ])
+      if (!mountedRef.current || seq !== refreshSeqRef.current) return
       setSettings(nextSettings)
       setCoreStatus(nextStatus)
       setSysProxy(nextSysProxy)
@@ -62,7 +71,7 @@ export function TrayPopup() {
     } catch (err) {
       console.error('Failed to refresh tray popup state:', err)
     } finally {
-      setInitialized(true)
+      if (mountedRef.current) setInitialized(true)
     }
   }, [])
 
@@ -70,17 +79,12 @@ export function TrayPopup() {
     void refreshState()
     const offStatus = window.api.events.onCoreStatus((status) => {
       setCoreStatus(status)
-      if (status !== 'running') {
-        setTraffic({ up: 0, down: 0 })
-      }
     })
-    const offTraffic = window.api.events.onTraffic(setTraffic)
     const offSettings = window.api.events.onSettingsChanged(() => {
       void refreshState()
     })
     return () => {
       offStatus()
-      offTraffic()
       offSettings()
     }
   }, [refreshState])
@@ -94,7 +98,6 @@ export function TrayPopup() {
             coreStatus={coreStatus}
             sysProxy={sysProxy}
             activeProfile={activeProfile}
-            traffic={traffic}
             onRefresh={refreshState}
           />
         )}
@@ -103,19 +106,67 @@ export function TrayPopup() {
   )
 }
 
+const TrayTrafficRow = memo(function TrayTrafficRow({ isRunning }: { isRunning: boolean }) {
+  const dash = useTranslations('dashboard')
+  const locale = useLocale()
+  const [traffic, setTraffic] = useState<TrafficStats>({ up: 0, down: 0 })
+  const latestRef = useRef<TrafficStats>({ up: 0, down: 0 })
+
+  useEffect(() => {
+    if (!isRunning) {
+      const zero = { up: 0, down: 0 }
+      latestRef.current = zero
+      setTraffic(zero)
+    }
+  }, [isRunning])
+
+  useEffect(() => {
+    const offTraffic = window.api.events.onTraffic((stats) => {
+      latestRef.current = stats
+      if (!document.hidden) setTraffic(stats)
+    })
+    const onVisibilityChange = () => {
+      if (!document.hidden) setTraffic(latestRef.current)
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      offTraffic()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [])
+
+  return (
+    <dl className="grid min-w-0 grid-cols-2 divide-x divide-border/70 rounded-md border border-border/70 bg-muted/40 text-[11px] leading-4">
+      {([
+        [ArrowDown, 'download', traffic.down],
+        [ArrowUp, 'upload', traffic.up]
+      ] as const).map(([Icon, label, value]) => {
+        const rate = dash('rate', { value: formatBytes(isRunning ? value : 0, locale) })
+        return (
+          <div key={label} className="flex min-w-0 items-center justify-between gap-1 px-1.5 py-0.5" title={`${dash(label)} ${rate}`}>
+            <dt className="flex min-w-0 items-center gap-1 text-muted-foreground">
+              <Icon aria-hidden="true" className="size-3 shrink-0" />
+              <span className="truncate">{dash(label)}</span>
+            </dt>
+            <dd className="max-w-[65%] shrink-0 truncate font-medium tabular-nums">{rate}</dd>
+          </div>
+        )
+      })}
+    </dl>
+  )
+})
+
 function TrayPopupContent({
   settings,
   coreStatus,
   sysProxy,
   activeProfile,
-  traffic,
   onRefresh
 }: {
   settings: AppConfig
   coreStatus: CoreState
   sysProxy: SysProxyStatus
   activeProfile: ProfileItem | null
-  traffic: TrafficStats
   onRefresh: () => Promise<void>
 }) {
   const common = useTranslations('common')
@@ -230,23 +281,7 @@ function TrayPopupContent({
             <CorePowerIcon pending={powerPending} className="size-4" />
           </button>
         </div>
-        <dl className="grid min-w-0 grid-cols-2 divide-x divide-border/70 rounded-md border border-border/70 bg-muted/40 text-[11px] leading-4">
-          {([
-            [ArrowDown, 'download', traffic.down],
-            [ArrowUp, 'upload', traffic.up]
-          ] as const).map(([Icon, label, value]) => {
-            const rate = dash('rate', { value: formatBytes(isRunning ? value : 0, locale) })
-            return (
-              <div key={label} className="flex min-w-0 items-center justify-between gap-1 px-1.5 py-0.5" title={`${dash(label)} ${rate}`}>
-                <dt className="flex min-w-0 items-center gap-1 text-muted-foreground">
-                  <Icon aria-hidden="true" className="size-3 shrink-0" />
-                  <span className="truncate">{dash(label)}</span>
-                </dt>
-                <dd className="max-w-[65%] shrink-0 truncate font-medium tabular-nums">{rate}</dd>
-              </div>
-            )
-          })}
-        </dl>
+        <TrayTrafficRow isRunning={isRunning} />
       </header>
 
       <div className="grid shrink-0 gap-1">

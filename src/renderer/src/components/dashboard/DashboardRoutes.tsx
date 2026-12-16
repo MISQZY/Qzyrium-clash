@@ -11,22 +11,31 @@ import { GlobeLoadingPlaceholder } from '../globe/GlobeLoadingPlaceholder'
 const ConnectionGlobe = lazy(() => import('../ConnectionGlobe').then(module => ({ default: module.ConnectionGlobe })))
 
 const EMPTY_LOCATIONS: GlobeLocations = { origin: null, routes: [] }
+const EMPTY_ROUTES_VALUE = { routes: [] as GlobeRoute[], pendingNodes: undefined as string[] | undefined, statusMessage: '', locating: false }
 const RoutesContext = createContext<{ routes: GlobeRoute[]; pendingNodes?: string[]; statusMessage: string; locating: boolean } | null>(null)
 
-export function DashboardRoutesProvider({ running, connecting, settings, activeProfile, visible, children }: {
+interface DashboardRoutesProps {
   running: boolean
   connecting: boolean
   settings: AppConfig
   activeProfile: ProfileItem | null
   visible: boolean
   children: ReactNode
-}) {
+}
+
+export function DashboardRoutesProvider(props: DashboardRoutesProps) {
+  if (props.settings.general.liteDashboard) {
+    return <RoutesContext.Provider value={EMPTY_ROUTES_VALUE}>{props.children}</RoutesContext.Provider>
+  }
+  return <ActiveDashboardRoutesProvider {...props} />
+}
+
+function ActiveDashboardRoutesProvider({ running, connecting, settings, activeProfile, visible, children }: DashboardRoutesProps) {
   const t = useTranslations('dashboard')
   const locale = useLocale()
   const connections = useConnections((state) => state.connections)
   const { proxies, delays, updateDelays: onUpdateDelays } = useProxies()
   const { rules } = useRules()
-  const liteMode = Boolean(settings.general.liteDashboard)
   const [locations, setLocations] = useState<GlobeLocations>(EMPTY_LOCATIONS)
   const [locating, setLocating] = useState(false)
   const selectionKey = useMemo(() => {
@@ -48,7 +57,7 @@ export function DashboardRoutesProvider({ running, connecting, settings, activeP
       setLocating(false)
       return
     }
-    if (!visible || liteMode || !window.api?.mihomo.getGlobeLocations) return
+    if (!visible || !window.api?.mihomo.getGlobeLocations) return
     setLocating(true)
     let disposed = false
     let timer: ReturnType<typeof setTimeout>
@@ -62,9 +71,9 @@ export function DashboardRoutesProvider({ running, connecting, settings, activeP
     }
     void poll()
     return () => { disposed = true; clearTimeout(timer) }
-  }, [visible, liteMode, running, connecting, activeProfile?.id, activeProfile?.updatedAt, settings.kernel.mode, selectionKey])
+  }, [visible, running, connecting, activeProfile?.id, activeProfile?.updatedAt, settings.kernel.mode, selectionKey])
 
-  const shouldShowRoutes = !liteMode && running && settings.kernel.mode !== 'direct'
+  const shouldShowRoutes = running && settings.kernel.mode !== 'direct'
   const proxyParents = useMemo(() => shouldShowRoutes ? indexProxyParents(proxies) : undefined, [shouldShowRoutes, proxies])
   const routes = useMemo(
     () => shouldShowRoutes ? connectionRoutes(locations, proxies, delays, connections, settings.kernel.mode, rules, locale, undefined, selectedLocalization(settings.general), proxyParents) : [],
@@ -78,7 +87,7 @@ export function DashboardRoutesProvider({ running, connecting, settings, activeP
     }
     return Array.from(set).sort()
   }, [routes])
-  const routeKey = routeNodes.join('|')
+  const routeKey = routeNodes.length ? JSON.stringify(routeNodes) : ''
   const statusMessage = locations.status === 'origin-unavailable'
     ? t('originUnavailable')
     : locations.status === 'server-unavailable'
@@ -90,11 +99,11 @@ export function DashboardRoutesProvider({ running, connecting, settings, activeP
     : ''
 
   useEffect(() => {
-    if (!visible || liteMode || !running || !window.api || !routeKey) return
+    if (!visible || !running || !window.api || !routeKey) return
     let disposed = false
     let timer: ReturnType<typeof setTimeout>
     const measure = async () => {
-      const nodes = routeKey.split('|')
+      const nodes = JSON.parse(routeKey) as string[]
       const results: PromiseSettledResult<number>[] = new Array(nodes.length)
       let next = 0
       await Promise.all(Array.from({ length: Math.min(settings.general.delayTestConcurrency ?? 6, nodes.length) }, async () => {
@@ -112,7 +121,7 @@ export function DashboardRoutesProvider({ running, connecting, settings, activeP
     }
     void measure()
     return () => { disposed = true; clearTimeout(timer) }
-  }, [visible, liteMode, running, routeKey, onUpdateDelays, settings.general.delayTestConcurrency])
+  }, [visible, running, routeKey, onUpdateDelays, settings.general.delayTestConcurrency])
 
   const value = useMemo(() => ({ routes, pendingNodes: locations.pendingNodes, statusMessage, locating }),
     [routes, locations.pendingNodes, statusMessage, locating])

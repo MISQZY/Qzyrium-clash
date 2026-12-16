@@ -45,6 +45,8 @@ export function useProxyLatency(options: {
   const pending = useRef<TestSession | null>(null)
   const publish = useRef(options.onUpdateDelays)
   publish.current = options.onUpdateDelays
+  const concurrencyRef = useRef(options.concurrency)
+  concurrencyRef.current = options.concurrency
   const profileRef = useRef(options.profileId)
 
   useEffect(() => {
@@ -73,62 +75,74 @@ export function useProxyLatency(options: {
       pending.current?.controller.abort()
       pending.current = null
     }
-  }, [options.concurrency])
+  }, [])
 
-  const updateTesting = (session: TestSession, completedNodes?: string[]) => {
-    const groups = new Set<string>()
-    for (const group of session.jobs.keys()) {
-      if (group !== null) groups.add(group)
-    }
-    const nodes = new Set<string>()
-    for (const jobNodes of session.jobs.values()) {
-      for (const node of jobNodes) nodes.add(node)
-    }
-    const all = session.jobs.has(null)
-    setTesting(previous => {
-      const resultRevisions = completedNodes ? new Map(previous.resultRevisions) : previous.resultRevisions
-      for (const node of completedNodes ?? []) resultRevisions.set(node, (resultRevisions.get(node) ?? 0) + 1)
-      return { groups, all, nodes, resultRevisions }
-    })
-  }
+  const actionsRef = useRef<{
+    testGroup: (group: string, nodes: string[]) => Promise<void>
+    testAll: (nodes: string[]) => Promise<void>
+  } | null>(null)
 
-  const test = async (nodes: string[], group: string | null) => {
-    if (!window.api || !nodes.length) return
-    if (!pending.current) {
-      const controller = new AbortController()
-      pending.current = {
-        controller, jobs: new Map(),
-        test: createLatencyTestPool({ concurrency: options.concurrency, signal: controller.signal,
-          test: name => window.api.mihomo.testDelay(name) })
+  if (!actionsRef.current) {
+    const updateTesting = (session: TestSession, completedNodes?: string[]) => {
+      const groups = new Set<string>()
+      for (const group of session.jobs.keys()) {
+        if (group !== null) groups.add(group)
       }
-    }
-    const session = pending.current
-    if (session.jobs.has(group) || session.jobs.has(null) || (group === null && session.jobs.size)) return
-    const remaining = new Set(nodes)
-    session.jobs.set(group, remaining)
-    updateTesting(session)
-    try {
-      await runLatencyTests(nodes, {
-        concurrency: options.concurrency, signal: session.controller.signal,
-        test: session.test,
-        publish: updates => {
-          if (publish.current) publish.current(updates)
-          else setLocalDelays(previous => ({ ...previous, ...updates }))
-          const completedNodes = Object.keys(updates)
-          for (const name of completedNodes) remaining.delete(name)
-          updateTesting(session, completedNodes)
-        }
+      const nodes = new Set<string>()
+      for (const jobNodes of session.jobs.values()) {
+        for (const node of jobNodes) nodes.add(node)
+      }
+      const all = session.jobs.has(null)
+      setTesting(previous => {
+        const resultRevisions = completedNodes ? new Map(previous.resultRevisions) : previous.resultRevisions
+        for (const node of completedNodes ?? []) resultRevisions.set(node, (resultRevisions.get(node) ?? 0) + 1)
+        return { groups, all, nodes, resultRevisions }
       })
-    } finally {
-      if (pending.current === session) {
-        session.jobs.delete(group)
-        updateTesting(session)
-        if (!session.jobs.size) pending.current = null
+    }
+
+    const test = async (nodes: string[], group: string | null) => {
+      if (!window.api || !nodes.length) return
+      const concurrency = concurrencyRef.current
+      if (!pending.current) {
+        const controller = new AbortController()
+        pending.current = {
+          controller, jobs: new Map(),
+          test: createLatencyTestPool({ concurrency, signal: controller.signal,
+            test: name => window.api.mihomo.testDelay(name) })
+        }
       }
+      const session = pending.current
+      if (session.jobs.has(group) || session.jobs.has(null) || (group === null && session.jobs.size)) return
+      const remaining = new Set(nodes)
+      session.jobs.set(group, remaining)
+      updateTesting(session)
+      try {
+        await runLatencyTests(nodes, {
+          concurrency, signal: session.controller.signal,
+          test: session.test,
+          publish: updates => {
+            if (publish.current) publish.current(updates)
+            else setLocalDelays(previous => ({ ...previous, ...updates }))
+            const completedNodes = Object.keys(updates)
+            for (const name of completedNodes) remaining.delete(name)
+            updateTesting(session, completedNodes)
+          }
+        })
+      } finally {
+        if (pending.current === session) {
+          session.jobs.delete(group)
+          updateTesting(session)
+          if (!session.jobs.size) pending.current = null
+        }
+      }
+    }
+
+    actionsRef.current = {
+      testGroup: (group: string, nodes: string[]) => test(nodes, group),
+      testAll: (nodes: string[]) => test(nodes, null)
     }
   }
 
   return { delays: options.delays ?? localDelays, testingNodes: testing.nodes, testingGroups: testing.groups, testingAll: testing.all,
-    resultRevisions: testing.resultRevisions,
-    testGroup: (group: string, nodes: string[]) => test(nodes, group), testAll: (nodes: string[]) => test(nodes, null) }
+    resultRevisions: testing.resultRevisions, testGroup: actionsRef.current.testGroup, testAll: actionsRef.current.testAll }
 }
