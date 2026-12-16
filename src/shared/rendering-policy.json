@@ -7,10 +7,7 @@
   ],
   "win32": [
     ["in-process-gpu"],
-    ["disable-direct-composition"],
-    ["disable-gpu-rasterization"],
-    ["force-gpu-mem-available-mb", "32"],
-    ["force-gpu-mem-discardable-limit-mb", "16"]
+    ["disable-direct-composition"]
   ],
   "softwareLowMemoryPlatforms": ["win32"],
   "compact": [

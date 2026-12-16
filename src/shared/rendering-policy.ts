@@ -5,8 +5,8 @@ type ChromiumSwitch = readonly [name: string, value?: string]
 /**
  * On Windows, host GPU work in the main process so its native windows cannot
  * produce a second application group in Task Manager. Hardware composition
- * remains enabled for interactive window resizing. CPU rasterization and
- * smaller GPU caches limit the number of resident graphics resources.
+ * and GPU rasterization remain enabled to avoid tile eviction flicker and keep
+ * interactive window resizing smooth.
  * In-process GPU requires the non-DirectComposition presentation path on
  * Windows: otherwise the renderer paints but the native window stays gray.
  * The low-memory policy selects software rendering on Windows.
