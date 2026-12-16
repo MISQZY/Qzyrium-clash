@@ -86,7 +86,8 @@ export class MihomoProcessManager extends EventEmitter {
     configPath: string,
     controllerPort: number,
     secret: string,
-    channelOrBinary?: string
+    channelOrBinary?: string,
+    lowMemoryMode = false
   ): Promise<void> {
     if (this.state === 'running' || this.state === 'starting') {
       logger.warn('Mihomo core is already running or starting')
@@ -149,11 +150,18 @@ export class MihomoProcessManager extends EventEmitter {
       if (sequence !== this.startSequence || this.explicitStop || this.getState() !== 'starting') return
       const command = linux ? process.execPath : prepareExecutableForExecution(binary, 'core')
       const launchArgs = linux ? [path.join(paths.geoFilesDir, 'linux-core-supervisor.cjs'), binary, JSON.stringify(tun ?? null), ...args] : args
+      const goMemLimit = process.env.QZYRIUM_MIHOMO_MEMLIMIT?.trim() || (lowMemoryMode ? '32MiB' : '48MiB')
+      const childEnv: NodeJS.ProcessEnv = {
+        ...process.env,
+        GOGC: process.env.GOGC || (lowMemoryMode ? '20' : '35'),
+        GOMEMLIMIT: process.env.GOMEMLIMIT || goMemLimit,
+        ...(linux ? { ELECTRON_RUN_AS_NODE: '1' } : {})
+      }
       const spawned = spawn(command, launchArgs, {
         windowsHide: true,
         ...(process.platform === 'win32' && command !== binary ? { cwd: path.dirname(command) } : {}),
         stdio: [linux ? 'pipe' : 'ignore', 'pipe', 'pipe'],
-        ...(linux ? { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } } : {})
+        env: childEnv
       })
       this.childProcess = spawned
 
@@ -239,8 +247,11 @@ export class MihomoProcessManager extends EventEmitter {
       if (sequence !== this.startSequence || this.explicitStop) return
       const failure = spawnError ?? err
       this.reportFailure(failure)
-      try { await this.stop() }
-      catch (stopError) { logger.error('Failed to clean up unsuccessful Mihomo startup', stopError) }
+      this.setState('error')
+      if (this.childProcess) {
+        try { await this.stop(true) }
+        catch (stopError) { logger.error('Failed to clean up unsuccessful Mihomo startup', stopError) }
+      }
       this.setState('error')
       throw failure
     }
@@ -280,11 +291,11 @@ export class MihomoProcessManager extends EventEmitter {
     this.explicitStop = true
   }
 
-  async stop(): Promise<void> {
+  async stop(preserveErrorState = false): Promise<void> {
     this.startSequence++
     const child = this.childProcess
     if (!child) {
-      this.setState('stopped')
+      if (!preserveErrorState) this.setState('stopped')
       return
     }
 

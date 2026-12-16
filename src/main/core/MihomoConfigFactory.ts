@@ -17,6 +17,10 @@ export function createMirrorUrlRewriter(mirror: string): (url: string) => string
   }
 }
 
+function plainRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+}
+
 function rewriteProviderUrls(providers: unknown, rewriter: (url: string) => string): void {
   if (providers && typeof providers === 'object' && !Array.isArray(providers)) {
     for (const item of Object.values(providers as Record<string, unknown>)) {
@@ -80,13 +84,16 @@ export class MihomoConfigFactory {
     if (appConfig.kernel.resources) {
       for (const [key, value] of Object.entries(appConfig.kernel.resources)) {
         parsed[key] = value && typeof value === 'object' && !Array.isArray(value)
-          ? { ...(parsed[key] as Record<string, unknown> ?? {}), ...value as Record<string, unknown> }
+          ? { ...plainRecord(parsed[key]), ...value as Record<string, unknown> }
           : value
       }
     }
+    if (parsed['geodata-loader'] === undefined) {
+      parsed['geodata-loader'] = 'memconservative'
+    }
     for (const block of ['dns', 'sniffer'] as const) {
       const override = appConfig.kernel[block]
-      if (override) parsed[block] = { ...(parsed[block] as Record<string, unknown> ?? {}), ...override }
+      if (override) parsed[block] = { ...plainRecord(parsed[block]), ...override }
     }
     for (const key of CORE_PORT_KEYS) parsed[key] = effective.ports[key].value
     parsed['allow-lan'] = appConfig.kernel.allowLan
@@ -109,8 +116,8 @@ export class MihomoConfigFactory {
         ? [...userDnsHijack, 'tcp://any:53']
         : userDnsHijack
 
-      parsed['tun'] = {
-        ...(parsed.tun as Record<string, unknown> ?? {}),
+      const tunConfig: Record<string, unknown> = {
+        ...plainRecord(parsed.tun),
         ...appConfig.kernel.tun.options,
         enable: true,
         stack: appConfig.kernel.tun.stack || 'gvisor',
@@ -119,14 +126,16 @@ export class MihomoConfigFactory {
         'strict-route': appConfig.kernel.tun.strictRoute ?? true,
         'dns-hijack': effectiveDnsHijack
       }
-      if (process.platform === 'linux' && !(parsed.tun as Record<string, unknown>).device) {
-        (parsed.tun as Record<string, unknown>).device = 'Qzyrium'
+      if (appConfig.kernel.tun.ipv6 === false && appConfig.kernel.tun.options?.['inet6-address'] === undefined) {
+        tunConfig['inet6-address'] = []
+      }
+      parsed['tun'] = tunConfig
+      if (process.platform === 'linux' && !tunConfig.device) {
+        tunConfig.device = 'Qzyrium'
       }
 
       // Ensure sniffer is active in TUN mode for pure-IP and TLS SNI resolution
-      const currentSniffer = (parsed.sniffer && typeof parsed.sniffer === 'object' && !Array.isArray(parsed.sniffer))
-        ? (parsed.sniffer as Record<string, unknown>)
-        : {}
+      const currentSniffer = plainRecord(parsed.sniffer)
       if (currentSniffer.enable !== false) {
         parsed['sniffer'] = {
           enable: true,
@@ -134,7 +143,7 @@ export class MihomoConfigFactory {
           sniff: {
             TLS: { ports: [443, 8443] },
             HTTP: { ports: [80, '8080-8880'] },
-            QUIC: { ports: [443] }
+            QUIC: { ports: [443, 8443] }
           },
           'skip-domain': [
             'Mijia Cloud',
@@ -146,9 +155,7 @@ export class MihomoConfigFactory {
       }
 
       // Ensure DNS module is active and properly configured for TUN packet resolution
-      const currentDns = (parsed.dns && typeof parsed.dns === 'object' && !Array.isArray(parsed.dns))
-        ? (parsed.dns as Record<string, unknown>)
-        : {}
+      const currentDns = plainRecord(parsed.dns)
       const useResilientDns = appConfig.kernel.tun.resilientDns === true
       const fallbackDns = (appConfig.kernel.tun.fallbackDns && appConfig.kernel.tun.fallbackDns.length > 0)
         ? appConfig.kernel.tun.fallbackDns
@@ -164,7 +171,11 @@ export class MihomoConfigFactory {
         'www.msftncsi.com',
         'msftncsi.com',
         '*.msftconnecttest.com',
-        '*.msftncsi.com'
+        '*.msftncsi.com',
+        'time.*.com',
+        'ntp.*.com',
+        '+.stun.*.*',
+        '+.stun.*.*.*'
       ]
       const existingFilters = Array.isArray(currentDns['fake-ip-filter'])
         ? (currentDns['fake-ip-filter'] as string[])

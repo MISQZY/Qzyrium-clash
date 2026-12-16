@@ -200,7 +200,7 @@ export class KernelService implements BaseService {
       this.reportFailure(new Error(errText))
       this.broadcaster?.(IPC_CHANNELS.EVENT_TUN_ERROR, errText)
       if (this.settingService.getSettings().kernel.tun.enable) {
-        void this.stop()
+        void this.stop().catch(error => logger.error('Failed to stop core after TUN error', error))
       }
     })
 
@@ -290,7 +290,8 @@ export class KernelService implements BaseService {
         paths.activeConfigPath,
         settings.kernel.controllerPort,
         settings.kernel.controllerSecret,
-        settings.kernel.channel
+        settings.kernel.channel,
+        Boolean(settings.general?.lowMemoryMode)
       )
     } catch (error) {
       this.isIdleCoreRunning = false
@@ -361,7 +362,8 @@ export class KernelService implements BaseService {
       paths.activeConfigPath,
       settings.kernel.controllerPort,
       settings.kernel.controllerSecret,
-      binaryPath ?? settings.kernel.channel
+      binaryPath ?? settings.kernel.channel,
+      Boolean(settings.general?.lowMemoryMode)
     )
     this.warnInvalidRules(activeProfile?.id)
     if (this.isProcessRunning()) {
