@@ -10,12 +10,25 @@ export async function buildServiceCheckConfig(raw: Record<string, unknown>, name
   sourceDir: string, tempDir: string, proxies: Record<string, ProxyNode>): Promise<Record<string, unknown>> {
   const providers: Record<string, unknown> = {}
   let index = 0
-  const rawProviders = (raw['proxy-providers'] && typeof raw['proxy-providers'] === 'object' ? raw['proxy-providers'] : {}) as Record<string, Record<string, unknown>>
-  for (const [key, value] of Object.entries(rawProviders)) {
+  const resolvedSourceDir = path.resolve(sourceDir)
+  const rawProviders = (raw['proxy-providers'] && typeof raw['proxy-providers'] === 'object' && !Array.isArray(raw['proxy-providers'])
+    ? raw['proxy-providers'] : {}) as Record<string, unknown>
+  for (const [key, rawValue] of Object.entries(rawProviders)) {
+    if (!rawValue || typeof rawValue !== 'object' || Array.isArray(rawValue)) continue
+    const value = rawValue as Record<string, unknown>
     if (value.type === 'inline') { providers[key] = { ...value, 'health-check': { enable: false } }; continue }
-    if (typeof value.path !== 'string') throw new Error('Proxy provider has no local cache')
+    if (typeof value.path !== 'string' || !value.path.trim()) throw new Error('Proxy provider has no local cache')
+    const providerSource = path.resolve(resolvedSourceDir, value.path)
+    const relative = path.relative(resolvedSourceDir, providerSource)
+    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+      throw new Error('Proxy provider cache path escapes core directory')
+    }
+    const stat = await fs.lstat(providerSource)
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      throw new Error('Proxy provider cache must be a regular file')
+    }
     const filename = `provider-${index++}.yaml`
-    await fs.copyFile(path.resolve(sourceDir, value.path), path.join(tempDir, filename))
+    await fs.copyFile(providerSource, path.join(tempDir, filename))
     await fs.chmod(path.join(tempDir, filename), 0o600)
     const { url: _url, interval: _interval, ...provider } = value
     providers[key] = { ...provider, type: 'file', path: filename, 'health-check': { enable: false } }
@@ -104,12 +117,28 @@ export async function withServiceCheckProxy<T>(options: {
     return await run(port)
   } finally {
     options.signal.removeEventListener('abort', kill)
-    child?.kill()
-    if (exited) await exited
+    if (child && child.exitCode === null && child.signalCode === null) {
+      try { child.kill() } catch {}
+    }
+    if (exited) {
+      let killTimer: ReturnType<typeof setTimeout> | undefined
+      let hardTimer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        exited,
+        new Promise<void>((resolve) => {
+          killTimer = setTimeout(() => {
+            try { child?.kill('SIGKILL') } catch {}
+            hardTimer = setTimeout(resolve, 1500)
+          }, 3000)
+        })
+      ])
+      if (killTimer) clearTimeout(killTimer)
+      if (hardTimer) clearTimeout(hardTimer)
+    }
     // mkdtemp's verified child directory is the only recursive removal target.
     const resolved = path.resolve(tempDir)
     if (path.dirname(resolved) === base && path.basename(resolved).startsWith('service-check-')) {
-      await fs.rm(resolved, { recursive: true, force: true })
+      await fs.rm(resolved, { recursive: true, force: true }).catch(() => {})
     }
   }
 }

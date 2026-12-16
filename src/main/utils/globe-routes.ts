@@ -1,6 +1,16 @@
 import { isIP } from 'node:net'
+import { Script } from 'node:vm'
 import type { ConnectionsSnapshot, ProxyNode } from '@shared/mihomo'
 import { NON_PROXY_TYPES } from '@shared/mihomo'
+
+const safeFilterMatchScript = new Script(`
+  (() => {
+    if (typeof pattern !== 'string' || pattern.length > 500) return undefined;
+    const clean = pattern.replace(/^\\(\\?[imsuxU]+\\)/i, '');
+    const re = new RegExp(clean, 'i');
+    return candidates.find(name => re.test(name));
+  })()
+`)
 
 const builtins = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'REJECTDROP', 'PASS', 'PASS-RULE', 'PASSRULE', 'PATHRULE', 'COMPATIBLE'])
 export function serverHost(address: string): string | undefined {
@@ -94,14 +104,13 @@ export function globeCandidates(
       const first = group.proxies.find((p) => typeof p === 'string' && isTunnel(p))
       if (first) return first
     }
-    if (group.filter && typeof group.filter === 'string') {
+    if (group.filter && typeof group.filter === 'string' && group.filter.length <= 500) {
       try {
-        const clean = group.filter.replace(/^\(\?[imsuxU]+\)/i, '')
-        const re = new RegExp(clean, 'i')
-        const match = proxyList.find((p) => p?.name && isTunnel(p.name) && re.test(p.name))
-        if (match?.name) return match.name
+        const candidates = proxyList.filter((p) => p?.name && isTunnel(p.name)).map((p) => p.name!)
+        const match = safeFilterMatchScript.runInNewContext({ pattern: group.filter, candidates }, { timeout: 20 })
+        if (typeof match === 'string' && match) return match
       } catch {
-        // invalid regex in group filter ignored
+        // invalid or slow regex in group filter ignored
       }
     }
     const fallback = proxyList.find((p) => p?.name && isTunnel(p.name))
@@ -175,16 +184,35 @@ export function globeCandidates(
     }
   }
 
+  const findRelayGroup = (name: string, visited = new Set<string>()): { name?: string; proxies?: string[]; type?: string } | undefined => {
+    if (!name || !isTunnel(name) || visited.has(name) || visited.size > 20) return
+    visited.add(name)
+    const group = groups.find((g) => g.name === name)
+    if (group && group.type?.toLowerCase() === 'relay' && Array.isArray(group.proxies) && group.proxies.length >= 2) {
+      return group
+    }
+    const proxy = proxies[name]
+    if (proxy?.now) return findRelayGroup(proxy.now, visited)
+    if (group) {
+      const next = resolveGroupProxy(group)
+      if (next && next !== name) return findRelayGroup(next, visited)
+    }
+    return undefined
+  }
+
   // Display a selected tunnel even when the browser has no open sockets yet.
   let selected: string | undefined
+  let selectedTarget: string | undefined
   if (mode === 'global') {
-    selected = proxies.GLOBAL?.now && leaf(proxies.GLOBAL.now)
+    selectedTarget = proxies.GLOBAL?.now
+    selected = selectedTarget && leaf(selectedTarget)
   } else {
     // 1. Check MATCH/FINAL rule target
     if (Array.isArray(config.rules)) {
       const match = config.rules.find((rule) => typeof rule === 'string' && /^(MATCH|FINAL),/i.test(rule))
       if (typeof match === 'string') {
         const target = match.split(',')[1]?.trim()
+        selectedTarget = target
         selected = target && leaf(target)
       }
     }
@@ -197,6 +225,7 @@ export function globeCandidates(
         if (target && !builtins.has(target)) {
           const resolved = leaf(target)
           if (resolved) {
+            selectedTarget = target
             selected = resolved
             break
           }
@@ -209,6 +238,7 @@ export function globeCandidates(
         if (group.name && !builtins.has(group.name)) {
           const resolved = leaf(group.name)
           if (resolved) {
+            selectedTarget = group.name
             selected = resolved
             break
           }
@@ -218,15 +248,18 @@ export function globeCandidates(
     // 4. Fall back to first non-builtin proxy in profile
     if (!selected) {
       const first = proxyList.find((p) => p?.name && isTunnel(p.name))
-      if (first?.name) selected = leaf(first.name)
+      if (first?.name) {
+        selectedTarget = first.name
+        selected = leaf(first.name)
+      }
     }
   }
 
   if (selected) {
-    const groupObj = groups.find((g) => g.name === selected)
-    if (groupObj && groupObj.type?.toLowerCase() === 'relay' && Array.isArray(groupObj.proxies) && groupObj.proxies.length >= 2) {
+    const relayGroup = (selectedTarget ? findRelayGroup(selectedTarget) : undefined) ?? groups.find((g) => g.name === selected && g.type?.toLowerCase() === 'relay')
+    if (relayGroup && Array.isArray(relayGroup.proxies) && relayGroup.proxies.length >= 2) {
       const relayHops: string[] = []
-      for (const p of groupObj.proxies) {
+      for (const p of relayGroup.proxies) {
         const h = leaf(p)
         if (h && !relayHops.includes(h)) relayHops.push(h)
       }

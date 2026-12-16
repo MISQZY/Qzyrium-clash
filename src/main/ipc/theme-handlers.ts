@@ -1,9 +1,10 @@
 import { nativeMessage } from '@shared/localization'
 import { dialog } from 'electron'
-import { open, writeFile } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type { CustomThemePack } from '@shared/theme'
+import { writeFileAtomicAsync } from '../utils/atomicWrite'
 import type { ServiceManager } from '../services/ServiceManager'
 import type { TrustedRegistrar } from './trusted-handler'
 
@@ -30,7 +31,7 @@ export function registerThemeHandlers(
 
   handle(IPC_CHANNELS.CONFIG_OPEN_JSON_FILE, async (): Promise<{ fileName: string; content: string } | null> => {
     const win = services.windowService.getMainWindow()
-    if (!win) return null
+    if (!win || win.isDestroyed()) return null
     const result = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
       filters: [{ name: nativeMessage(services.settingService.getSettings().general.language, 'jsonConfig', services.settingService.getSettings().general), extensions: ['json', 'jsonc'] }]
@@ -58,13 +59,14 @@ export function registerThemeHandlers(
 
   handle(IPC_CHANNELS.CONFIG_SAVE_TEXT_FILE, async (_event, defaultFileName: string, content: string): Promise<boolean> => {
     const win = services.windowService.getMainWindow()
-    if (!win) return false
+    if (!win || win.isDestroyed()) return false
+    const safeFileName = basename(defaultFileName) || 'config.json'
     const result = await dialog.showSaveDialog(win, {
-      defaultPath: defaultFileName,
-      filters: [{ name: nativeMessage(services.settingService.getSettings().general.language, 'jsonConfig', services.settingService.getSettings().general), extensions: [defaultFileName.endsWith('.jsonc') ? 'jsonc' : 'json'] }]
+      defaultPath: safeFileName,
+      filters: [{ name: nativeMessage(services.settingService.getSettings().general.language, 'jsonConfig', services.settingService.getSettings().general), extensions: [safeFileName.endsWith('.jsonc') ? 'jsonc' : 'json'] }]
     })
     if (result.canceled || !result.filePath) return false
-    await writeFile(result.filePath, content, 'utf-8')
+    await writeFileAtomicAsync(result.filePath, content, 'utf-8')
     return true
   })
 }

@@ -66,6 +66,7 @@ export function matchMihomoAsset(
       return (
         candidates.find((a) => a.name.includes('windows-amd64-v1')) ||
         candidates.find((a) => a.name.includes('windows-amd64-compatible')) ||
+        candidates.find((a) => a.name.includes('windows-amd64') && !/-v[23](?:[-.]|$)/i.test(a.name)) ||
         candidates.find((a) => a.name.includes('windows-amd64')) ||
         null
       )
@@ -86,6 +87,7 @@ export function matchMihomoAsset(
       return (
         candidates.find((a) => a.name.includes('darwin-amd64-v1')) ||
         candidates.find((a) => a.name.includes('darwin-amd64-compatible')) ||
+        candidates.find((a) => a.name.includes('darwin-amd64') && !/-v[23](?:[-.]|$)/i.test(a.name)) ||
         candidates.find((a) => a.name.includes('darwin-amd64')) ||
         null
       )
@@ -100,6 +102,7 @@ export function matchMihomoAsset(
       return (
         candidates.find((a) => a.name.includes('linux-amd64-v1')) ||
         candidates.find((a) => a.name.includes('linux-amd64-compatible')) ||
+        candidates.find((a) => a.name.includes('linux-amd64') && !/-v[23](?:[-.]|$)/i.test(a.name)) ||
         candidates.find((a) => a.name.includes('linux-amd64')) ||
         null
       )
@@ -119,7 +122,7 @@ export function parseChecksumsTxt(content: string): Map<string, string> {
   for (const line of lines) {
     const trimmed = line.trim()
     if (!trimmed) continue
-    const match = /^([a-f0-9]{64})\s+(?:\.\/)?([^\s\r\n]+)$/i.exec(trimmed)
+    const match = /^([a-f0-9]{64})\s+\*?(?:\.\/)?([^\s\r\n]+)$/i.exec(trimmed)
     if (match) {
       const hash = match[1].toLowerCase()
       const rawFile = match[2].trim()

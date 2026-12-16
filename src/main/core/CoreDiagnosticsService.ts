@@ -71,6 +71,7 @@ export class CoreDiagnosticsService {
           }
         })
       } catch (proxyError) {
+        if (abort.signal.aborted) throw proxyError
         logger.warn(`Isolated service check proxy failed, falling back to Mihomo delay ping: ${proxyError}`)
         return await this.apiClient.checkProxyServices(name, targets, general.delayTestConcurrency)
       }

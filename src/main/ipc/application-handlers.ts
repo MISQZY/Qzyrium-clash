@@ -5,6 +5,7 @@ import { logger } from '../utils/logger'
 import { isProcessElevatedAsync, restartAsAdmin } from '../utils/elevation'
 import { saveRestartState } from '../utils/restart-state'
 import { createRestartCoordinator } from '../services/restart-coordinator'
+import { networkWatchdog } from '../utils/network-watchdog'
 import { getProcessIconDataUrl, clearProcessIconCache } from '../utils/process-icon'
 import type { TrustedRegistrar } from './trusted-handler'
 import type { RoutingType, TunnelMode } from '@shared/types'
@@ -65,7 +66,7 @@ export function registerApplicationHandlers(
   handle(IPC_CHANNELS.APP_RESTART_AS_ADMIN, async () => {
     const wasRunning = ['running', 'starting'].includes(services.kernelService.getStatus())
     saveRestartState({ running: wasRunning, visible: true, elevated: true })
-    const coordinator = createRestartCoordinator(services)
+    const coordinator = createRestartCoordinator({ ...services, watchdog: networkWatchdog })
     await coordinator.teardown()
     let restarted = false
     try {
@@ -104,7 +105,8 @@ export function registerApplicationHandlers(
           logger.warn(`Rejected opening unsafe URL protocol: ${parsed.protocol}`)
         }
       } catch {
-        logger.warn(`Rejected malformed URL: ${url}`)
+        const preview = url.replace(/[\r\n]/g, ' ').slice(0, 120)
+        logger.warn(`Rejected malformed URL (${url.length} chars): ${preview}`)
       }
     }
   })

@@ -18,7 +18,7 @@ export function registerMaintenanceHandlers(handle: TrustedRegistrar, services: 
   }
   handle(IPC_CHANNELS.APP_EXPORT_BACKUP, () => exclusive(async () => {
     const win = services.windowService.getMainWindow()
-    if (!win) return false
+    if (!win || win.isDestroyed()) return false
     const messages = nativeMessages(services.settingService.getSettings().general)
     const result = await dialog.showSaveDialog(win, { title: messages.exportBackup, defaultPath: `qzyrium-backup-${new Date().toISOString().slice(0, 10)}.json`, filters: [{ name: messages.backupFile, extensions: ['json'] }] })
     if (result.canceled || !result.filePath) return false
@@ -33,7 +33,7 @@ export function registerMaintenanceHandlers(handle: TrustedRegistrar, services: 
   }))
   handle(IPC_CHANNELS.APP_EXPORT_DIAGNOSTICS, () => exclusive(async () => {
     const win = services.windowService.getMainWindow()
-    if (!win) return false
+    if (!win || win.isDestroyed()) return false
     const settings = services.settingService.getSettings()
     const messages = nativeMessages(settings.general)
     const result = await dialog.showSaveDialog(win, { title: messages.exportDiagnostics, defaultPath: `qzyrium-diagnostics-${new Date().toISOString().slice(0, 10)}.zip`, filters: [{ name: 'ZIP', extensions: ['zip'] }] })
@@ -52,7 +52,7 @@ export function registerMaintenanceHandlers(handle: TrustedRegistrar, services: 
   }))
   handle(IPC_CHANNELS.APP_IMPORT_BACKUP, () => exclusive(async () => {
     const win = services.windowService.getMainWindow()
-    if (!win) return false
+    if (!win || win.isDestroyed()) return false
     const messages = nativeMessages(services.settingService.getSettings().general)
     const result = await dialog.showOpenDialog(win, { title: messages.importBackup, properties: ['openFile'], filters: [{ name: messages.backupFile, extensions: ['json'] }] })
     if (result.canceled || !result.filePaths[0]) return false

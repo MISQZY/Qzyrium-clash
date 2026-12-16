@@ -36,6 +36,8 @@ export interface CoreInstallerHost {
   switchBinary: (...args: Parameters<KernelService['switchCoreBinary']>) => Promise<void>
 }
 
+const MAX_EXTRACTED_CORE_BYTES = 256 * 1024 * 1024
+
 export function unpackCoreArchive(archiveBuffer: Buffer, downloadUrl: string): Buffer {
   if (downloadUrl.endsWith('.zip')) {
     const zip = new AdmZip(archiveBuffer)
@@ -43,10 +45,17 @@ export function unpackCoreArchive(archiveBuffer: Buffer, downloadUrl: string): B
     if (!exeEntry) {
       throw new Error('Downloaded zip archive does not contain a Mihomo executable')
     }
-    return exeEntry.getData()
+    if (exeEntry.header.size > MAX_EXTRACTED_CORE_BYTES) {
+      throw new Error(`Extracted Mihomo binary exceeds maximum allowed size (${MAX_EXTRACTED_CORE_BYTES} bytes)`)
+    }
+    const extracted = exeEntry.getData()
+    if (extracted.byteLength > MAX_EXTRACTED_CORE_BYTES) {
+      throw new Error(`Extracted Mihomo binary exceeds maximum allowed size (${MAX_EXTRACTED_CORE_BYTES} bytes)`)
+    }
+    return extracted
   }
   if (downloadUrl.endsWith('.gz')) {
-    return zlib.gunzipSync(archiveBuffer)
+    return zlib.gunzipSync(archiveBuffer, { maxOutputLength: MAX_EXTRACTED_CORE_BYTES })
   }
   throw new Error(`Unsupported archive format: ${downloadUrl}`)
 }
@@ -130,7 +139,7 @@ export async function installVerifiedCoreArchive(host: CoreInstallerHost, params
           sha256: actualSha256,
           installedAt: new Date().toISOString()
         }
-        writeCoresMetadata(metadata)
+        writeCoresMetadata(metadata, true)
         await writeFileAtomicAsync(installation.journal, JSON.stringify({ ...journal, committed: true }))
       }
     })

@@ -10,6 +10,9 @@ import type { SettingService } from '../services/SettingService'
 import { fetchCoreReleaseResource } from './core-release-fetch'
 import { writeFileAtomicAsync } from '../utils/atomicWrite'
 
+const MAX_CORE_ARCHIVE_BYTES = 128 * 1024 * 1024
+const MAX_GEODATA_BYTES = 80 * 1024 * 1024
+
 export class CoreDownloadClient {
   constructor(
     private settingService: Pick<SettingService, 'getSettings'>,
@@ -25,7 +28,7 @@ export class CoreDownloadClient {
   private async requestWithProxyFallback<T>(url: string, options: AxiosRequestConfig = {}): Promise<T> {
     const targetUrl = this.resolveUrl(url)
     try {
-      const response = await axios.get<T>(targetUrl, options)
+      const response = await axios.get<T>(targetUrl, { ...options, proxy: false })
       return response.data
     } catch (directErr) {
       if (this.kernelService.getStatus() === 'running') {
@@ -62,11 +65,14 @@ export class CoreDownloadClient {
   async downloadBinary(
     url: string,
     timeout = 60_000,
-    onDownloadProgress?: AxiosRequestConfig['onDownloadProgress']
+    onDownloadProgress?: AxiosRequestConfig['onDownloadProgress'],
+    maxBytes = MAX_CORE_ARCHIVE_BYTES
   ): Promise<ArrayBuffer> {
     return this.requestWithProxyFallback<ArrayBuffer>(url, {
       responseType: 'arraybuffer',
       timeout,
+      maxContentLength: maxBytes,
+      maxBodyLength: maxBytes,
       headers: { 'User-Agent': 'QzyriumVPN' },
       ...(onDownloadProgress ? { onDownloadProgress } : {})
     })
@@ -82,7 +88,7 @@ export class CoreDownloadClient {
     try {
       for (const item of DEFAULT_GEODATA_FILES) {
         const dest = path.join(geoDir, item.name)
-        const buffer = await this.downloadBinary(item.url, 60_000)
+        const buffer = await this.downloadBinary(item.url, 60_000, undefined, MAX_GEODATA_BYTES)
         if (buffer.byteLength < 65536) {
           throw new Error(`Downloaded file ${item.name} is too small (${buffer.byteLength} bytes)`)
         }

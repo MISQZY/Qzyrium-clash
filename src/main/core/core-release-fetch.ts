@@ -34,9 +34,9 @@ export async function fetchCoreReleaseResource<T>(value: string, options: {
     throw new Error('Invalid release proxy port')
   }
   const deadline = Date.now() + options.timeout
-  let remainingBytes = MAX_BYTES
 
   const attempt = async (proxyPort?: number): Promise<T> => {
+    let remainingBytes = MAX_BYTES
     const controller = new AbortController()
     // Reserve time for the local core when a direct connection is blocked.
     const remaining = deadline - Date.now()

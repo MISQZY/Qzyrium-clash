@@ -5,6 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { type CoreChannel, extractBuildIdentifier } from '@shared/core-version'
 import { prepareExecutableForExecution } from '../utils/executable-security'
+import { writeFileAtomic } from '../utils/atomicWrite'
 import { logger } from '../utils/logger'
 import { getAppPaths } from '../utils/paths'
 
@@ -55,12 +56,18 @@ export function readCoresMetadata(defaultChannel: CoreChannel): CoresMetadata {
   return { activeChannel: defaultChannel }
 }
 
-export function writeCoresMetadata(metadata: CoresMetadata): void {
+export function writeCoresMetadata(metadata: CoresMetadata, throwOnError = false): void {
   const file = getCoresMetadataPath()
   try {
-    fs.writeFileSync(file, JSON.stringify(metadata, null, 2), 'utf8')
+    const payload = JSON.stringify(metadata, null, 2)
+    if (typeof writeFileAtomic === 'function') {
+      writeFileAtomic(file, payload, 'utf-8')
+    } else {
+      fs.writeFileSync(file, payload, 'utf8')
+    }
   } catch (err) {
     logger.error('Failed to write cores metadata', err)
+    if (throwOnError) throw err
   }
 }
 
@@ -70,10 +77,19 @@ export async function recoverCoreInstallation(
 ): Promise<void> {
   const paths = getCoreInstallationPaths(channel)
   if (!fs.existsSync(paths.journal)) return
-  const journal = JSON.parse(fs.readFileSync(paths.journal, 'utf8')) as InstallationJournal
-  if (!['stable', 'alpha'].includes(journal.previousChannel) || typeof journal.hadBinary !== 'boolean' ||
-    typeof journal.committed !== 'boolean' || !journal.metadata || typeof journal.metadata !== 'object') {
-    throw new Error(`Invalid ${channel} core installation journal`)
+  let journal: InstallationJournal
+  try {
+    journal = JSON.parse(fs.readFileSync(paths.journal, 'utf8')) as InstallationJournal
+    if (!['stable', 'alpha'].includes(journal.previousChannel) || typeof journal.hadBinary !== 'boolean' ||
+      typeof journal.committed !== 'boolean' || !journal.metadata || typeof journal.metadata !== 'object') {
+      throw new Error(`Invalid ${channel} core installation journal`)
+    }
+  } catch (err) {
+    logger.error(`Corrupt ${channel} core installation journal; quarantining to prevent startup failure`, err)
+    await fsPromises.rename(paths.journal, `${paths.journal}.corrupt.${Date.now()}`).catch(async () => {
+      await fsPromises.unlink(paths.journal).catch(() => {})
+    })
+    return
   }
   if (!journal.committed) {
     if (fs.existsSync(paths.backup)) {

@@ -46,6 +46,7 @@ function proxyFilter() {
 
 /** Display metadata from the profile and downloaded providers; never starts Mihomo. */
 export async function offlineProxies(config: RecordValue, root: string, selected: Record<string, string> = {}): Promise<Record<string, ProxyNode>> {
+  if (!record(config)) return {}
   const nodes = new Map<string, ProxyNode>()
   const addNode = (item: RecordValue) => {
     if (typeof item.name !== 'string' || typeof item.type !== 'string') return
@@ -96,12 +97,16 @@ export async function offlineProxies(config: RecordValue, root: string, selected
     const filtered = filter(candidates, group.filter, group['exclude-filter'])
       .filter(candidate => !excludeTypes.includes(nodes.get(candidate)?.type.toLowerCase() ?? ''))
     const all = [...new Set([...strings(group.proxies), ...filtered])].filter(candidate => candidate !== name && available.has(candidate))
-    const item: ProxyGroup = { name, type: types[String(group.type)] ?? String(group.type ?? 'Selector'), udp: true, history: [], all, now: all.includes(selected[name]) ? selected[name] : all[0] ?? '', hidden: group.hidden === true, icon: typeof group.icon === 'string' ? group.icon : undefined }
+    const rawGroupType = String(group.type ?? '')
+    const mappedType = Object.hasOwn(types, rawGroupType) ? types[rawGroupType] : String(group.type ?? 'Selector')
+    const selectedName = Object.hasOwn(selected, name) ? selected[name] : ''
+    const item: ProxyGroup = { name, type: mappedType, udp: true, history: [], all, now: all.includes(selectedName) ? selectedName : all[0] ?? '', hidden: group.hidden === true, icon: typeof group.icon === 'string' ? group.icon : undefined }
     nodes.set(name, item)
   }
   if (!nodes.has('GLOBAL')) {
     const all = [...groupNames, ...realNames, 'DIRECT']
-    nodes.set('GLOBAL', { name: 'GLOBAL', type: 'Selector', udp: true, history: [], all, now: all.includes(selected.GLOBAL) ? selected.GLOBAL : all[0] ?? 'DIRECT' } as ProxyGroup)
+    const globalSelected = Object.hasOwn(selected, 'GLOBAL') ? selected.GLOBAL : ''
+    nodes.set('GLOBAL', { name: 'GLOBAL', type: 'Selector', udp: true, history: [], all, now: all.includes(globalSelected) ? globalSelected : all[0] ?? 'DIRECT' } as ProxyGroup)
   }
   return Object.fromEntries(nodes)
 }
