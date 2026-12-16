@@ -61,8 +61,8 @@ export function handleWindowsAdminElevation(adminRestartPid: number | null): boo
   if (!adminRestartPid) {
     const needsAdminLaunch = readElevationState()
     try {
-      if (typeof recordElevationAttempt === 'function') recordElevationAttempt()
       if (tryRunElevateTask(process.argv.slice(1))) {
+        if (typeof recordElevationAttempt === 'function') recordElevationAttempt()
         app.exit(0)
         process.exit(0)
       }

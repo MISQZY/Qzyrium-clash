@@ -16,6 +16,7 @@ import { getAppPaths } from '../utils/paths'
 import { logger } from '../utils/logger'
 import { isProcessElevated } from '../utils/elevation'
 import { saveRestartState, readRestartState } from '../utils/restart-state'
+import { networkWatchdog } from '../utils/network-watchdog'
 import { createRestartCoordinator } from './restart-coordinator'
 
 const defaults = { SettingService, ProfileService, SysProxyService, KernelService, WindowService, TrayService, DesktopService, ThemeStore, UpdateService, NetworkModeController, CoreService }
@@ -66,10 +67,10 @@ export function createApplicationServices(overrides: Partial<ServiceConstructors
     const updateService = new types.UpdateService((channel, payload) => windowService.broadcast(channel, payload), async () => {
       const window = windowService.getMainWindow()
       saveRestartState({ running: ['running', 'starting'].includes(kernelService.getStatus()), visible: !!window?.isVisible() && !window.isMinimized(), elevated: isProcessElevated(), coreOnly: windowService.isCoreOnlyMode() })
-      await createRestartCoordinator({ sysProxyService, kernelService, desktopService }).teardown()
+      await createRestartCoordinator({ sysProxyService, kernelService, desktopService, settingService, profileService, watchdog: networkWatchdog }).teardown()
     }, () => settingService.getSettings().general.autoCheckUpdates !== false, async () => {
       const state = readRestartState()
-      await createRestartCoordinator({ sysProxyService, kernelService, desktopService }).rollback(Boolean(state?.running))
+      await createRestartCoordinator({ sysProxyService, kernelService, desktopService, settingService, profileService, watchdog: networkWatchdog }).rollback(Boolean(state?.running))
     }, {
       isCoreRunning: () => kernelService.getStatus() === 'running',
       startIdleCore: async () => { await kernelService.startIdleCore() },
@@ -98,9 +99,9 @@ export function createApplicationServices(overrides: Partial<ServiceConstructors
         if (data === 'running') {
           void trayService.refreshProxies().then(() => {
             trayService.updateContextMenu()
-          })
+          }).catch(error => logger.error('Failed to refresh tray proxies after core start', error))
           if (typeof updateService?.getStatus === 'function' && (updateService.getStatus()?.state === 'error' || updateService.getStatus()?.state === 'idle')) {
-            void updateService.checkUpdates()
+            void updateService.checkUpdates().catch(error => logger.warn(`Background update check failed: ${String(error)}`))
           }
         } else if (data === 'error' || data === 'stopped') {
           trayService.clearProxies()

@@ -17,6 +17,7 @@ import type { ProxyNode } from '@shared/mihomo'
 import type { RoutingType, TrafficStats, TunnelMode } from '@shared/types'
 import { formatBytes } from '@shared/format'
 import { activateProfile } from '../utils/activate-profile'
+import { logger } from '../utils/logger'
 import { buildTrayContextMenu } from './TrayMenuBuilder'
 
 export class TrayService implements BaseService {
@@ -29,6 +30,8 @@ export class TrayService implements BaseService {
   private isRefreshingProxies = false
   private traffic = { up: 0, down: 0, totalUp: 0, totalDown: 0 }
   private trayHoverTimer: ReturnType<typeof setTimeout> | null = null
+  private lastTrayIconStatus: VpnStatus | null = null
+  private lastTrayToolTip: string | null = null
 
   constructor(
     windowService: WindowService,
@@ -61,6 +64,8 @@ export class TrayService implements BaseService {
     this.cachedProxies = {}
     this.traffic = { up: 0, down: 0, totalUp: 0, totalDown: 0 }
     this.lastTrafficSample = 0
+    this.lastTrayIconStatus = null
+    this.lastTrayToolTip = null
   }
 
   setProxySelection(group: string, proxy: string): void {
@@ -129,10 +134,16 @@ export class TrayService implements BaseService {
     }, 200)
   }
 
+  private setToolTipIfChanged(text: string): void {
+    if (!this.tray || this.lastTrayToolTip === text) return
+    this.lastTrayToolTip = text
+    this.tray.setToolTip(text)
+  }
+
   private updateToolTip(): void {
     if (!this.tray) return
     if (this.isTrayWindowHoverEnabled()) {
-      this.tray.setToolTip('')
+      this.setToolTipIfChanged('')
       return
     }
     const coreStatus = this.kernelService.getStatus()
@@ -142,9 +153,13 @@ export class TrayService implements BaseService {
     const routing = getRoutingType(settings.kernel.tun.enable, this.sysProxyService.getStatus().enabled)
     const status = getVpnStatus(coreStatus, routing, settings.kernel.mode)
     const statusMessage = messages[status === 'on' ? 'vpnOn' : status === 'off' ? 'vpnOff' : status]
+    const profileLabel = this.profileService?.getActiveProfile()?.name
+    const header = profileLabel
+      ? `Qzyrium-clash — ${profileLabel}: ${statusMessage} (${messages[coreStatus]})`
+      : `Qzyrium-clash: ${statusMessage} (${messages[coreStatus]})`
 
     if (coreStatus !== 'running') {
-      this.tray.setToolTip(`Qzyrium-clash: ${statusMessage} (${messages[coreStatus]})`)
+      this.setToolTipIfChanged(header)
       return
     }
 
@@ -154,8 +169,8 @@ export class TrayService implements BaseService {
     const downTotal = formatBytes(this.traffic.totalDown, locale)
     const upTotal = formatBytes(this.traffic.totalUp, locale)
 
-    this.tray.setToolTip(
-      `Qzyrium-clash: ${statusMessage} (${messages[coreStatus]})\n↓ ${downTotal} (${downRate})   ↑ ${upTotal} (${upRate})`
+    this.setToolTipIfChanged(
+      `${header}\n↓ ${downTotal} (${downRate})   ↑ ${upTotal} (${upRate})`
     )
   }
 
@@ -199,7 +214,7 @@ export class TrayService implements BaseService {
       }
       this.updateContextMenu()
     } catch (err) {
-      console.error(`Failed to set routing mode to ${mode}:`, err)
+      logger.error(`Failed to set routing mode to ${mode}`, err)
     }
   }
 
@@ -210,9 +225,8 @@ export class TrayService implements BaseService {
       if (this.kernelService.getStatus() === 'running') {
         await this.refreshProxies()
       }
-      this.updateContextMenu()
     } catch (err) {
-      console.error(`Failed to activate profile ${id} from tray:`, err)
+      logger.error(`Failed to activate profile ${id} from tray`, err)
     } finally {
       this.windowService.broadcast?.(IPC_CHANNELS.EVENT_SETTINGS_CHANGED, null)
       this.updateContextMenu()
@@ -239,7 +253,7 @@ export class TrayService implements BaseService {
         }
       }
     } catch (err) {
-      console.error(`Failed to set routing type to ${type}:`, err)
+      logger.error(`Failed to set routing type to ${type}`, err)
       const settings = this.settingService.getSettings()
       const messages = nativeMessages(settings.general)
       if (type === 'tun' && typeof Notification?.isSupported === 'function' && Notification.isSupported()) {
@@ -305,7 +319,10 @@ export class TrayService implements BaseService {
     const messages = nativeMessages(settings.general)
     const routing = getRoutingType(settings.kernel.tun.enable, sysProxyStatus.enabled)
     const status = getVpnStatus(coreStatus, routing, settings.kernel.mode)
-    this.tray.setImage(this.statusIcons[status]!)
+    if (this.lastTrayIconStatus !== status) {
+      this.lastTrayIconStatus = status
+      this.tray.setImage(this.statusIcons[status]!)
+    }
 
     if (coreStatus === 'running' && Object.keys(this.cachedProxies).length === 0 && !this.isRefreshingProxies) {
       void this.refreshProxies().then(() => {
@@ -338,12 +355,17 @@ export class TrayService implements BaseService {
       actions: {
         onOpen: () => this.windowService.show(),
         onToggleCore: async () => {
-          if (coreStatus === 'running') {
-            await this.kernelService.stop()
-          } else {
-            await this.kernelService.start()
+          try {
+            if (this.kernelService.getStatus() === 'running') {
+              await this.kernelService.stop()
+            } else {
+              await this.kernelService.start()
+            }
+          } catch (err) {
+            logger.error('Failed to toggle VPN core from tray', err)
+          } finally {
+            this.updateContextMenu()
           }
-          this.updateContextMenu()
         },
         onSelectProfile: (id) => void this.selectProfile(id),
         onSetRoutingType: (type) => void this.setRoutingType(type),
@@ -356,13 +378,18 @@ export class TrayService implements BaseService {
             }
             this.setProxySelection(groupName, nodeName)
           } catch (err) {
-            console.error(`Failed to select proxy ${nodeName} in group ${groupName}:`, err)
+            logger.error(`Failed to select proxy ${nodeName} in group ${groupName}`, err)
           }
         },
         onToggleCoreOnly: () => this.windowService.setCoreOnlyMode(!this.windowService.isCoreOnlyMode()),
         onRestart: async () => {
-          await this.kernelService.restart()
-          this.updateContextMenu()
+          try {
+            await this.kernelService.restart()
+          } catch (err) {
+            logger.error('Failed to restart VPN core from tray', err)
+          } finally {
+            this.updateContextMenu()
+          }
         },
         onQuit: () => {
           this.windowService.setQuitting(true)

@@ -4,14 +4,12 @@ import { watchWindowShortcuts } from './utils/window-shortcuts'
 import { registerIpcHandlers } from './ipc/registerHandlers'
 import { ServiceManager } from './services/ServiceManager'
 import { logger } from './utils/logger'
-import path from 'node:path'
 import { IPC_CHANNELS } from '@shared/ipc'
 import { isSubscriptionImportLink } from '@shared/clash-url'
 import { applyPendingBackup } from './utils/backup'
 import { applyBootRenderingSwitches, readBootSettings, registerAppProtocolClients, resolveBootUserData } from './utils/boot-setup'
 import { clearRestartState, readRestartState } from './utils/restart-state'
 import { isProcessElevated, restartAsAdmin } from './utils/elevation'
-import { checkElevateTask } from './utils/elevate-task'
 import { acquireSingleInstanceLock, handleWindowsAdminElevation, waitForAdminRelaunchExit } from './utils/startup-elevation'
 import { networkWatchdog } from './utils/network-watchdog'
 
@@ -77,7 +75,7 @@ if (!gotTheLock) {
     }
   })
 
-  app.whenReady().then(async () => {
+  const startup = app.whenReady().then(async () => {
     // Set app user model id for windows notifications & taskbar grouping
     electronApp.setAppUserModelId('com.qzyrium.vpn')
 
@@ -144,6 +142,12 @@ if (!gotTheLock) {
       }
     })
   })
+  if (startup && typeof startup.catch === 'function') {
+    startup.catch((fatalError) => {
+      logger.error('Fatal error during application startup', fatalError)
+      app.quit()
+    })
+  }
 
   app.on('before-quit', async (event) => {
     if (services) {

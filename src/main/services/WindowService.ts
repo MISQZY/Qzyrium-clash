@@ -17,7 +17,7 @@ import { attachWindowSecurityGuards } from '../utils/window-security'
 import { getTrayPopupBounds, trayPopupShape } from '../utils/tray-popup-position'
 import type { LogEntry } from '@shared/types'
 
-const trayEntryPath = path.resolve(__dirname, '../renderer/tray.html')
+const getTrayEntryPath = () => path.resolve(__dirname, '../renderer/tray.html')
 
 export class WindowService implements BaseService {
   private logBatcher = new LogBatcher(entries => this.send(IPC_CHANNELS.EVENT_LOG, entries))
@@ -48,6 +48,8 @@ export class WindowService implements BaseService {
   private startHidden = false
   private ready = false
   private coreOnly = false
+  private reloadTimer: ReturnType<typeof setTimeout> | null = null
+  private crashReloadTimestamps: number[] = []
   private modeChanged?: () => void
   private startupVisible?: boolean
   private visibilityHandler?: (visible: boolean) => void
@@ -280,17 +282,42 @@ export class WindowService implements BaseService {
     this.mainWindow.webContents.on('render-process-gone', (_, details) => {
       logger.error(`Renderer process gone: ${details.reason} (exitCode: ${details.exitCode})`)
       if (details.reason !== 'clean-exit') {
-        setTimeout(() => this.mainWindow?.reload(), 300)
+        const now = Date.now()
+        this.crashReloadTimestamps = this.crashReloadTimestamps.filter(ts => now - ts < 30_000)
+        if (this.crashReloadTimestamps.length >= 3) {
+          logger.error('Renderer crashed repeatedly within 30s; halting automatic reload loop')
+          return
+        }
+        this.crashReloadTimestamps.push(now)
+        if (this.reloadTimer) clearTimeout(this.reloadTimer)
+        this.reloadTimer = setTimeout(() => {
+          this.reloadTimer = null
+          if (this.mainWindow && !this.mainWindow.isDestroyed()) this.mainWindow.reload()
+        }, 300)
       }
     })
 
     this.mainWindow.webContents.on('did-fail-load', (_, errorCode, errorDescription, validatedURL) => {
       logger.error(`Main window did-fail-load: ${errorCode} ${errorDescription} (${validatedURL})`)
       if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-        setTimeout(() => {
-          this.mainWindow?.loadURL(process.env.ELECTRON_RENDERER_URL!)
+        if (this.reloadTimer) clearTimeout(this.reloadTimer)
+        this.reloadTimer = setTimeout(() => {
+          this.reloadTimer = null
+          if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+            void this.mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL!).catch(err => logger.error('Failed to reload dev URL', err))
+          }
         }, 500)
       }
+    })
+
+    this.mainWindow.on('closed', () => {
+      if (this.reloadTimer) {
+        clearTimeout(this.reloadTimer)
+        this.reloadTimer = null
+      }
+      this.logBatcher.clear()
+      this.ready = false
+      this.mainWindow = null
     })
 
     this.mainWindow.on('close', (e) => {
@@ -330,7 +357,7 @@ export class WindowService implements BaseService {
       try {
         const parsed = new URL(details.url)
         if (parsed.protocol === 'https:') {
-          void shell.openExternal(details.url)
+          void shell.openExternal(details.url).catch(err => logger.warn(`Failed to open external URL: ${String(err)}`))
         } else {
           logger.warn(`Blocked opening non-HTTPS external URL scheme: ${parsed.protocol}`)
         }
@@ -342,9 +369,9 @@ export class WindowService implements BaseService {
 
     logger.info(`Loading renderer: ELECTRON_RENDERER_URL=${process.env.ELECTRON_RENDERER_URL}`)
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-      this.mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+      void Promise.resolve(this.mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)).catch(err => logger.error('Failed to load renderer dev URL', err))
     } else {
-      this.mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+      void Promise.resolve(this.mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))).catch(err => logger.error('Failed to load renderer index.html', err))
     }
 
     return this.mainWindow
@@ -397,7 +424,7 @@ export class WindowService implements BaseService {
   getTrayWindowUrl(): string {
     return !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? new URL('tray.html', process.env.ELECTRON_RENDERER_URL).href
-      : pathToFileURL(trayEntryPath).href
+      : pathToFileURL(getTrayEntryPath()).href
   }
 
   private getTrayWindowBounds(trayBounds: Rectangle): Rectangle {
@@ -488,7 +515,7 @@ export class WindowService implements BaseService {
       win.on('move', applyShape)
     }
     watchWindowScale(win)
-    attachWindowSecurityGuards(win, trayEntryPath)
+    attachWindowSecurityGuards(win, getTrayEntryPath())
 
     win.once('ready-to-show', () => {
       this.trayWindowReady = true
@@ -508,7 +535,7 @@ export class WindowService implements BaseService {
       if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
         await win.loadURL(this.getTrayWindowUrl())
       } else {
-        await win.loadFile(trayEntryPath)
+        await win.loadFile(getTrayEntryPath())
       }
     } catch (error) {
       if (!win.isDestroyed()) {

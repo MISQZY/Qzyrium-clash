@@ -94,8 +94,8 @@ export class UpdateService implements BaseService {
         app.releaseSingleInstanceLock()
       }
     })
-    // Check failures also reject checkForUpdates(); handle them once in the retry loop.
-    this.listen('error', (error: Error) => { if (!this.checkInProgress) this.fail(error) })
+    // Check and download failures also reject their promises; handle them once in their retry loops.
+    this.listen('error', (error: Error) => { if (!this.checkInProgress && !this.downloading) this.fail(error) })
     if (this.autoCheckEnabled()) void this.checkUpdates(false)
   }
 
