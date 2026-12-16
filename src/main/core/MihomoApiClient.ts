@@ -30,8 +30,14 @@ class ReconnectingStream {
     const socket = new WebSocket(this.buildUrl())
     this.ws = socket
 
+    socket.on('open', () => {
+      if (this.ws !== socket) return
+      this.reconnectAttempts = 0
+    })
+
     socket.on('message', (data: WebSocket.RawData) => {
       if (this.ws !== socket || !this.active) return
+      this.reconnectAttempts = 0
       this.onMessage(data)
     })
 
@@ -44,17 +50,22 @@ class ReconnectingStream {
       this.ws = null
       if (this.active) {
         if (this.timer) clearTimeout(this.timer)
+        const backoffMs = Math.min(6000, 1000 * Math.pow(2, this.reconnectAttempts))
+        this.reconnectAttempts = Math.min(this.reconnectAttempts + 1, 4)
         this.timer = setTimeout(() => {
           this.timer = null
           if (this.active) this.start()
-        }, 2000)
+        }, backoffMs)
         this.timer.unref?.()
       }
     })
   }
 
+  private reconnectAttempts = 0
+
   stop(): void {
     this.active = false
+    this.reconnectAttempts = 0
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null

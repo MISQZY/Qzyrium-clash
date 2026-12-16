@@ -132,13 +132,17 @@ export class KernelProxyGateway {
       const profile = profileService.getActiveProfile()
       if (!profile) throw new Error('No active profile')
       const proxies = await this.getProxies()
-      if (!(proxies[group] as ProxyGroup | undefined)?.all?.includes(proxy)) throw new Error('Proxy is not available in this group')
+      if (!Object.hasOwn(proxies, group) || !(proxies[group] as ProxyGroup | undefined)?.all?.includes(proxy)) {
+        throw new Error('Proxy is not available in this group')
+      }
       const api = this.host.getApiClient()
       if (this.host.isProcessRunning()) {
         await api.selectProxy(group, proxy)
-        if (this.host.getSettingService().getSettings().general.autoCloseConnection) await api.closeAllConnections()
+        if (this.host.getSettingService().getSettings().general.autoCloseConnection) {
+          await api.closeAllConnections().catch(err => logger.warn(`Failed to close existing connections after proxy switch: ${String(err)}`))
+        }
       }
-      await profileService.setSelectedProxy(profile.id, group, proxy)
+      const selectionUpdates: Record<string, string> = { [group]: proxy }
       const effectiveDisplayMode = profile.displayMode ?? profile.serverDisplayMode ?? 'full'
       if (group === 'GLOBAL' || effectiveDisplayMode === 'single' || (effectiveDisplayMode as string) === 'simple') {
         for (const [name, g] of Object.entries(proxies)) {
@@ -146,8 +150,15 @@ export class KernelProxyGateway {
             if (this.host.isProcessRunning()) {
               try { await api.selectProxy(name, proxy) } catch {}
             }
-            await profileService.setSelectedProxy(profile.id, name, proxy)
+            selectionUpdates[name] = proxy
           }
+        }
+      }
+      if (typeof profileService.setSelectedProxies === 'function') {
+        await profileService.setSelectedProxies(profile.id, selectionUpdates)
+      } else {
+        for (const [name, value] of Object.entries(selectionUpdates)) {
+          await profileService.setSelectedProxy(profile.id, name, value)
         }
       }
       this.host.invalidateGlobe()
@@ -158,6 +169,9 @@ export class KernelProxyGateway {
     const general = this.host.getSettingService().getSettings().general
     if (!this.host.isProcessRunning()) {
       await this.host.startIdleCore()
+      if (!this.host.isProcessRunning()) {
+        throw new Error('Start the VPN core before testing latency')
+      }
     }
     return this.host.getApiClient().testProxyDelay(name, url ?? general.delayTestUrl, timeout ?? general.delayTestTimeout)
   }

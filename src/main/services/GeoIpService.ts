@@ -40,23 +40,39 @@ export class GeoIpService {
     if (!sameNetwork) this.origin = null
     this.cache.delete('')
     const signal = AbortSignal.timeout(2500)
+    const fallbackAbort = new AbortController()
+    const abortFallback = () => fallbackAbort.abort()
+    signal.addEventListener('abort', abortFallback, { once: true })
     let fallback: GeoLocation | null = null
     // The bundled database contains country centers, not city coordinates.
     // Resolve the direct public IP's city online; prepare a local fallback in
     // parallel so an unavailable provider cannot hold up TUN startup.
     const localOrigin = this.local
-      ? this.discoverOrigin(signal).then((location) => { fallback = location; return location }).catch(() => null)
+      ? this.discoverOrigin(fallbackAbort.signal).then((location) => { fallback = location; return location }).catch(() => null)
       : Promise.resolve(null)
     let onAbort: () => void
     const deadline = new Promise<GeoLocation | null>((resolve) => {
       onAbort = () => resolve(fallback)
       signal.addEventListener('abort', onAbort, { once: true })
     })
-    this.originRequest = Promise.race([this.locateIp('', signal).then((location) => location ?? localOrigin), deadline]).then((location) => {
+    this.originRequest = Promise.race([
+      this.locateIp('', signal).then((location) => {
+        if (location) {
+          fallbackAbort.abort()
+          return location
+        }
+        return localOrigin
+      }),
+      deadline
+    ]).then((location) => {
       if (this.disposed) return
       if (location) this.origin = location
       this.originExpires = Date.now() + (location ? 300_000 : 60_000)
-    }).finally(() => signal.removeEventListener('abort', onAbort))
+    }).finally(() => {
+      fallbackAbort.abort()
+      signal.removeEventListener('abort', abortFallback)
+      signal.removeEventListener('abort', onAbort)
+    })
     try { await this.originRequest } finally { this.originRequest = null }
   }
 

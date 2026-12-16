@@ -29,16 +29,17 @@ export async function prepareProfileContent(
   await installGeoResources(paths).catch(() => {})
   const binary = customBinaryPath || (typeof resolveCoreBinaryPath === 'function' ? resolveCoreBinaryPath(settings.kernel?.channel) : paths.coreBinaryPath)
   const filename = path.join(paths.mihomoDir, `.validate-${randomUUID()}.yaml`)
+  const executable = prepareExecutableForExecution(binary, 'core')
+  const execCwd = executable !== binary ? { cwd: path.dirname(executable) } : {}
   try {
     for (;;) {
       const ruleIds: (string | undefined)[] = []
       const config = MihomoConfigFactory.synthesize(content, settings, checkedRules, ruleIds)
       await fs.writeFile(filename, config, { encoding: 'utf8' })
       try {
-        const executable = prepareExecutableForExecution(binary, 'core')
         await runFile(executable, ['-t', '-d', paths.mihomoDir, '-f', filename], {
           windowsHide: true, timeout: resolveSubscriptionTimeoutMs(settings), maxBuffer: 1024 * 1024,
-          ...(executable !== binary ? { cwd: path.dirname(executable) } : {})
+          ...execCwd
         })
         return { config, rules: checkedRules }
       } catch (error) {

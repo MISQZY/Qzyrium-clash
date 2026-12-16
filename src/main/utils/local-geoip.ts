@@ -73,7 +73,7 @@ const enRegionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 
 export class LocalGeoIp {
   private worker: Worker | null = null
-  private failed = false
+  private failedUntil = 0
   private sequence = 0
   private pending = new Map<number, { resolve: (country: string | null) => void; timer: ReturnType<typeof setTimeout> }>()
   private idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -102,7 +102,7 @@ export class LocalGeoIp {
   }
 
   private ensureWorker(): Worker | null {
-    if (this.failed) return null
+    if (Date.now() < this.failedUntil) return null
     if (this.idleTimer) {
       clearTimeout(this.idleTimer)
       this.idleTimer = null
@@ -120,7 +120,7 @@ export class LocalGeoIp {
     })
     const fail = () => {
       if (this.worker !== worker) return
-      this.failed = true; this.worker = null
+      this.failedUntil = Date.now() + 60_000; this.worker = null
       if (this.idleTimer) {
         clearTimeout(this.idleTimer)
         this.idleTimer = null
@@ -161,6 +161,7 @@ export class LocalGeoIp {
         this.checkIdle()
         resolve(null)
       }, 3000)
+      timer.unref()
       this.pending.set(id, { resolve, timer })
       worker.postMessage({ id, bytes })
     })
