@@ -35,15 +35,21 @@ export const SettingsOverview = memo(function SettingsOverview({ onMessage, disa
   const [updateStatus, setUpdateStatus] = useState<{ type: 'latest' | 'available' | 'downloading' | 'downloaded'; version?: string } | null>(null)
   const [toast, setToast] = useState<{ variant: 'warning' | 'destructive' | 'info'; message: string } | null>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mountedRef = useRef(true)
 
   const showToast = (toastData: { variant: 'warning' | 'destructive' | 'info'; message: string }) => {
+    if (!mountedRef.current) return
     setToast(toastData)
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = setTimeout(() => setToast(null), 6000)
+    toastTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setToast(null)
+    }, 6000)
   }
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     }
   }, [])
@@ -56,6 +62,7 @@ export const SettingsOverview = memo(function SettingsOverview({ onMessage, disa
     try {
       if (window.api?.app?.checkUpdates) {
         const result = await window.api.app.checkUpdates()
+        if (!mountedRef.current) return
         if (result.state === 'available') {
           setUpdateStatus({
             type: 'available',
@@ -78,7 +85,7 @@ export const SettingsOverview = memo(function SettingsOverview({ onMessage, disa
     } catch {
       showToast({ variant: 'destructive', message: t('updateCheckFailed') })
     } finally {
-      setCheckingUpdates(false)
+      if (mountedRef.current) setCheckingUpdates(false)
     }
   }
 
@@ -127,7 +134,12 @@ export const SettingsOverview = memo(function SettingsOverview({ onMessage, disa
                 <img src={druseSvg} alt="Qzyrium" className="size-7 shrink-0 object-contain" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-sm font-semibold text-foreground truncate">{t('appVersionTitle')}</span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-sm font-semibold text-foreground truncate">{t('appVersionTitle')}</span>
+                  <span className="rounded px-1.5 py-0.2 text-[10px] font-bold uppercase tracking-wider bg-primary/15 text-primary border border-primary/30">
+                    {t('appEdition')}
+                  </span>
+                </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs text-muted-foreground font-mono">{appVersion ? `v${appVersion}` : '—'}</span>
                   <Tooltip.Root>

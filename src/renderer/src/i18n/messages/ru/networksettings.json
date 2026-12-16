@@ -293,5 +293,6 @@
   "geoUpdateSuccess": "Базы успешно обновлены.",
   "geoUpdateFailed": "Не удалось обновить базы.",
   "subscriptionTimeout": "Лимит обработки подписки (с)",
-  "subscriptionTimeoutDescription": "Максимальное время на загрузку и проверку подписки ядром (5–300 с, по умолчанию 60 с)."
+  "subscriptionTimeoutDescription": "Максимальное время на загрузку и проверку подписки ядром (5–300 с, по умолчанию 60 с).",
+  "appEdition": "Classic"
 }
