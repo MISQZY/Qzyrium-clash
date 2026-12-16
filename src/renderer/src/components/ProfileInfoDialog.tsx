@@ -98,9 +98,11 @@ export const ProfileInfoDialog: React.FC<ProfileInfoDialogProps> = ({
       })
       if (profile.type === 'remote' && autoUpdate && window.api?.settings) {
         const cur = await window.api.settings.get()
-        await window.api.settings.update({
-          general: { ...cur.general, autoUpdateProfiles: true }
-        }).catch(() => {})
+        if (!cur.general.autoUpdateProfiles) {
+          await window.api.settings.update({
+            general: { ...cur.general, autoUpdateProfiles: true }
+          }).catch(() => {})
+        }
       }
       onSaved()
       dialog.onOpenChange(false)

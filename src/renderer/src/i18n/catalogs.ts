@@ -61,7 +61,7 @@ function getPluralRules(locale: string): Intl.PluralRules {
 
 /** Translation values stay text, including remote names and error details. */
 export function translate<N extends Namespace>(locale: Locale, namespace: N, key: MessageKey<N>, values: Record<string, string | number> = {}, custom?: CustomLocalizationPack): string {
-  const messages = catalogs[locale][namespace] as Record<string, Message>
+  const messages = (catalogs[locale] ?? catalogs.en)[namespace] as Record<string, Message>
   const fallback = catalogs.en[namespace] as Record<string, Message>
   const customMessage = custom?.messages[namespace]?.[key]
   const message = customMessage ?? messages[key] ?? fallback[key]

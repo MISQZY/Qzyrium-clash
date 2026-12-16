@@ -161,5 +161,7 @@
   "noCustomRules": "Standard",
   "localYAMLConfigDesc": "Local configuration on device",
   "enabledShort": "On",
-  "disabledShort": "Off"
+  "disabledShort": "Off",
+  "intervalMinutesShort": "{count} min",
+  "rulesCountShort": "{count} rules"
 }

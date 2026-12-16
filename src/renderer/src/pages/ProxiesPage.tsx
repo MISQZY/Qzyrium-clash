@@ -3,7 +3,7 @@ import { ServiceCheckDialog } from '../components/proxies/ServiceCheckDialog'
 import { DEFAULT_SERVICE_CHECK_TARGETS, type ServiceCheckTarget } from '@shared/service-check'
 import { useProxyLatency } from '../hooks/useProxyLatency'
 import { useTranslations } from '../i18n'
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { AlertCircle, ArrowUpDown, ChevronsUpDown } from 'lucide-react'
 import { InfoTooltip } from '../components/ui/info-tooltip'
 import { LatencyIcon, ProxiesIcon } from '../lib/icons'
@@ -76,16 +76,19 @@ export const ProxiesPage: React.FC<ProxiesPageProps> = ({
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => {
     return groupNames.length > 0 ? new Set([groupNames[0]]) : new Set()
   })
+  const initializedProfileRef = useRef<string | undefined>(groupNames.length > 0 ? profileId : undefined)
 
-  // Synchronize when groups first load
+  // Synchronize once per profile when groups first load without undoing manual "Collapse All"
   useEffect(() => {
-    setExpandedGroups((prev) => {
-      if (prev.size === 0 && groupNames.length > 0) {
-        return new Set([groupNames[0]])
-      }
-      return prev
-    })
-  }, [groupNames])
+    if (groupNames.length === 0) {
+      initializedProfileRef.current = undefined
+      return
+    }
+    if (initializedProfileRef.current !== profileId) {
+      initializedProfileRef.current = profileId
+      setExpandedGroups((prev) => prev.size === 0 ? new Set([groupNames[0]]) : prev)
+    }
+  }, [groupNames, profileId])
 
   const [query, setQuery] = useState('')
   const [sortMode, setSortMode] = useState<ProxySortMode>('default')

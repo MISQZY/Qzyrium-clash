@@ -71,13 +71,19 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
   const dismissedUrls = useRef<Set<string>>(new Set())
   const lastCheckedText = useRef<string>('')
   const checkingClipboard = useRef(false)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const checkClipboard = useCallback(async () => {
     if (checkingClipboard.current) return
     checkingClipboard.current = true
     try {
       const text = (await readClipboard()).trim()
-      if (!text || text === lastCheckedText.current) return
+      if (!mountedRef.current || !text || text === lastCheckedText.current) return
       lastCheckedText.current = text
 
       if (!isProbableSubscriptionUrl(text)) return
@@ -103,7 +109,6 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
         dismissedUrls.current.add(targetUrl)
         dismissedUrls.current.add(text)
         setDetected(null)
-        onImportRef.current({ url: targetUrl, name: parsed.name })
         window.dispatchEvent(
           new CustomEvent('qzyrium:insert-profile-url', {
             detail: { url: targetUrl, name: parsed.name }
@@ -136,7 +141,6 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
         const toInsert = detected
         dismissedUrls.current.add(toInsert.url)
         setDetected(null)
-        onImportRef.current(toInsert)
         window.dispatchEvent(
           new CustomEvent('qzyrium:insert-profile-url', {
             detail: toInsert

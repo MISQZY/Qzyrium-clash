@@ -36,13 +36,16 @@ export function LogsPage() {
   const [search, setSearch] = useState('')
   const [copied, setCopied] = useState(false)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isMountedRef = useRef(true)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const presentLog = useMemo(() => createLogPresenter(), [])
   const scrollPosition = useRef(0)
 
   useEffect(() => {
+    isMountedRef.current = true
     return () => {
+      isMountedRef.current = false
       if (copyTimer.current) clearTimeout(copyTimer.current)
     }
   }, [])
@@ -123,10 +126,12 @@ export function LogsPage() {
       )
       .join('\n')
     const success = await copyToClipboard(text)
-    if (success) {
+    if (success && isMountedRef.current) {
       setCopied(true)
       if (copyTimer.current) clearTimeout(copyTimer.current)
-      copyTimer.current = setTimeout(() => setCopied(false), 2000)
+      copyTimer.current = setTimeout(() => {
+        if (isMountedRef.current) setCopied(false)
+      }, 2000)
     }
   }
 
@@ -179,6 +184,7 @@ export function LogsPage() {
             onClick={() => onClear(source)}
             variant="outline"
             size="icon"
+            disabled={sourceLogs.length === 0}
             title={t('clearLogs')}
             aria-label={t('clearLogs')}
           >

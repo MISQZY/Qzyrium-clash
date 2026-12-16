@@ -30,10 +30,7 @@ export function FileEditorComparisonControls({ isDiff, onIsDiffChange, sideBySid
   const t = useTranslations('profiles')
   return <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
     <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-      <Switch checked={isDiff} disabled={disabled} onCheckedChange={checked => {
-        onIsDiffChange(checked)
-        if (!checked) onSideBySideChange(false)
-      }} />
+      <Switch checked={isDiff} disabled={disabled} onCheckedChange={onIsDiffChange} />
       <span>{t('showChanges')}</span>
     </label>
     {isDiff && <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">

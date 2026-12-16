@@ -15,6 +15,7 @@ import { MAX_THEME_BYTES, uniqueThemeId, validateThemeInput, validateThemePack }
 const THEME_CACHE_KEY = 'qzyrium:customThemeCache'
 
 const supportsCache = new Map<string, boolean>()
+const MAX_SUPPORTS_CACHE = 512
 let lastWrittenCache: string | null = null
 
 function supportsCssToken(key: string, value: string): boolean {
@@ -23,6 +24,9 @@ function supportsCssToken(key: string, value: string): boolean {
   let supported = supportsCache.get(cacheKey)
   if (supported === undefined) {
     supported = CSS.supports(prop, value)
+    if (supportsCache.size >= MAX_SUPPORTS_CACHE) {
+      supportsCache.delete(supportsCache.keys().next().value!)
+    }
     supportsCache.set(cacheKey, supported)
   }
   return supported
@@ -74,6 +78,7 @@ interface CustomThemesContextValue {
   uploadTheme: (resolveConflict?: ResolveThemeConflict) => Promise<UploadOutcome>
   deleteCustomTheme: (id: string) => Promise<void>
   downloadExampleTheme: () => Promise<boolean>
+  loaded: boolean
   loadFailed: boolean
   skippedThemes: boolean
 }
@@ -82,6 +87,7 @@ const CustomThemesContext = createContext<CustomThemesContextValue | null>(null)
 
 export function CustomThemesProvider({ children }: { children: ReactNode }) {
   const t = useTranslations('networksettings')
+  const [loaded, setLoaded] = useState(() => !window.api?.theme?.getCustomThemes)
   const [loadFailed, setLoadFailed] = useState(false)
   const [skippedThemes, setSkippedThemes] = useState(false)
   const [customThemes, setCustomThemes] = useState<ThemeDefinition[]>(() => {
@@ -108,8 +114,16 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
           const valid = cacheThemePacks(packs)
           setSkippedThemes(valid.length !== packs.length || result.skippedFiles.length > 0)
           setCustomThemes(valid.map(packToThemeDefinition))
+          setLoaded(true)
         })
-        .catch(() => { if (!cancelled) setLoadFailed(true) })
+        .catch(() => {
+          if (!cancelled) {
+            setLoadFailed(true)
+            setLoaded(true)
+          }
+        })
+    } else {
+      setLoaded(true)
     }
     return () => {
       cancelled = true
@@ -119,17 +133,15 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
   const deleteCustomTheme = useCallback(
     async (id: string): Promise<void> => {
       if (!window.api?.theme?.deleteCustomTheme) {
-        setCustomThemes((prev) => {
-          const updated = prev.filter((t) => t.id !== id)
-          writeCache(updated.map((t) => ({ id: t.id, name: t.name ?? t.id, mode: t.mode, colors: t.colors, titleBarOverlay: t.titleBarOverlay })))
-          return updated
-        })
+        const updated = customThemes.filter((t) => t.id !== id)
+        writeCache(updated.map((t) => ({ id: t.id, name: t.name ?? t.id, mode: t.mode, colors: t.colors, titleBarOverlay: t.titleBarOverlay })))
+        setCustomThemes(updated)
         return
       }
       const packs = await window.api.theme.deleteCustomTheme(id)
       setCustomThemes(cacheThemePacks(packs).map(packToThemeDefinition))
     },
-    [cacheThemePacks]
+    [cacheThemePacks, customThemes]
   )
 
   const uploadTheme = useCallback(async (resolveConflict?: ResolveThemeConflict): Promise<UploadOutcome> => {
@@ -189,10 +201,11 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
       uploadTheme,
       deleteCustomTheme,
       downloadExampleTheme,
+      loaded,
       loadFailed,
       skippedThemes
     }),
-    [customThemes, uploadTheme, deleteCustomTheme, downloadExampleTheme, loadFailed, skippedThemes]
+    [customThemes, uploadTheme, deleteCustomTheme, downloadExampleTheme, loaded, loadFailed, skippedThemes]
   )
 
   return <CustomThemesContext.Provider value={value}>{children}</CustomThemesContext.Provider>

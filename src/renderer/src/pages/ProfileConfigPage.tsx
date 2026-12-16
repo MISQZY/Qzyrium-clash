@@ -185,7 +185,7 @@ export function ProfileConfigPage({
 
                         updateValue({
                           ...value,
-                          enable: true,
+                          ...(checked ? { enable: true } : {}),
                           nameserver: nextNameservers,
                           ...(nextDefaultNameservers.length > defaultNameservers.length
                             ? { 'default-nameserver': nextDefaultNameservers }
@@ -216,6 +216,7 @@ export function ProfileConfigPage({
               <Switch
                 aria-label={t('resilientDnsFallback')}
                 checked={fallbackEnabled}
+                disabled={busy}
                 onCheckedChange={(checked) => {
                   setFallbackEnabled(checked)
                   setMessage('')
@@ -228,6 +229,7 @@ export function ProfileConfigPage({
                 <span className="text-xs font-medium">{t('fallbackDnsServers')}</span>
                 <Textarea
                   value={fallbackText}
+                  disabled={busy}
                   placeholder={t('fallbackDnsPlaceholder')}
                   onChange={(e) => {
                     const nextText = e.target.value

@@ -29,7 +29,11 @@ export function VirtualList<T>({ data, itemKey, renderItem, externalScroll = tru
     [columns, gap]
   )
   const computeItemKey = useCallback(
-    (index: number) => itemKey(data[index * columns], index * columns),
+    (index: number) => {
+      const start = index * columns
+      const item = data[start]
+      return item !== undefined ? itemKey(item, start) : String(index)
+    },
     [columns, data, itemKey]
   )
   const row = useCallback((index: number) => (

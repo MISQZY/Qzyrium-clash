@@ -2,6 +2,7 @@ import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Save } from 'lucide-re
 import { useEffect, useState } from 'react'
 import { Button } from '../ui/button'
 import { useTranslations } from '../../i18n'
+import { catalogs, type MessageKey } from '../../i18n/catalogs'
 import { cn } from '../../lib/utils'
 
 export interface SaveBarProps {
@@ -73,7 +74,9 @@ export function SaveBar({
       }
     }
     if (isError) {
-      const errorText = message && (message in t ? t(message as Parameters<typeof t>[0]) : message)
+      const errorText = message
+        ? (Object.hasOwn(catalogs.en.networksettings, message) ? t(message as MessageKey<'networksettings'>) : message)
+        : undefined
       return {
         icon: <AlertTriangle className="size-4 shrink-0 text-destructive drop-shadow-sm" />,
         text: errorText ?? t('changesCouldNotBeAppliedCheckTheErrorAbove'),

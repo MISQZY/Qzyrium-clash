@@ -55,7 +55,8 @@ export function CodeMirrorDiffEditor({
           doc: original,
           extensions: [
             ...baseExtensions,
-            EditorState.readOnly.of(true)
+            EditorState.readOnly.of(true),
+            EditorView.editable.of(false)
           ]
         },
         b: {
@@ -122,6 +123,7 @@ export function CodeMirrorDiffEditor({
     return () => {
       mergeInstance?.destroy()
       unifiedInstance?.destroy()
+      container.classList.remove('modified')
       container.innerHTML = ''
     }
   }, [original, sideBySide, isDark, readOnly])

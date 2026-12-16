@@ -49,11 +49,18 @@ export function useConnectionActions(onRefresh: () => void) {
     setClosing(true)
     setError('')
     try {
-      await Promise.all(group.connections.map((item) => window.api.mihomo.closeConnection(item.id)))
+      const results = await Promise.allSettled(
+        group.connections.map((item) => window.api.mihomo.closeConnection(item.id))
+      )
+      const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
       if (isMounted.current) {
         setSelectedConnection((prev) => (prev && group.connections.some((c) => c.id === prev.id) ? null : prev))
+        if (failed.length === group.connections.length && failed.length > 0) {
+          const reason = failed[0].reason
+          setError(reason instanceof Error ? reason.message : String(reason))
+        }
+        onRefreshRef.current()
       }
-      if (isMounted.current) onRefreshRef.current()
     } catch (err) {
       if (isMounted.current) setError(err instanceof Error ? err.message : String(err))
     } finally {

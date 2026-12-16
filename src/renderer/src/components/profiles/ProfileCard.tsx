@@ -317,7 +317,7 @@ export const ProfileCard = memo(function ProfileCard({
                   <span className="font-medium text-xs text-foreground block truncate mt-0.5">
                     {p.type === 'remote'
                       ? p.autoUpdate
-                        ? `${subscriptionUpdateInterval(p)} мин.`
+                        ? t('intervalMinutesShort', { count: subscriptionUpdateInterval(p) })
                         : t('autoUpdateDisabled')
                       : t('localYAML')}
                   </span>
@@ -331,7 +331,7 @@ export const ProfileCard = memo(function ProfileCard({
                 <div>
                   <span className="text-[10px] text-muted-foreground block">{t('customRulesTab')}</span>
                   <span className="font-medium text-xs text-foreground block truncate mt-0.5">
-                    {p.customRules?.length ? `${p.customRules.length} шт.` : t('noCustomRules')}
+                    {p.customRules?.length ? t('rulesCountShort', { count: p.customRules.length }) : t('noCustomRules')}
                   </span>
                 </div>
                 <div>

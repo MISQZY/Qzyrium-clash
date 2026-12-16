@@ -41,6 +41,16 @@ export const RuleEditRow = memo(function RuleEditRow({ editor, rule }: RuleEditR
 <fieldset
                           disabled={validatingRule}
                           key={rule.id}
+                          onKeyDown={(e) => {
+                            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                              e.preventDefault()
+                              void saveInlineEdit()
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              cancelInlineEdit()
+                            }
+                          }}
                           className="p-3 rounded-lg border-2 border-primary/60 bg-primary/5 flex flex-col gap-2.5 shadow-xs min-w-0"
                         >
                           <div className="grid grid-cols-1 sm:grid-cols-[130px_1fr_140px] gap-2 items-start min-w-0">

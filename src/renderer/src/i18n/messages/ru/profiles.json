@@ -161,5 +161,7 @@
   "noCustomRules": "Стандартные",
   "localYAMLConfigDesc": "Локальная конфигурация на устройстве",
   "enabledShort": "Вкл.",
-  "disabledShort": "Выкл."
+  "disabledShort": "Выкл.",
+  "intervalMinutesShort": "{count} мин.",
+  "rulesCountShort": "{count} шт."
 }

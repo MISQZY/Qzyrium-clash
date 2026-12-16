@@ -25,7 +25,7 @@ function DashboardContent() {
   return <DashboardPage visible={visible} coreStatus={coreStatus} sessionStartedAt={sessionStartedAt}
     activeProfile={activeProfile} settings={settings} sysProxy={sysProxy} busy={busy}
     onToggleKernel={() => {
-      if (coreStatus !== 'running' && !settings.kernel.tun.enable && !settings.sysProxy.enable) {
+      if (coreStatus !== 'running' && !settings.kernel.tun.enable && !settings.sysProxy.enable && !sysProxy.enabled) {
         void toggleSysProxy().catch(() => {})
         return
       }

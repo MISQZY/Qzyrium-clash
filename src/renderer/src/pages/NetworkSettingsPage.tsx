@@ -11,7 +11,6 @@ import { revealDisclosureContents } from '../lib/disclosure'
 import { useTranslations } from '../i18n'
 import { useState, useEffect } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { Tooltip } from 'radix-ui'
 import { SystemProxyIcon, TunIcon } from '../lib/icons'
 import type { AppConfig } from '@shared/app-config'
 import type { SysProxyStatus } from '@shared/ipc'
@@ -115,7 +114,13 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
         }
       }
       if (!sysProxy.enabled) {
-        onToggleSysProxy()
+        try {
+          if (await onToggleSysProxy() === false) {
+            setMessage('changesCouldNotBeAppliedCheckTheErrorAbove')
+          }
+        } catch {
+          setMessage('changesCouldNotBeAppliedCheckTheErrorAbove')
+        }
       }
     } else {
       if (settings.kernel.tun.enable) {
@@ -123,16 +128,23 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
           await onSaveSettings({ kernel: { ...settings.kernel, tun: { ...settings.kernel.tun, enable: false } } })
         } catch {
           setMessage('changesCouldNotBeAppliedCheckTheErrorAbove')
+          return
         }
       }
       setTunAdminPrompt(false)
       if (sysProxy.enabled) {
-        onToggleSysProxy()
+        try {
+          if (await onToggleSysProxy() === false) {
+            setMessage('changesCouldNotBeAppliedCheckTheErrorAbove')
+          }
+        } catch {
+          setMessage('changesCouldNotBeAppliedCheckTheErrorAbove')
+        }
       }
     }
   }
 
-  return <Tooltip.Provider delayDuration={200}><Page title={title} actions={
+  return <Page title={title} actions={
     <div className="flex items-center gap-2">
       {section !== 'settings' && onNavigate && (
         <Button
@@ -242,5 +254,5 @@ export function NetworkSettingsPage({ section, settings, sysProxy, busy, onSaveS
       message={message}
       onDiscard={discard}
     />
-  </Page></Tooltip.Provider>
+  </Page>
 }

@@ -11,10 +11,16 @@ import { ToastNotification } from './components/ToastNotification'
 import { Button } from './components/ui/button'
 import { TitleBar } from './components/TitleBar'
 import { WhatsNewDialog } from './components/WhatsNewDialog'
-import { TourProvider } from './providers/TourProvider'
+import { TourProvider, useTour } from './providers/TourProvider'
 import { UpdaterProvider } from './providers/UpdaterProvider'
 
 const TourOverlay = lazy(() => import('./components/TourOverlay').then(module => ({ default: module.TourOverlay })))
+
+function TourOverlayHost() {
+  const { index } = useTour()
+  if (index === null) return null
+  return <Suspense fallback={null}><TourOverlay /></Suspense>
+}
 import { Sidebar } from './components/Sidebar'
 import { SmartClipboardBanner } from './components/SmartClipboardBanner'
 import { AppStoreProvider, useNavigation, useKernel, useSettings, useProfiles } from './stores/useAppStore'
@@ -57,7 +63,7 @@ function AppContent() {
     <I18nProvider locale={settings.general.language} custom={selectedLocalization(settings.general)}>
       <CustomThemesProvider>
         <Tooltip.Provider delayDuration={200}>
-          <UpdaterProvider><TourProvider><Workspace /><Suspense fallback={null}><TourOverlay /></Suspense></TourProvider></UpdaterProvider>
+          <UpdaterProvider><TourProvider><Workspace /><TourOverlayHost /></TourProvider></UpdaterProvider>
         </Tooltip.Provider>
       </CustomThemesProvider>
     </I18nProvider>
@@ -72,9 +78,13 @@ function Workspace() {
   const t = useTranslations('app')
   const common = useTranslations('common')
   const profileT = useTranslations('profiles')
-  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem('sidebar_state') !== 'collapsed')
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    try { return localStorage.getItem('sidebar_state') !== 'collapsed' } catch { return true }
+  })
   const toggleSidebar = useCallback(() => setSidebarOpen((open) => !open), [])
-  useEffect(() => { localStorage.setItem('sidebar_state', sidebarOpen ? 'expanded' : 'collapsed') }, [sidebarOpen])
+  useEffect(() => {
+    try { localStorage.setItem('sidebar_state', sidebarOpen ? 'expanded' : 'collapsed') } catch { /* ignore storage errors */ }
+  }, [sidebarOpen])
   const sidebarPosition = settings.general.sidebarPosition ?? 'left'
 
   useEffect(() => {
@@ -164,18 +174,19 @@ function Workspace() {
   const item = getNavigationItem(activeTab)
   const group = getNavigationGroup(activeTab)
   const Icon = item.icon
-  const { customThemes } = useCustomThemes()
+  const { customThemes, loaded: customThemesLoaded, loadFailed: customThemesLoadFailed } = useCustomThemes()
   const themes = useDocumentTheme(settings.general.theme, customThemes)
 
   const saveSettingsRef = useRef(saveSettings)
   saveSettingsRef.current = saveSettings
   // A deleted custom theme shouldn't leave the app pointed at a preference that no longer resolves
   useEffect(() => {
+    if (!customThemesLoaded || customThemesLoadFailed) return
     if (settings.general.theme === 'system' || settings.general.theme === 'dark' || settings.general.theme === 'light') return
     if (!themes.some((theme) => theme.id === settings.general.theme)) {
       void saveSettingsRef.current({ general: { ...settings.general, theme: 'dark' } }).catch(() => {})
     }
-  }, [settings.general, themes])
+  }, [settings.general, themes, customThemesLoaded, customThemesLoadFailed])
 
   const kernelRef = useRef(settings.kernel)
   kernelRef.current = settings.kernel

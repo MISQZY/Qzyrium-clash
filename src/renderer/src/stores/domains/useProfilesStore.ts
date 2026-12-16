@@ -14,46 +14,53 @@ export interface ProfilesStore {
 }
 
 export function useProfilesStore(coord: StoreCoordinator): ProfilesStore {
+  const { perform } = coord
   const [profiles, setProfiles] = useState<ProfileItem[]>([])
   const [activeProfile, setActiveProfile] = useState<ProfileItem | null>(null)
 
   const switchActiveProfile = useCallback(
     (id: string) => {
-      const target = profiles.find((p) => p.id === id)
-      if (target) {
-        setActiveProfile(target)
-      }
-      return coord.perform(() => window.api.profiles.setActive(id))
+      return perform(async () => {
+        const previous = activeProfile
+        const target = profiles.find((p) => p.id === id)
+        if (target) setActiveProfile(target)
+        try {
+          await window.api.profiles.setActive(id)
+        } catch (error) {
+          setActiveProfile(previous)
+          throw error
+        }
+      })
     },
-    [coord, profiles]
+    [perform, profiles, activeProfile]
   )
 
   const updateActiveProfile = useCallback(() => {
-    return coord.perform(async () => {
+    return perform(async () => {
       if (activeProfile?.url) {
         await window.api.profiles.update(activeProfile.id)
       }
     })
-  }, [activeProfile, coord])
+  }, [activeProfile, perform])
 
   const saveCustomRules = useCallback(
     (rules: CustomRuleItem[]) => {
-      return coord.perform(async () => {
+      return perform(async () => {
         if (!activeProfile) return
         await window.api.profiles.saveCustomRules(activeProfile.id, rules)
       })
     },
-    [activeProfile, coord]
+    [activeProfile, perform]
   )
 
   const saveRawConfig = useCallback(
     (content: string) => {
-      return coord.perform(async () => {
+      return perform(async () => {
         if (!activeProfile) return
         await window.api.profiles.saveRawConfig(activeProfile.id, content)
       })
     },
-    [activeProfile, coord]
+    [activeProfile, perform]
   )
 
   return useMemo(() => ({

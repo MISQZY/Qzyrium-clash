@@ -45,20 +45,29 @@ export function useProxiesStore(
 
   const selectProxyNode = useCallback(
     (group: string, node: string) => {
-      setProxies((prev) => {
-        const target = prev[group]
-        if (!target || !isProxyGroup(target)) return prev
-        const updated: Record<string, ProxyNode> = { ...prev, [group]: { ...target, now: node } }
-        if (group === 'GLOBAL') {
-          for (const [name, g] of Object.entries(prev)) {
-            if (name !== 'GLOBAL' && isProxyGroup(g) && g.all?.includes(node)) {
-              updated[name] = { ...g, now: node }
+      return perform(async () => {
+        let snapshot: Record<string, ProxyNode> | null = null
+        setProxies((prev) => {
+          const target = prev[group]
+          if (!target || !isProxyGroup(target)) return prev
+          snapshot = prev
+          const updated: Record<string, ProxyNode> = { ...prev, [group]: { ...target, now: node } }
+          if (group === 'GLOBAL') {
+            for (const [name, g] of Object.entries(prev)) {
+              if (name !== 'GLOBAL' && isProxyGroup(g) && g.all?.includes(node)) {
+                updated[name] = { ...g, now: node }
+              }
             }
           }
+          return updated
+        })
+        try {
+          await window.api.mihomo.selectProxy(group, node)
+        } catch (error) {
+          if (snapshot) setProxies(snapshot)
+          throw error
         }
-        return updated
       })
-      return perform(() => window.api.mihomo.selectProxy(group, node))
     },
     [perform]
   )

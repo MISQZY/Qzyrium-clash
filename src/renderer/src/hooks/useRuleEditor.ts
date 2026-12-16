@@ -42,10 +42,10 @@ export function useRuleEditor({ open, profile, onSaved, onOpenChange }: RuleEdit
 
   // Drag-and-drop state
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
+  const draggedIndexRef = useRef<number | null>(null)
 
-  // Raw file editor & Diff mode switches
+  // Raw file editor ref
   const rulesYamlRef = useRef('')
-  const [isDiff, setIsDiff] = useState(false)
 
   // Loading & error state
   const [loading, setLoading] = useState(false)
@@ -159,16 +159,20 @@ export function useRuleEditor({ open, profile, onSaved, onOpenChange }: RuleEdit
 
   // Native HTML5 Drag and drop reordering
   const handleDragStart = (index: number) => {
+    draggedIndexRef.current = index
     setDraggedIndex(index)
   }
 
   const handleDragOver = (e: React.DragEvent, index: number) => {
     e.preventDefault()
-    if (draggedIndex === null || draggedIndex === index) return
+    const fromIndex = draggedIndexRef.current
+    if (fromIndex === null || fromIndex === index) return
+    draggedIndexRef.current = index
 
     setRules((prev) => {
+      if (fromIndex < 0 || fromIndex >= prev.length || index < 0 || index >= prev.length) return prev
       const copy = [...prev]
-      const [dragged] = copy.splice(draggedIndex, 1)
+      const [dragged] = copy.splice(fromIndex, 1)
       copy.splice(index, 0, dragged.sourceRule === undefined ? dragged : { ...dragged, isMoved: true })
       return copy
     })
@@ -176,6 +180,7 @@ export function useRuleEditor({ open, profile, onSaved, onOpenChange }: RuleEdit
   }
 
   const handleDragEnd = () => {
+    draggedIndexRef.current = null
     setDraggedIndex(null)
   }
 
@@ -194,7 +199,7 @@ export function useRuleEditor({ open, profile, onSaved, onOpenChange }: RuleEdit
   const saveInlineEdit = async () => {
     const editingDraft = editingDraftRef.current
     if (!editingDraft || !profile || !window.api || validatingRule) return
-    if (editingDraft.type !== 'MATCH' && editingDraft.payload.trim() && !validateRulePayload(editingDraft.type, editingDraft.payload)) {
+    if (editingDraft.type !== 'MATCH' && (!editingDraft.payload.trim() || !validateRulePayload(editingDraft.type, editingDraft.payload))) {
       setError(`${t('invalidPayload')}: ${getRuleExample(editingDraft.type)}`)
       return
     }

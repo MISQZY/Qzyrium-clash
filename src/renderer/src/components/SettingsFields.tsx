@@ -10,6 +10,34 @@ import { Textarea } from './ui/textarea'
 import { Switch } from './ui/switch'
 import { Button } from './ui/button'
 
+function ListInput({ id, label, value, onChange, placeholder }: { id: string; label: string; value: unknown; onChange: (value: string[] | undefined) => void; placeholder?: string }) {
+  const serialize = (val: unknown) => (Array.isArray(val) ? val.join('\n') : '')
+  const [text, setText] = useState(() => serialize(value))
+  const lastValue = useRef(JSON.stringify(value))
+  useEffect(() => {
+    const encoded = JSON.stringify(value)
+    if (encoded !== lastValue.current) {
+      setText(serialize(value))
+      lastValue.current = encoded
+    }
+  }, [value])
+  return <Textarea
+    id={id}
+    aria-label={label}
+    rows={3}
+    className="font-mono text-xs"
+    placeholder={placeholder}
+    value={text}
+    onChange={(event) => {
+      const nextText = event.target.value
+      setText(nextText)
+      const parsed = nextText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      lastValue.current = JSON.stringify(parsed)
+      onChange(parsed)
+    }}
+  />
+}
+
 function MappingInput({ id, label, value, onChange, placeholder }: { id: string; label: string; value: unknown; onChange: (value: unknown) => void; placeholder?: string }) {
   const [text, setText] = useState(() => value ? yaml.stringify(value) : '')
   const [error, setError] = useState('')
@@ -100,7 +128,7 @@ export function SettingsFields({ fields, value, onChange, prefix, inherit = true
       {field.type === 'boolean' && <NativeSelect className="w-full" id={id} aria-label={label} value={current === undefined ? '' : String(current)} onChange={(event) => update(field.key, event.target.value === '' ? undefined : event.target.value === 'true')}><option value="">{t('inheritProfile')}</option><option value="true">{t('enabledValue')}</option><option value="false">{t('disabledValue')}</option></NativeSelect>}
       {field.type === 'select' && <NativeSelect className="w-full" id={id} aria-label={label} value={current === undefined ? '' : String(current)} onChange={(event) => update(field.key, event.target.value || undefined)}><option value="">{t('inheritProfile')}</option>{field.options?.map((option) => <option key={option} value={option}>{optionLabels[option] ?? option}</option>)}</NativeSelect>}
       {(field.type === 'text' || field.type === 'number') && <Input id={id} aria-label={label} type={field.type === 'number' ? 'number' : 'text'} min={field.min} max={field.max} step={field.type === 'number' ? 1 : undefined} value={typeof current === 'number' || typeof current === 'string' ? current : ''} placeholder={inherit ? t('inheritProfile') : undefined} onChange={(event) => update(field.key, event.target.value === '' ? undefined : field.type === 'number' ? Number(event.target.value) : event.target.value)} />}
-      {field.type === 'list' && <Textarea id={id} aria-label={label} rows={3} className="font-mono text-xs" placeholder={t('onePerLine')} value={Array.isArray(current) ? current.join('\n') : ''} onChange={(event) => update(field.key, event.target.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))} />}
+      {field.type === 'list' && <ListInput id={id} label={label} value={current} placeholder={t('onePerLine')} onChange={(next) => update(field.key, next)} />}
       {field.type === 'map' && <MappingInput id={id} label={label} value={current} placeholder={field.placeholder} onChange={(next) => update(field.key, next)} />}
     </div>
   })}</div>

@@ -73,17 +73,21 @@ export function useSettingsDraft(section: SettingsSection, settings: AppConfig,
     }
   }, [section, settings.kernel.tun])
 
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+
   useEffect(() => {
     if (prevSettingsRef.current !== settings) {
       prevSettingsRef.current = settings
-      if (!hasEdits) {
+      if (!dirtyRef.current) {
         setForm(settings)
         setBypass(settings.sysProxy.bypass.join('\n'))
         setDnsHijack(settings.kernel.tun.dnsHijack.join('\n'))
         setFallbackDns((settings.kernel.tun.fallbackDns ?? ['77.88.8.8']).join('\n'))
+        setHasEdits(false)
       }
     }
-  }, [settings, hasEdits])
+  }, [settings])
 
   const setDirty = useCallback((val: boolean) => {
     setHasEdits(val)
@@ -118,6 +122,7 @@ export function useSettingsDraft(section: SettingsSection, settings: AppConfig,
     setDnsHijack(reset.kernel.tun.dnsHijack.join('\n'))
     setFallbackDns((reset.kernel.tun.fallbackDns ?? ['77.88.8.8']).join('\n'))
     setHasEdits(true)
+    setMessage('')
   }, [form, section])
   const save = useCallback(async (event: FormEvent) => {
     event.preventDefault(); setMessage('')

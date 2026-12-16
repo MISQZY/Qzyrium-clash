@@ -149,8 +149,8 @@ export function NetworkSettingsPanel({ section, draft, settings, sysProxy, busy,
               min={5}
               max={300}
               required
-              value={form.kernel.subscriptionTimeoutSeconds ?? DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS}
-              onChange={(event) => updateKernel({ subscriptionTimeoutSeconds: Number(event.target.value) })}
+              value={form.kernel.subscriptionTimeoutSeconds === undefined ? DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS : (form.kernel.subscriptionTimeoutSeconds || '')}
+              onChange={(event) => updateKernel({ subscriptionTimeoutSeconds: event.target.value === '' ? 0 : Number(event.target.value) })}
             />
           </SettingRow>
           <SettingSwitchRow
@@ -165,6 +165,7 @@ export function NetworkSettingsPanel({ section, draft, settings, sysProxy, busy,
           <SettingRow title={t('geoDatabases')} description={t('geoDatabasesDescription')}>
             <div className="flex flex-col items-end gap-1.5">
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
                 disabled={geoUpdating}

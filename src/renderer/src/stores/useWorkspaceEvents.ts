@@ -87,9 +87,12 @@ export function useWorkspaceEvents(nav: NavigationStore, kernel: KernelStore,
       setVisible(isWinVisible)
       if (!isWinVisible) {
         hiddenAt = Date.now()
-      } else if (hiddenAt > 0 && Date.now() - hiddenAt >= 5000) {
+      } else {
+        const elapsed = hiddenAt > 0 ? Date.now() - hiddenAt : 0
         hiddenAt = 0
-        void refreshAll().catch(reportError)
+        if (elapsed >= 5000) {
+          void refreshAll().catch(reportError)
+        }
       }
     })
 
