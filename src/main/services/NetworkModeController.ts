@@ -15,7 +15,7 @@ export class NetworkModeController {
 
   constructor(
     private settings: Pick<SettingService, 'getSettings' | 'updateSettings'>,
-    private kernel: Pick<KernelService, 'getStatus' | 'start' | 'stop' | 'restart' | 'patchConfigs'>,
+    private kernel: Pick<KernelService, 'getStatus' | 'start' | 'stop' | 'restart' | 'patchConfigs'> & { isProcessRunning?: () => boolean },
     private proxy: Pick<SysProxyService, 'getStatus' | 'setSysProxy' | 'setCoreRunning'>,
     private applyDesktop: (settings: AppConfig) => Promise<void> = async () => {},
     private changed: (general: boolean) => void = () => {},
@@ -94,9 +94,14 @@ export class NetworkModeController {
       if (patch.general) await this.applyDesktop(candidate)
       const updated = await this.settings.updateSettings(patch)
       saved = true
-      if (kernelChanged && !modeOnly && running()) {
-        restartAttempted = true
-        await this.kernel.restart()
+      if (kernelChanged && !modeOnly) {
+        if (running()) {
+          restartAttempted = true
+          await this.kernel.restart()
+        } else if (this.kernel.isProcessRunning?.()) {
+          // Tear down a background idle diagnostics core so it cannot keep old ports/settings alive.
+          await this.kernel.stop()
+        }
       }
       if (startProxy && updated.sysProxy.enable) {
         if (this.kernel.getStatus() !== 'running') {

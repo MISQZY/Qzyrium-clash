@@ -414,4 +414,69 @@ async function verifyProxyActivation() {
   assert.equal(state, 'running', 'rollback restarts the previous configuration after a failed restart')
 }
 
-Promise.resolve().then(verifyRestart).then(verifyLinuxLaunch).then(verifyModeUpdates).then(verifyWakeRecovery).then(verifyHotReload).then(verifyProxyActivation).then(() => console.log('PASS: process lifecycle, Linux supervision, API readiness, network modes, proxy activation, cancellable wake recovery and safe hot reload')).catch(error => { console.error(error); process.exitCode = 1 })
+async function verifyIdleCoreLifecycle() {
+  const config = structuredClone(load('src/shared/app-config.ts', {}).DEFAULT_APP_CONFIG)
+  config.general.autoRestartCore = true
+  const power = new EventEmitter(), manager = new EventEmitter(), api = new EventEmitter(), timers = new Set()
+  let state = 'stopped', stops = 0
+  manager.getState = () => state
+  manager.start = async () => { state = 'starting'; manager.emit('state-change', state); state = 'running'; manager.emit('state-change', state) }
+  manager.stop = async () => { stops++; state = 'stopped'; manager.emit('state-change', state) }
+  Object.assign(api, { reconfigure() {}, startTrafficStream() {}, stopAllStreams() {}, getProxies: async () => ({}) })
+  const { KernelService } = load('src/main/services/KernelService.ts', {
+    electron: { powerMonitor: power }, '../utils/logger': { logger },
+    '../utils/paths': { getAppPaths: () => ({ mihomoDir: path.resolve('artifacts/kernel-lifecycle'), activeConfigPath: '/fixture/active.yaml' }) },
+    '../core/installGeoResources': { installGeoResources: async () => {} },
+    '../core/ProxySelection': { restoreProxySelection: async () => {} }
+  }, { setTimeout: (fn, ms) => { const timer = { fn, ms, unref() {} }; timers.add(timer); return timer }, clearTimeout: timer => timers.delete(timer) })
+  const kernel = new KernelService(
+    { getSettings: () => config },
+    { getActiveProfile: () => ({ id: 'p1', name: 'Test', type: 'local' }), getCustomRules: () => [] },
+    { processManager: manager, apiClient: api, geoIp: { dispose() {}, releaseWorker() {} }, configBuilder: { build: async () => ({ id: 'p1' }) }, trafficAccounting: { reset() {} } }
+  )
+  const broadcasts = []
+  kernel.setBroadcaster((channel, data) => broadcasts.push({ channel, data }))
+
+  await kernel.startIdleCore()
+  assert.equal(kernel.getStatus(), 'stopped', 'idle core reports stopped to UI')
+  assert.equal(kernel.isProcessRunning(), true, 'idle core process is running')
+  assert.equal(broadcasts.length, 0, 'idle core startup must not emit noisy status/failure broadcasts')
+  assert.equal(timers.size, 1, 'idle core schedules an inactivity auto-shutdown timer')
+
+  // Simulate idle core crash: must reset isIdleCoreRunning and never emit EVENT_CORE_FAILURE or schedule restart
+  manager.emit('failure', { reason: 'crash', occurredAt: new Date().toISOString() })
+  state = 'error'
+  manager.emit('state-change', 'error')
+  assert.equal(kernel.isIdleCoreRunning, false, 'idle crash must clear isIdleCoreRunning')
+  assert.equal(kernel.getFailure(), null, 'idle crash must not surface VPN failure')
+  assert.equal(broadcasts.length, 0, 'idle crash must not broadcast core failure or status churn')
+  assert.equal(timers.size, 0, 'idle crash cancels idle TTL timer and must not schedule auto-restart')
+
+  // Restart idle core and let TTL expire
+  state = 'stopped'
+  await kernel.startIdleCore()
+  assert.equal(timers.size, 1)
+  const idleTimer = [...timers][0]
+  timers.delete(idleTimer)
+  idleTimer.fn()
+  await kernel.lifecycle
+  assert.equal(stops, 1, 'idle core stops automatically after inactivity TTL')
+  assert.equal(kernel.isProcessRunning(), false)
+
+  // Verify NetworkModeController stops a background idle core when kernel settings change
+  let nmConfig = structuredClone(config)
+  let idleStopped = 0
+  const { NetworkModeController } = load('src/main/services/NetworkModeController.ts', {
+    '../utils/logger': { logger }, '../utils/elevation': { isProcessElevated: () => false }
+  })
+  const { mergeSettings } = load('src/shared/settings-config.ts', {})
+  const controller = new NetworkModeController(
+    { getSettings: () => nmConfig, updateSettings: async patch => { nmConfig = mergeSettings(nmConfig, patch); return nmConfig } },
+    { getStatus: () => 'stopped', isProcessRunning: () => true, start: async () => {}, stop: async () => { idleStopped++ }, restart: async () => { assert.fail('must not restart idle core as active VPN') }, patchConfigs: async () => {} },
+    { getStatus: () => ({ enabled: false }), setSysProxy: async () => {}, setCoreRunning: async () => {} }
+  )
+  await controller.updateSettings({ kernel: { ...nmConfig.kernel, mixedPort: 17899 } })
+  assert.equal(idleStopped, 1, 'changing kernel ports stops stale background idle core')
+}
+
+Promise.resolve().then(verifyRestart).then(verifyLinuxLaunch).then(verifyModeUpdates).then(verifyWakeRecovery).then(verifyHotReload).then(verifyProxyActivation).then(verifyIdleCoreLifecycle).then(() => console.log('PASS: process lifecycle, Linux supervision, API readiness, network modes, proxy activation, cancellable wake recovery, safe hot reload and idle core lifecycle')).catch(error => { console.error(error); process.exitCode = 1 })

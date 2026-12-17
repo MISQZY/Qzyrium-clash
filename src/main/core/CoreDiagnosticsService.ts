@@ -22,6 +22,10 @@ export class CoreDiagnosticsService {
     private ensureCoreRunning: () => Promise<void>
   ) {}
 
+  isBusy(): boolean {
+    return this.inProgress
+  }
+
   abort(): void {
     this.abortController?.abort()
   }

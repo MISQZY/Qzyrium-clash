@@ -42,11 +42,40 @@ import { classifyKernelFailure, kernelFailureDetails, KernelOperationError } fro
 import { kernelFailureMessage, type KernelFailure, type KernelFailureReason } from '@shared/kernel-failure'
 
 export class KernelService implements BaseService {
+  private static readonly IDLE_CORE_TTL_MS = 90_000
   private diagnosticsService: CoreDiagnosticsService
   private binaryManager: CoreBinaryManager
   private isIdleCoreRunning = false
   private configReloadPending = false
   private idleStartPromise: Promise<void> | null = null
+  private idleShutdownTimer?: ReturnType<typeof setTimeout>
+
+  private clearIdleShutdownTimer(): void {
+    if (this.idleShutdownTimer) {
+      clearTimeout(this.idleShutdownTimer)
+      this.idleShutdownTimer = undefined
+    }
+  }
+
+  private touchIdleCore(): void {
+    if (!this.isIdleCoreRunning || !this.isProcessRunning()) return
+    this.clearIdleShutdownTimer()
+    this.idleShutdownTimer = setTimeout(() => {
+      this.idleShutdownTimer = undefined
+      if (!this.isIdleCoreRunning) return
+      if (this.diagnosticsService?.isBusy?.()) {
+        this.touchIdleCore()
+        return
+      }
+      void this.enqueueLifecycle(async () => {
+        if (this.isIdleCoreRunning && !this.diagnosticsService?.isBusy?.()) {
+          logger.info('Stopping idle Mihomo core after inactivity timeout')
+          await this.stopCore()
+        }
+      }).catch(error => logger.warn(`Failed to stop idle core after timeout: ${String(error)}`))
+    }, KernelService.IDLE_CORE_TTL_MS)
+    this.idleShutdownTimer.unref?.()
+  }
 
   isProcessRunning(): boolean {
     return this.processManager?.getState?.() === 'running'
@@ -55,7 +84,12 @@ export class KernelService implements BaseService {
   hasPendingConfigReload(): boolean { return this.configReloadPending }
 
   async checkProxyServices(name: string, customTargets?: ServiceCheckTarget[]) {
-    return this.diagnosticsService.check(name, customTargets)
+    if (this.isIdleCoreRunning) this.touchIdleCore()
+    try {
+      return await this.diagnosticsService.check(name, customTargets)
+    } finally {
+      if (this.isIdleCoreRunning) this.touchIdleCore()
+    }
   }
 
   private failure: KernelFailure | null = null
@@ -175,16 +209,26 @@ export class KernelService implements BaseService {
 
   private setupListeners(): void {
     this.processManager.on('failure', (failure: KernelFailure) => {
+      if (this.isIdleCoreRunning) return
       this.failure = failure
       this.broadcaster?.(IPC_CHANNELS.EVENT_CORE_FAILURE, failure)
     })
     this.processManager.on('state-change', (state: CoreState) => {
       this.clearConnectionSample()
-      if (state === 'starting' || state === 'running') this.failure = null
-      this.restartScheduler.onProcessStateChange(state)
+      const wasIdle = this.isIdleCoreRunning
+      if (wasIdle && (state === 'stopped' || state === 'error')) {
+        this.isIdleCoreRunning = false
+        this.clearIdleShutdownTimer()
+      }
+      if (!wasIdle) {
+        if (state === 'starting' || state === 'running') this.failure = null
+        this.restartScheduler.onProcessStateChange(state)
+      }
       if (state === 'running' && !this.isIdleCoreRunning) this.sessionStartedAt = Date.now()
       else if (this.isIdleCoreRunning || state !== 'running') this.sessionStartedAt = null
-      this.broadcaster?.(IPC_CHANNELS.EVENT_CORE_STATUS, this.getStatus())
+      if (!wasIdle) {
+        this.broadcaster?.(IPC_CHANNELS.EVENT_CORE_STATUS, this.getStatus())
+      }
       if (state === 'running' && !this.isIdleCoreRunning) {
         this.apiClient.startTrafficStream()
       } else if (state === 'stopped' || state === 'error' || this.isIdleCoreRunning) {
@@ -229,6 +273,7 @@ export class KernelService implements BaseService {
   }
 
   async dispose(): Promise<void> {
+    this.clearIdleShutdownTimer()
     powerMonitor?.removeListener('suspend', this.restartScheduler.onSuspend)
     powerMonitor?.removeListener('resume', this.restartScheduler.onResume)
     await this.stop()
@@ -266,7 +311,10 @@ export class KernelService implements BaseService {
   }
 
   async startIdleCore(): Promise<void> {
-    if (this.isProcessRunning()) return
+    if (this.isProcessRunning()) {
+      this.touchIdleCore()
+      return
+    }
     if (this.idleStartPromise) return this.idleStartPromise
     this.idleStartPromise = this.enqueueLifecycle(() => this.startIdleCoreInternal())
       .catch(error => logger.warn(`Failed to start idle core: ${String(error)}`))
@@ -308,6 +356,7 @@ export class KernelService implements BaseService {
     this.configReloadPending = false
     this.warnInvalidRules(activeProfile?.id)
     await restoreProxySelection(activeProfile, this.apiClient).catch(() => {})
+    this.touchIdleCore()
   }
 
   private async startCore(settings = this.settingService.getSettings(), binaryPath?: string, persistRules = true): Promise<void> {
@@ -350,6 +399,7 @@ export class KernelService implements BaseService {
         await this.apiClient.reloadConfig(paths.activeConfigPath, true)
         this.configReloadPending = false
         this.isIdleCoreRunning = false
+        this.clearIdleShutdownTimer()
         this.sessionStartedAt = Date.now()
         this.warnInvalidRules(activeProfile?.id)
         await restoreProxySelection(activeProfile, this.apiClient)
@@ -360,10 +410,12 @@ export class KernelService implements BaseService {
       } catch {
         await this.processManager.stop()
         this.isIdleCoreRunning = false
+        this.clearIdleShutdownTimer()
       }
     }
 
     this.isIdleCoreRunning = false
+    this.clearIdleShutdownTimer()
     await this.processManager.assertPortsAvailable?.(settings.kernel.controllerPort, paths.activeConfigPath)
     await this.processManager.start(
       paths.mihomoDir,
@@ -412,6 +464,7 @@ export class KernelService implements BaseService {
   }
 
   private async stopCore(): Promise<void> {
+    this.clearIdleShutdownTimer()
     this.isIdleCoreRunning = false
     this.diagnosticsService?.abort?.()
     this.apiClient.stopAllStreams()
@@ -530,13 +583,21 @@ export class KernelService implements BaseService {
   getProviders(kind: ProviderKind): Promise<ProviderSummary[]> { return this.proxyGateway.getProviders(kind) }
   updateProvider(kind: ProviderKind, name: string): Promise<void> { return this.proxyGateway.updateProvider(kind, name) }
   getConfigs(): Promise<Record<string, unknown>> { return this.proxyGateway.getConfigs() }
-  getMixedPort(): Promise<number> { return this.proxyGateway.getMixedPort() }
+  getMixedPort(): Promise<number> {
+    if (this.isIdleCoreRunning) this.touchIdleCore()
+    return this.proxyGateway.getMixedPort()
+  }
   getEffectiveCore(patch: Partial<AppConfig> = {}): Promise<EffectiveCoreValues> { return this.proxyGateway.getEffectiveCore(patch) }
   getConfigPreview(patch: Partial<AppConfig> = {}): Promise<ConfigPreview> { return this.proxyGateway.getConfigPreview(patch) }
   patchConfigs(patch: Record<string, unknown>): Promise<void> { return this.proxyGateway.patchConfigs(patch) }
   getProxies(): Promise<Record<string, ProxyNode>> { return this.proxyGateway.getProxies() }
   selectProxy(group: string, proxy: string): Promise<void> { return this.proxyGateway.selectProxy(group, proxy) }
-  testDelay(name: string, url?: string, timeout?: number): Promise<number> { return this.proxyGateway.testDelay(name, url, timeout) }
+  testDelay(name: string, url?: string, timeout?: number): Promise<number> {
+    if (this.isIdleCoreRunning) this.touchIdleCore()
+    return this.proxyGateway.testDelay(name, url, timeout).finally(() => {
+      if (this.isIdleCoreRunning) this.touchIdleCore()
+    })
+  }
   getRules(scope?: 'summary'): Promise<MihomoRule[]> { return this.proxyGateway.getRules(scope) }
 
   async getConnections(scope?: 'summary'): Promise<ConnectionsSnapshot> {
