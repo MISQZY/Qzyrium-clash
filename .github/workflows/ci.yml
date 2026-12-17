@@ -36,7 +36,6 @@ jobs:
 
   linux-network:
     name: Linux proxy and TUN recovery
-    needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -56,39 +55,41 @@ jobs:
           if-no-files-found: ignore
 
   functional:
-    name: Functional and Electron UI checks
+    name: Functional and bundle checks
     needs: checks
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-      - name: Configure desktop for native window checks
-        shell: powershell
-        run: ./scripts/fixtures/configure-ci-display.ps1
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
+      - name: Cache Electron binary
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - name: Cache pinned runtime resources
+        uses: actions/cache@v6
+        with:
+          path: extra
+          key: extra-${{ runner.os }}-${{ hashFiles('scripts/resources.lock.json') }}
+          restore-keys: extra-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec install-electron
       - run: pnpm prepare:resources
       - run: node scripts/verify-release.cjs resources
       - run: pnpm build
-        id: build
-      - name: Select a graphics backend that passes native presentation checks
-        id: native
-        run: node scripts/check-ci-graphics.cjs
       - run: pnpm test:bundle
-      - run: pnpm test:functional
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.native.outcome == 'success' }}
-      - run: pnpm test:ui:all
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.native.outcome == 'success' }}
-      - name: Upload test reports
+      - run: node scripts/test-runner.cjs functional --concurrency=4
+      - name: Upload functional test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports-${{ github.run_id }}
+          name: test-reports-functional-${{ github.run_id }}
           path: artifacts/test-results/**/report.json
           if-no-files-found: ignore
       - name: Upload failure diagnostics
@@ -99,9 +100,68 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
 
+  ui:
+    name: Electron UI checks (${{ matrix.shard }})
+    needs: checks
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure desktop for native window checks
+        shell: powershell
+        run: ./scripts/fixtures/configure-ci-display.ps1
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Cache Electron binary
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - name: Cache pinned runtime resources
+        uses: actions/cache@v6
+        with:
+          path: extra
+          key: extra-${{ runner.os }}-${{ hashFiles('scripts/resources.lock.json') }}
+          restore-keys: extra-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec install-electron
+      - run: pnpm prepare:resources
+      - run: pnpm build
+        id: build
+      - name: Select a graphics backend that passes native presentation checks
+        id: native
+        env:
+          CI_GRAPHICS_ATTEMPTS: ${{ matrix.shard == '1/3' && '2' || '1' }}
+        run: node scripts/check-ci-graphics.cjs
+      - name: Run Electron UI shard
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.native.outcome == 'success' }}
+        run: node scripts/test-runner.cjs ui --shard=${{ matrix.shard }} --skip=native-window-ui
+      - name: Upload UI shard reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-ui-${{ strategy.job-index }}-${{ github.run_id }}
+          path: artifacts/test-results/**/report.json
+          if-no-files-found: ignore
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-failure-${{ strategy.job-index }}-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: ignore
+
   release-windows:
     name: Build Windows release
-    needs: [checks, functional]
+    needs: [checks]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     timeout-minutes: 45
@@ -115,6 +175,24 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
+      - name: Cache Electron binary
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - name: Cache electron-builder tools
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/electron-builder/Cache
+          key: electron-builder-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'electron-builder.yml') }}
+          restore-keys: electron-builder-${{ runner.os }}-
+      - name: Cache pinned runtime resources
+        uses: actions/cache@v6
+        with:
+          path: extra
+          key: extra-${{ runner.os }}-${{ hashFiles('scripts/resources.lock.json') }}
+          restore-keys: extra-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec install-electron
       - name: Verify tag matches the application version
@@ -152,7 +230,7 @@ jobs:
 
   release-linux:
     name: Build Linux releases (AppImage, deb, rpm, tar.gz)
-    needs: [checks, functional, linux-network]
+    needs: [checks]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -169,6 +247,24 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
+      - name: Cache Electron binary
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - name: Cache electron-builder tools
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/electron-builder
+          key: electron-builder-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'electron-builder.yml') }}
+          restore-keys: electron-builder-${{ runner.os }}-
+      - name: Cache pinned runtime resources
+        uses: actions/cache@v6
+        with:
+          path: extra
+          key: extra-${{ runner.os }}-${{ hashFiles('scripts/resources.lock.json') }}
+          restore-keys: extra-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec install-electron
       - name: Verify tag matches the application version
@@ -197,7 +293,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [release-windows, release-linux]
+    needs: [checks, functional, ui, linux-network, release-windows, release-linux]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
