@@ -157,7 +157,7 @@ async function verifyImports() {
   } } }
   const { CustomThemesProvider } = load('src/renderer/src/providers/CustomThemesProvider.tsx', {
     react: { ...require('react'), useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
-      useEffect: () => {}, useCallback: fn => fn, useMemo: fn => fn() },
+      useRef: current => ({ current }), useEffect: () => {}, useCallback: fn => fn, useMemo: fn => fn() },
     '../i18n': { useTranslations: () => (key, values) => key === 'themeCopyName' ? `${values.name} (copy)` : key }
   })
   const context = CustomThemesProvider({ children: null }).props.value
