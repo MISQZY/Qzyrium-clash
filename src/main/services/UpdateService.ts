@@ -72,7 +72,10 @@ export class UpdateService implements BaseService {
       this.setStatus({ state: 'not-available' })
       void this.clearProxy()
     })
-    this.listen('update-available', (info: { version: string }) => this.setStatus({ state: 'available', version: info.version }))
+    this.listen('update-available', (info: { version: string }) => {
+      this.setStatus({ state: 'available', version: info.version })
+      void this.clearProxy()
+    })
     this.listen('download-progress', (progress: { percent: number }) => this.setStatus({ state: 'downloading', percent: Math.min(100, Math.max(0, Math.round(progress.percent))) }))
     this.listen('update-downloaded', (info: { version: string }) => {
       if (this.installing) return

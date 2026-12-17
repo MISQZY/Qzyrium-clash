@@ -118,7 +118,10 @@ async function verify() {
   assert.equal((await proxyRecovery.service.checkUpdates()).state, 'available', 'a connection abort after switching to the proxy can recover')
   assert.equal(proxyRecovery.counts().checks, 3)
   assert.deepEqual(retryDelays, [2000], 'switching to a proxy leaves the full retry budget')
-  assert.equal(proxyRecovery.proxyChanges.length, 1, 'the retry keeps the same proxy')
+  assert.deepEqual(proxyRecovery.proxyChanges, [
+    { proxyRules: 'http=127.0.0.1:7895;https=127.0.0.1:7895' },
+    { mode: 'system' }
+  ], 'the retry keeps the same proxy and clears session proxy override once update check completes')
   assert.ok(proxyRecovery.statuses.every(status => status.state !== 'error'), 'brief aborts do not display the sidebar error')
   await proxyRecovery.service.dispose()
 
