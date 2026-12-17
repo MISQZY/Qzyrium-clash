@@ -6,7 +6,7 @@ import type { NavigationStore, KernelStore } from './domains'
 import { kernelFailureMessage } from '@shared/kernel-failure'
 
 export function useWorkspaceEvents(nav: NavigationStore, kernel: KernelStore,
-  general: AppConfig['general'], refreshAll: () => Promise<void>) {
+  general: AppConfig['general'], refreshAll: (followUp?: boolean) => Promise<void>) {
   const { mounted, actionInProgress, statusRevision, setVisible, reportError } = nav
   const { setCoreStatus, setSessionStartedAt } = kernel
   const preferences = useRef(general)
@@ -62,7 +62,7 @@ export function useWorkspaceEvents(nav: NavigationStore, kernel: KernelStore,
     })
 
     const unsubSettings = window.api.events.onSettingsChanged?.(() => {
-      void refreshAll().catch(reportError)
+      void refreshAll(true).catch(reportError)
     })
 
     const unsubFailure = window.api.events.onCoreFailure?.(failure => {

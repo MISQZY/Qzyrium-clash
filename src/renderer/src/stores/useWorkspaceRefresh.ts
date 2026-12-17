@@ -9,13 +9,13 @@ export function useWorkspaceRefresh(nav: NavigationStore, settings: SettingsStor
   const { setProfiles, setActiveProfile } = profiles
   const { setCoreStatus, setSessionStartedAt } = kernel
   const rerunRequested = useRef(false)
-  const refreshAll = useCallback((): Promise<void> => {
+  const refreshAll = useCallback((followUp = false): Promise<void> => {
     if (!window.api) {
       setLoading(false)
       return Promise.resolve()
     }
     if (pendingRefresh.current) {
-      rerunRequested.current = true
+      if (followUp) rerunRequested.current = true
       return pendingRefresh.current
     }
     setRefreshing(true)
