@@ -38,6 +38,7 @@ export function TrayPopup() {
   const [activeProfile, setActiveProfile] = useState<ProfileItem | null>(null)
   const [initialized, setInitialized] = useState(false)
   const refreshSeqRef = useRef(0)
+  const statusRevRef = useRef(0)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -47,12 +48,13 @@ export function TrayPopup() {
 
   const refreshState = useCallback(async () => {
     const seq = ++refreshSeqRef.current
+    const statusRev = statusRevRef.current
     try {
       if (window.api?.app?.getBootSnapshot) {
         const snapshot = await window.api.app.getBootSnapshot()
         if (!mountedRef.current || seq !== refreshSeqRef.current) return
         setSettings(snapshot.settings)
-        setCoreStatus(snapshot.coreStatus)
+        if (statusRev === statusRevRef.current) setCoreStatus(snapshot.coreStatus)
         setSysProxy(snapshot.sysProxy)
         setActiveProfile(snapshot.activeProfile)
         return
@@ -65,7 +67,7 @@ export function TrayPopup() {
       ])
       if (!mountedRef.current || seq !== refreshSeqRef.current) return
       setSettings(nextSettings)
-      setCoreStatus(nextStatus)
+      if (statusRev === statusRevRef.current) setCoreStatus(nextStatus)
       setSysProxy(nextSysProxy)
       setActiveProfile(nextProfile)
     } catch (err) {
@@ -78,14 +80,20 @@ export function TrayPopup() {
   useEffect(() => {
     void refreshState()
     const offStatus = window.api.events.onCoreStatus((status) => {
+      statusRevRef.current++
       setCoreStatus(status)
     })
     const offSettings = window.api.events.onSettingsChanged(() => {
       void refreshState()
     })
+    const onVisibilityChange = () => {
+      if (!document.hidden) void refreshState()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       offStatus()
       offSettings()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [refreshState])
 

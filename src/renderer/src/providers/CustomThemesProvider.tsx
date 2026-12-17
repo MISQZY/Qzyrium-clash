@@ -1,5 +1,5 @@
 import { useTranslations } from '../i18n'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BUILTIN_THEMES,
   packToThemeDefinition,
@@ -97,6 +97,9 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
       ? [...cached.filter(theme => theme.id !== boot.id), boot] : cached
   })
 
+  const lastSignatureRef = useRef<string | null>(null)
+  const requestSeqRef = useRef(0)
+
   const cacheThemePacks = useCallback((packs: CustomThemePack[]): CustomThemePack[] => {
     const normalized = validPacks(packs).map(normalizeThemePack)
     writeCache(normalized)
@@ -105,28 +108,46 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
-    if (window.api?.theme?.getCustomThemes) {
+    const loadThemes = () => {
+      if (!window.api?.theme?.getCustomThemes) {
+        setLoaded(true)
+        return
+      }
+      const seq = ++requestSeqRef.current
       window.api.theme
         .getCustomThemes()
         .then((result) => {
-          if (cancelled) return
+          if (cancelled || seq !== requestSeqRef.current) return
           const packs = result.themes
           const valid = cacheThemePacks(packs)
+          const signature = JSON.stringify(valid)
+          setLoadFailed(false)
           setSkippedThemes(valid.length !== packs.length || result.skippedFiles.length > 0)
-          setCustomThemes(valid.map(packToThemeDefinition))
+          if (signature !== lastSignatureRef.current) {
+            lastSignatureRef.current = signature
+            setCustomThemes(valid.map(packToThemeDefinition))
+          }
           setLoaded(true)
         })
         .catch(() => {
-          if (!cancelled) {
+          if (!cancelled && seq === requestSeqRef.current) {
             setLoadFailed(true)
             setLoaded(true)
           }
         })
-    } else {
-      setLoaded(true)
     }
+    loadThemes()
+    const offSettings = window.api?.events?.onSettingsChanged?.(() => {
+      loadThemes()
+    })
+    const onVisibilityChange = () => {
+      if (!document.hidden) loadThemes()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       cancelled = true
+      offSettings?.()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [cacheThemePacks])
 
