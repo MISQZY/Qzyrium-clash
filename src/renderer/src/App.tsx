@@ -248,7 +248,7 @@ function Workspace() {
           document.body
         )}
         {!window.api && <div className="shrink-0 border-b border-border bg-muted/40 px-5 py-2 text-xs text-muted-foreground">{t('interfacePreviewOpenQzyriumInElectronToConnectToMihomo')}</div>}
-        <SmartClipboardBanner onImport={handleClipboardImport} />
+        <SmartClipboardBanner onImport={handleClipboardImport} loading={loading} />
         <div className="page-viewport" key={activeTab}>
           <PageContent importRequest={pendingImport} onClearImportRequest={() => {
             setPendingImport(null)

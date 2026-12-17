@@ -3,17 +3,23 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 // Keep the caller's dialog data mounted until Radix finishes the exit animation.
 export function useDialogClose(onClose: () => void, open = true) {
   const [closing, setClosing] = useState(false)
+  const closingRef = useRef(false)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
   useEffect(() => {
-    if (!open && closing) setClosing(false)
+    if (!open && closing) {
+      closingRef.current = false
+      setClosing(false)
+    }
   }, [open, closing])
 
   // Fallback in case Radix does not emit onCloseAutoFocus (e.g., window lost focus mid-close).
   useEffect(() => {
     if (!closing) return
     const timer = window.setTimeout(() => {
+      if (!closingRef.current) return
+      closingRef.current = false
       setClosing(false)
       onCloseRef.current()
     }, 500)
@@ -21,15 +27,17 @@ export function useDialogClose(onClose: () => void, open = true) {
   }, [closing])
 
   const onOpenChange = useCallback((nextOpen: boolean) => {
-    if (!nextOpen) setClosing(true)
+    if (!nextOpen) {
+      closingRef.current = true
+      setClosing(true)
+    }
   }, [])
 
   const onCloseAutoFocus = useCallback(() => {
-    setClosing((wasClosing) => {
-      if (!wasClosing) return false
-      onCloseRef.current()
-      return false
-    })
+    if (!closingRef.current) return
+    closingRef.current = false
+    setClosing(false)
+    onCloseRef.current()
   }, [])
 
   return { open: open && !closing, onOpenChange, onCloseAutoFocus }

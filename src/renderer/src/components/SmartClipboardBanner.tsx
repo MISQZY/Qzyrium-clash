@@ -8,6 +8,7 @@ import { readClipboard } from '../lib/clipboard'
 
 export interface SmartClipboardBannerProps {
   onImport: (request: { url: string; name?: string }) => void
+  loading?: boolean
 }
 
 function isProbableSubscriptionUrl(text: string): boolean {
@@ -59,11 +60,13 @@ function isProbableSubscriptionUrl(text: string): boolean {
   }
 }
 
-export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
+export function SmartClipboardBanner({ onImport, loading = false }: SmartClipboardBannerProps) {
   const t = useTranslations('profiles')
   const profiles = useProfilesList()
   const profilesRef = useRef(profiles)
   profilesRef.current = profiles
+  const loadingRef = useRef(loading)
+  loadingRef.current = loading
   const onImportRef = useRef(onImport)
   onImportRef.current = onImport
 
@@ -79,7 +82,7 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
   }, [])
 
   const checkClipboard = useCallback(async () => {
-    if (checkingClipboard.current) return
+    if (loadingRef.current || checkingClipboard.current) return
     checkingClipboard.current = true
     try {
       const text = (await readClipboard()).trim()
@@ -164,6 +167,14 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
   }, [detected])
 
   useEffect(() => {
+    if (!detected) return
+    if (profiles.some((p) => p.url && p.url.trim() === detected.url)) {
+      setDetected(null)
+    }
+  }, [detected, profiles])
+
+  useEffect(() => {
+    if (loading) return
     let checkTimer: ReturnType<typeof setTimeout> | undefined
     const scheduleCheck = (delay = 80) => {
       clearTimeout(checkTimer)
@@ -193,7 +204,7 @@ export function SmartClipboardBanner({ onImport }: SmartClipboardBannerProps) {
       window.removeEventListener('copy', handleCopy)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [checkClipboard])
+  }, [checkClipboard, loading])
 
   const handleDismiss = () => {
     if (detected) {
