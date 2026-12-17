@@ -14,7 +14,7 @@ import { classifyKernelFailure, kernelFailureDetails, KernelOperationError } fro
 import type { KernelFailure, KernelFailureReason } from '@shared/kernel-failure'
 import { ensureLinuxCoreCapabilities } from '../utils/linux-core-capabilities'
 import { prepareExecutableForExecution } from '../utils/executable-security'
-import { terminateChildProcess, waitForControllerReady } from './mihomo-process-helpers'
+import { assertLocalPortAvailable, terminateChildProcess, waitForControllerReady } from './mihomo-process-helpers'
 
 export class MihomoProcessManager extends EventEmitter {
   private childProcess: ChildProcess | null = null
@@ -81,6 +81,29 @@ export class MihomoProcessManager extends EventEmitter {
     return null
   }
 
+  async assertPortsAvailable(controllerPort: number, configPath?: string): Promise<void> {
+    await assertLocalPortAvailable(controllerPort, '127.0.0.1', 'external-controller')
+    if (!configPath) return
+    let parsed: Record<string, unknown> | null = null
+    try {
+      const raw = await fsPromises.readFile(configPath, 'utf8')
+      const value = yaml.parse(raw)
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        parsed = value as Record<string, unknown>
+      }
+    } catch {
+      return
+    }
+    if (!parsed) return
+    const host = parsed['allow-lan'] ? '0.0.0.0' : '127.0.0.1'
+    for (const key of ['mixed-port', 'port', 'socks-port'] as const) {
+      const port = parsed[key]
+      if (typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535) {
+        await assertLocalPortAvailable(port, host, key)
+      }
+    }
+  }
+
   async start(
     workDir: string,
     configPath: string,
@@ -138,6 +161,7 @@ export class MihomoProcessManager extends EventEmitter {
     let exitedPrematurely = false
     let exitCode: number | null = null
     let spawnError: Error | undefined
+    let startupListenError: string | null = null
 
     try {
       const linux = process.platform === 'linux'
@@ -185,7 +209,10 @@ export class MihomoProcessManager extends EventEmitter {
           payloadLower.includes('wintuncreateadapter') ||
           payloadLower.includes('wintunopenadapter') ||
           (payloadLower.includes('auto route') && payloadLower.includes('error'))
-        if (isTunError) entry.type = 'error'
+        const isListenError =
+          payloadLower.includes('external controller listen error') ||
+          /start (?:mixed|http|socks|redir|tproxy)[^:]*server error/i.test(entry.payload)
+        if (isTunError || isListenError) entry.type = 'error'
         logger.writeEntry(entry)
         if (entry.type === 'error' || entry.type === 'warning') {
           this.failureOutput.push(entry.payload.slice(-2048))
@@ -193,6 +220,13 @@ export class MihomoProcessManager extends EventEmitter {
         }
         this.emit('log', entry)
         if (isTunError) this.emit('tun-error', entry.payload)
+        if (isListenError) {
+          if (this.state === 'starting' && !startupListenError) {
+            startupListenError = entry.payload
+          } else if (this.state === 'running') {
+            this.emit('listen-error', entry.payload)
+          }
+        }
       }
       const stdout = new LogLines((line) => receiveLine(line, 'info'))
       const stderr = new LogLines((line) => receiveLine(line, 'warning'))
@@ -238,7 +272,15 @@ export class MihomoProcessManager extends EventEmitter {
       try {
         if (sequence !== this.startSequence || this.explicitStop) return
         if (spawnError) throw spawnError
-        await this.waitForReady(spawned, controllerPort, secret, sequence, () => exitedPrematurely, () => exitCode)
+        await this.waitForReady(
+          spawned,
+          controllerPort,
+          secret,
+          sequence,
+          () => exitedPrematurely,
+          () => exitCode,
+          () => startupListenError
+        )
         if (spawnError) throw spawnError
       } finally {
         spawned.removeListener('exit', onPrematureExit)
@@ -263,7 +305,8 @@ export class MihomoProcessManager extends EventEmitter {
     secret: string,
     sequence: number,
     isPrematurelyExited: () => boolean,
-    getExitCode: () => number | null
+    getExitCode: () => number | null,
+    getStartupError?: () => string | null
   ): Promise<void> {
     try {
       await waitForControllerReady({
@@ -272,6 +315,7 @@ export class MihomoProcessManager extends EventEmitter {
         isCurrent: () => this.childProcess === child && !this.explicitStop && this.state === 'starting' && this.startSequence === sequence,
         isPrematurelyExited,
         getExitCode,
+        getStartupError,
         onReady: () => this.setState('running'),
         onTimeout: () => {
           // An old probe must never change a replacement process's state.

@@ -204,6 +204,12 @@ export class KernelService implements BaseService {
       }
     })
 
+    this.processManager.on('listen-error', (errText: string) => {
+      if (this.isIdleCoreRunning) return
+      this.reportFailure(new Error(errText))
+      void this.stop().catch(error => logger.error('Failed to stop core after listener bind error', error))
+    })
+
     this.apiClient.on('traffic', (stats: TrafficStats) => {
       this.broadcaster?.(IPC_CHANNELS.EVENT_TRAFFIC, stats)
     })
@@ -283,6 +289,7 @@ export class KernelService implements BaseService {
       throw this.reportFailure(error, 'configuration')
     })
     this.apiClient.reconfigure('127.0.0.1', settings.kernel.controllerPort, settings.kernel.controllerSecret)
+    await this.processManager.assertPortsAvailable?.(settings.kernel.controllerPort, paths.activeConfigPath)
     this.isIdleCoreRunning = true
     try {
       await this.processManager.start(
@@ -357,6 +364,7 @@ export class KernelService implements BaseService {
     }
 
     this.isIdleCoreRunning = false
+    await this.processManager.assertPortsAvailable?.(settings.kernel.controllerPort, paths.activeConfigPath)
     await this.processManager.start(
       paths.mihomoDir,
       paths.activeConfigPath,

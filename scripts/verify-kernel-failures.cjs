@@ -97,6 +97,55 @@ async function verify() {
   assert.equal(kernel.reportFailure(new Error('Unable to supervise')).message, kernelFailureMessage(kernel.getFailure(), config.general))
   coreEvents.emit('state-change', 'running')
   assert.equal(kernel.getFailure(), null, 'successful recovery clears the previous failure')
-  console.log('PASS: kernel failure categories, final stderr, exit metadata, watchdog rejection, stale child isolation, intentional stops and safe messages')
+
+  // Verify pre-flight port check detects occupied controller and mixed ports before spawn
+  const net = require('node:net')
+  const fs = require('node:fs')
+  const os = require('node:os')
+  const path = require('node:path')
+  const blocker = net.createServer()
+  await new Promise(resolve => blocker.listen(0, '127.0.0.1', resolve))
+  const occupiedPort = blocker.address().port
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qzyrium-port-check-'))
+  try {
+    const cfgPath = path.join(tmpDir, 'config.yaml')
+    fs.writeFileSync(cfgPath, `mixed-port: ${occupiedPort}\nallow-lan: false\n`, 'utf8')
+    await assert.rejects(manager.assertPortsAvailable(occupiedPort), { reason: 'port-in-use' })
+    const freeProbe = net.createServer()
+    await new Promise(resolve => freeProbe.listen(0, '127.0.0.1', resolve))
+    const freePort = freeProbe.address().port
+    await new Promise(resolve => freeProbe.close(resolve))
+    await assert.rejects(manager.assertPortsAvailable(freePort, cfgPath), { reason: 'port-in-use' })
+  } finally {
+    await new Promise(resolve => blocker.close(resolve))
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+
+  // Verify MihomoProcessManager fails fast when stdout reports a controller or mixed listen error
+  const fastFailChildren = []
+  const { MihomoProcessManager: FastFailManager } = load('src/main/core/MihomoProcessManager.ts', {
+    fs: { existsSync: () => true },
+    '../utils/paths': { getAppPaths: () => ({ coreBinaryPath: '/fixture/mihomo', geoFilesDir: '/fixture/files' }) },
+    '../utils/logger': { logger: { info() {}, warn() {}, error() {}, writeEntry() {} } },
+    '../utils/network-watchdog': { networkWatchdog: { async trackCore() {} } },
+    axios: { get: async () => { throw new Error('ECONNREFUSED') } },
+    child_process: {
+      spawn: () => {
+        const child = Object.assign(new EventEmitter(), { pid: 500 + fastFailChildren.length, stdout: new EventEmitter(), stderr: new EventEmitter() })
+        child.kill = () => { child.emit('exit', 1, null); return true }
+        fastFailChildren.push(child)
+        setImmediate(() => child.stdout.emit('data', Buffer.from('level=error msg="Start Mixed(http+socks) server error: listen tcp 127.0.0.1:7895: bind: address already in use"\n')))
+        return child
+      },
+      execFile: (_f, _a, _o, cb) => { cb(null); fastFailChildren.at(-1).emit('exit', 1, null) }
+    }
+  })
+  const fastFailManager = new FastFailManager()
+  const startedAt = Date.now()
+  await assert.rejects(fastFailManager.start('/work', '/work/config.yaml', 9095, 'secret'), /Start Mixed/)
+  assert.ok(Date.now() - startedAt < 3000, 'listen error must fail fast instead of waiting for 15s readiness timeout')
+  assert.equal(fastFailManager.getFailure().reason, 'port-in-use')
+
+  console.log('PASS: kernel failure categories, final stderr, exit metadata, watchdog rejection, stale child isolation, intentional stops, fast listen failures and safe messages')
 }
 verify().catch(error => { console.error(error); process.exitCode = 1 })
