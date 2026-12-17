@@ -106,6 +106,16 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
     return normalized
   }, [])
 
+  const applyThemePacks = useCallback((packs: CustomThemePack[]) => {
+    const valid = cacheThemePacks(packs)
+    const signature = JSON.stringify(valid)
+    if (signature !== lastSignatureRef.current) {
+      lastSignatureRef.current = signature
+      setCustomThemes(valid.map(packToThemeDefinition))
+    }
+    return valid
+  }, [cacheThemePacks])
+
   useEffect(() => {
     let cancelled = false
     const loadThemes = () => {
@@ -119,14 +129,9 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
         .then((result) => {
           if (cancelled || seq !== requestSeqRef.current) return
           const packs = result.themes
-          const valid = cacheThemePacks(packs)
-          const signature = JSON.stringify(valid)
+          const valid = applyThemePacks(packs)
           setLoadFailed(false)
           setSkippedThemes(valid.length !== packs.length || result.skippedFiles.length > 0)
-          if (signature !== lastSignatureRef.current) {
-            lastSignatureRef.current = signature
-            setCustomThemes(valid.map(packToThemeDefinition))
-          }
           setLoaded(true)
         })
         .catch(() => {
@@ -149,20 +154,22 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
       offSettings?.()
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [cacheThemePacks])
+  }, [applyThemePacks])
 
   const deleteCustomTheme = useCallback(
     async (id: string): Promise<void> => {
       if (!window.api?.theme?.deleteCustomTheme) {
         const updated = customThemes.filter((t) => t.id !== id)
-        writeCache(updated.map((t) => ({ id: t.id, name: t.name ?? t.id, mode: t.mode, colors: t.colors, titleBarOverlay: t.titleBarOverlay })))
+        const packs = updated.map((t) => ({ id: t.id, name: t.name ?? t.id, mode: t.mode, colors: t.colors, titleBarOverlay: t.titleBarOverlay }))
+        writeCache(packs)
+        lastSignatureRef.current = JSON.stringify(packs)
         setCustomThemes(updated)
         return
       }
       const packs = await window.api.theme.deleteCustomTheme(id)
-      setCustomThemes(cacheThemePacks(packs).map(packToThemeDefinition))
+      applyThemePacks(packs)
     },
-    [cacheThemePacks, customThemes]
+    [applyThemePacks, customThemes]
   )
 
   const uploadTheme = useCallback(async (resolveConflict?: ResolveThemeConflict): Promise<UploadOutcome> => {
@@ -206,9 +213,9 @@ export function CustomThemesProvider({ children }: { children: ReactNode }) {
       titleBarOverlay: deriveTitleBarOverlay(colors, payload.titleBarOverlay ?? base.titleBarOverlay)
     }
     const packs = await window.api.theme.saveCustomTheme(pack)
-    setCustomThemes(cacheThemePacks(packs).map(packToThemeDefinition))
+    applyThemePacks(packs)
     return 'ok'
-  }, [customThemes, cacheThemePacks, t])
+  }, [customThemes, applyThemePacks, t])
 
   const downloadExampleTheme = useCallback(async (): Promise<boolean> => {
     if (!window.api?.theme?.saveConfigFile) return false
