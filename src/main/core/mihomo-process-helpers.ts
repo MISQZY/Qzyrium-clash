@@ -94,8 +94,9 @@ export async function waitForControllerReady(options: {
           return
         }
       }
-    } catch (error) {
-      if (getStartupError?.()) throw error
+    } catch {
+      const startupError = getStartupError?.()
+      if (startupError) throw new Error(startupError)
       /* The controller may still be loading its configuration. */
     }
     if (isCurrent()) {
