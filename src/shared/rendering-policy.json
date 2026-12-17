@@ -7,13 +7,15 @@
   ],
   "win32": [
     ["in-process-gpu"],
-    ["disable-direct-composition"]
+    ["disable-direct-composition"],
+    ["force-gpu-mem-available-mb", "24"],
+    ["force-gpu-mem-discardable-limit-mb", "12"],
+    ["num-raster-threads", "2"]
   ],
   "softwareLowMemoryPlatforms": ["win32"],
   "compact": [
     ["js-flags", "--max-old-space-size=256"],
     ["enable-low-end-device-mode"],
-    ["disable-rgba-4444-textures"],
-    ["num-raster-threads", "2"]
+    ["disable-rgba-4444-textures"]
   ]
 }
