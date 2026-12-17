@@ -7,8 +7,29 @@ const ui = ['ipc-ui', 'subscriptions-ui', 'subscription-traffic-ui', 'core-manag
   'editors-ui', 'rule-editor-isolation-ui', 'stream-isolation-ui', 'profile-info-ui', 'shortcuts-ui', 'startup-theme-ui', 'offline-proxies-ui', 'proxy-order-ui',
   'localization-ui', 'updater-ui', 'tray', 'rule-recovery-ui', 'admin-ui', 'workspace-ui', 'globe-glow-ui', 'onboarding-ui', 'process-model', 'native-window-ui', 'service-checks-ui']
 
+const checkWeights = Object.freeze({
+  ui: 50,
+  'native-window-ui': 22,
+  'display-ui': 20,
+  'theme-contrast-ui': 20,
+  'config-preview-ui': 15,
+  'linux-proxy-watchdog': 14,
+  'onboarding-ui': 13,
+  'localization-ui': 12,
+  'virtual-lists-ui': 11,
+  updates: 10,
+  'profile-info-ui': 9,
+  'kernel-failures': 8,
+  recovery: 7,
+  'rule-recovery-ui': 7,
+  'service-checks-ui': 7,
+  'rule-recovery': 6,
+  'rules-ui': 6
+})
+
 const check = (id, suite, runtime, args = []) => Object.freeze({
   id, suite, runtime, file: path.join(__dirname, `verify-${id}.cjs`), args: Object.freeze(args),
+  weight: checkWeights[id] ?? 3,
   requireSuccessMessage: runtime === 'node' && ['functional', 'build'].includes(suite),
   timeoutMs: runtime === 'electron' ? 300_000 : 90_000
 })

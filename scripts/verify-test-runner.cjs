@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { checks, getChecks } = require('./test-registry.cjs')
-const { runChecks } = require('./test-runner.cjs')
+const { runChecks, selectShard, filterChecks, parseCliArgs } = require('./test-runner.cjs')
 
 async function verify() {
   assert.equal(new Set(checks.map(check => check.id)).size, checks.length, 'check IDs are unique')
@@ -45,7 +45,31 @@ async function verify() {
   assert.equal(fs.readFileSync(marker, 'utf8'), 'continued', 'execution continues after all kinds of failure')
   assert.ok(fs.readFileSync(report.results[2].logPath, 'utf8').includes('intentional failure'))
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'report.json'), 'utf8')), report)
-  console.log('PASS: registry covers every test; runner continues after failure, timeout and launch errors and persists complete results/logs')
+
+  // Verify concurrent execution preserves deterministic result order and sharding partitions every check once
+  const parallelDir = fs.mkdtempSync(path.join(output, 'parallel-'))
+  const parallelCases = [
+    fixture('p1', "setTimeout(() => console.log('PASS: p1'), 60)"),
+    fixture('p2', "console.log('PASS: p2')"),
+    fixture('p3', "setTimeout(() => console.log('PASS: p3'), 30)")
+  ]
+  const parallelReport = await runChecks('parallel', parallelCases, { outputDir: parallelDir, liveOutput: false, concurrency: 3 })
+  assert.deepEqual(parallelReport.results.map(r => r.id), ['p1', 'p2', 'p3'], 'concurrent runs preserve check ordering')
+  assert.equal(parallelReport.passed, 3)
+
+  const uiChecks = getChecks('ui')
+  const shardedIds = [1, 2, 3].flatMap(index => selectShard(uiChecks, `${index}/3`).map(c => c.id))
+  assert.equal(shardedIds.length, uiChecks.length, 'shards cover every check')
+  assert.equal(new Set(shardedIds).size, uiChecks.length, 'shards never duplicate a check')
+  assert.equal(filterChecks(uiChecks, { skip: ['native-window-ui'] }).some(c => c.id === 'native-window-ui'), false)
+  assert.deepEqual(parseCliArgs(['ui', '--concurrency=4', '--shard=2/3', '--skip=a,b']), {
+    suites: ['ui'], concurrency: 4, shard: '2/3', skip: ['a', 'b']
+  })
+  assert.throws(() => selectShard(uiChecks, '0/3'), /Invalid shard/)
+  assert.throws(() => selectShard(uiChecks, '4/3'), /Invalid shard/)
+  assert.throws(() => parseCliArgs(['--concurrency=0']), /Invalid concurrency/)
+
+  console.log('PASS: registry covers every test; runner handles concurrency, sharding, skip filters, failure/timeout/launch errors and persists complete results/logs')
 }
 
 verify().catch(error => { console.error(error); process.exitCode = 1 })
