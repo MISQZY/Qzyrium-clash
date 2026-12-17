@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useEffect } from 'react'
+import { useMemo, useState, useCallback, useEffect, useRef } from 'react'
 import { isProxyGroup, type ProxyNode } from '@shared/mihomo'
 import type { StoreCoordinator } from './types'
 import { loadDataset } from './loadDataset'
@@ -22,6 +22,8 @@ export function useProxiesStore(
 ): ProxiesStore {
   const { perform, coreStatus, statusRevision, actionInProgress, reportError, dataRevision } = coord
   const [proxies, setProxies] = useState<Record<string, ProxyNode>>({})
+  const proxiesRef = useRef(proxies)
+  proxiesRef.current = proxies
   const [delays, setDelays] = useState<Record<string, number>>({})
   const [catalogReaders, setCatalogReaders] = useState(0)
   const retainCatalog = useCallback(() => {
@@ -46,11 +48,12 @@ export function useProxiesStore(
   const selectProxyNode = useCallback(
     (group: string, node: string) => {
       return perform(async () => {
-        let snapshot: Record<string, ProxyNode> | null = null
+        const current = proxiesRef.current
+        const currentTarget = current[group]
+        const snapshot = currentTarget && isProxyGroup(currentTarget) ? current : null
         setProxies((prev) => {
           const target = prev[group]
           if (!target || !isProxyGroup(target)) return prev
-          snapshot = prev
           const updated: Record<string, ProxyNode> = { ...prev, [group]: { ...target, now: node } }
           if (group === 'GLOBAL') {
             for (const [name, g] of Object.entries(prev)) {
