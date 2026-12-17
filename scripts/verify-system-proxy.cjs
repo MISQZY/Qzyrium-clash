@@ -64,11 +64,12 @@ async function verify() {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText
   const exports = {}
+  let proxyNotifies = 0, dnsFlushes = 0
   new Function('exports', 'require', 'process', code)(exports, name => {
     if (name === '../utils/windows-proxy') return { WindowsProxySettings }
-    if (name === '../utils/linux-proxy') return { LinuxProxySettings: class { async setManual() {} async setAuto() {} async disable() {} } }
+    if (name === '../utils/linux-proxy') return { LinuxProxySettings: class { async setManual() {} async setAuto() {} async disable() { return false } } }
     if (name === '../utils/logger') return { logger: { info() {}, error() {} } }
-    if (name === '../utils/network-transition') return { flushSystemDns() {}, notifySystemProxyChanged() {} }
+    if (name === '../utils/network-transition') return { flushSystemDns() { dnsFlushes++ }, notifySystemProxyChanged() { proxyNotifies++ } }
     if (name === '../utils/pac') return loadTypeScript('src/main/utils/pac.ts')
     return require(name)
   }, { platform: 'win32' })
@@ -127,6 +128,20 @@ async function verify() {
   await loopbackRegistry.set('AutoConfigURL', '')
   await loopbackRegistry.restore()
   assert.deepEqual(values, loopback, 'restore preserves a pre-existing loopback proxy and PAC file')
+
+  assert.equal(await loopbackRegistry.restore(), false, 'restore without a journal reports no changes')
+
+  const idleConfig = structuredClone(settings)
+  idleConfig.sysProxy.enable = false
+  const idleService = new exports.SysProxyService(
+    { getSettings: () => idleConfig, updateSettings: async patch => Object.assign(idleConfig, patch) },
+    new WindowsProxySettings(backend, () => path.join(directory, 'never-used-recovery.json'))
+  )
+  await idleService.initialize()
+  const notifiesBefore = proxyNotifies, flushesBefore = dnsFlushes
+  await idleService.dispose()
+  assert.equal(proxyNotifies, notifiesBefore, 'disposing an unused proxy service does not notify WinINet')
+  assert.equal(dnsFlushes, flushesBefore, 'disposing an unused proxy service does not flush system DNS')
 
   console.log('PASS: original proxy/PAC/types/absent values, durable recovery, mode changes and partial registry failures')
 }

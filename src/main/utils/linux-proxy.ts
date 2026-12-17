@@ -218,7 +218,9 @@ export class LinuxProxySettings {
     await this.apply(snapshot => snapshot.backend === 'kde' ? this.setKdeAuto(pacUrl) : this.setGnomeAuto(pacUrl))
   }
 
-  async disable(): Promise<void> {
+  async disable(): Promise<boolean> {
+    const hadSnapshot = readSnapshot(this.filename()) !== null
     await restoreSnapshot(this.filename(), execute)
+    return hadSnapshot
   }
 }

@@ -142,11 +142,14 @@ export class SysProxyService implements BaseService {
           this.enabled = true
           notifySystemProxyChanged()
         } else {
-          await this.registry.restore()
+          const wasEnabled = this.enabled
+          const restored = await this.registry.restore()
           this.enabled = false
-          logger.info('System proxy disabled')
-          notifySystemProxyChanged()
-          flushSystemDns()
+          if (wasEnabled || restored) {
+            logger.info('System proxy disabled')
+            notifySystemProxyChanged()
+            flushSystemDns()
+          }
         }
       } catch (err) {
         if (enable) {
@@ -165,9 +168,12 @@ export class SysProxyService implements BaseService {
           await this.linuxProxy.setAuto(pacUrl)
           this.enabled = true
         } else {
-          await this.linuxProxy.disable()
+          const wasEnabled = this.enabled
+          const restored = await this.linuxProxy.disable()
           this.enabled = false
-          flushSystemDns()
+          if (wasEnabled || restored) {
+            flushSystemDns()
+          }
         }
       } catch (err) {
         if (enable) {

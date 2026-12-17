@@ -116,9 +116,9 @@ export class WindowsProxySettings {
     try { await rename(file, `${file}.corrupt.${Date.now()}`) } catch { try { await unlink(file) } catch {} }
   }
 
-  async restore(): Promise<void> {
+  async restore(): Promise<boolean> {
     const journal = await this.readJournal()
-    if (!journal) return
+    if (!journal) return false
     if (journal.applied) {
       try {
         const live = await this.registry.read()
@@ -126,7 +126,7 @@ export class WindowsProxySettings {
         // preserve their configuration instead of clobbering it.
         if (!WindowsProxySettings.snapshotsMatch(journal.applied, live)) {
           await unlink(this.filename()).catch(() => {})
-          return
+          return false
         }
       } catch {
         // Proceed with restore if live read fails so we don't leave our proxy stuck on.
@@ -135,5 +135,6 @@ export class WindowsProxySettings {
     // Enable last so an old proxy is never enabled with our server address.
     for (const name of [...names.slice(1), names[0]]) await this.registry.write(name, journal.values[name])
     await unlink(this.filename())
+    return true
   }
 }
